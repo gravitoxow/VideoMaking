@@ -26,8 +26,8 @@ function Item({ h, onAddToCanvas }: { h: HistoryItem; onAddToCanvas: (h: History
       </div>
       <div className="gallery__actions">
         {url && (
-          <a className="icon-btn" href={url} download={`${h.jobId}.mp4`} title="Baixar">
-            <Download size={14} />
+          <a className="dl-btn" href={url} download={`${h.jobId}.mp4`} title="Baixar o MP4">
+            <Download size={13} /> Baixar
           </a>
         )}
         <button
@@ -73,8 +73,8 @@ function ExternalItem({ v, onOpen }: { v: ExternalVideo; onOpen: (v: ExternalVid
         <span>{new Date(v.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>
       </div>
       <div className="gallery__actions">
-        <a className="icon-btn" href={url} download={v.file} title="Baixar">
-          <Download size={14} />
+        <a className="dl-btn" href={`${url}?download=1`} download={v.file} title="Baixar o MP4">
+          <Download size={13} /> Baixar
         </a>
         <button
           className="icon-btn"

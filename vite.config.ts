@@ -109,6 +109,7 @@ const localApi: Connect.NextHandleFunction = (req, res, next) => {
     const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/)
     res.setHeader('Content-Type', 'video/mp4')
     res.setHeader('Accept-Ranges', 'bytes')
+    if (url.searchParams.has('download')) res.setHeader('Content-Disposition', `attachment; filename="${name}"`)
     if (range) {
       const start = range[1] ? Number(range[1]) : 0
       const end = range[2] ? Number(range[2]) : size - 1
