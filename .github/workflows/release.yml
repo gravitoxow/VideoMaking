@@ -5,6 +5,7 @@ name: Release (Windows)
 on:
   push:
     tags: ['v*']
+  workflow_dispatch: # botão "Run workflow": publica a versão que está no package.json
 
 permissions:
   contents: write
@@ -14,6 +15,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Define a tag (pela tag enviada ou pelo package.json)
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then T="${TAG}"; else T="v$(node -p "require('./package.json').version")"; fi
+          echo "TAG=$T" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -23,17 +29,17 @@ jobs:
         shell: bash
         run: |
           V=$(node -p "require('./package.json').version")
-          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} não bate com package.json ($V)"; exit 1; }
+          [ "v$V" = "${TAG}" ] || { echo "Tag ${TAG} não bate com package.json ($V)"; exit 1; }
       - name: Monta as notas ("O que há de novo") a partir do CHANGELOG.md
         shell: bash
         run: |
-          node tools/release-notes.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
+          node tools/release-notes.mjs "${TAG#v}" > release-notes.md
           cat release-notes.md
       - name: Cria a release (rascunho) com as notas
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" --draft --title "VideoMaking ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+        run: gh release create "${TAG}" --target "${GITHUB_SHA}" --draft --title "VideoMaking ${TAG#v}" --notes-file release-notes.md
       - name: Gera o instalador e envia para a release
         shell: bash
         env:
@@ -43,4 +49,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "${GITHUB_REF_NAME}" --draft=false
+        run: gh release edit "${TAG}" --draft=false
