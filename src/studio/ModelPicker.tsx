@@ -82,8 +82,9 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
                 <div className="mp-price">
                   <b>{money(total)}</b>
                   <span>
-                    para o curta inteiro · {r == null ? 'preço desconhecido' : `${money(r, 3)}/s a ${res}`}
+                    {r == null ? 'não consigo ler o preço deste modelo — não vou gerar com ele' : `para o curta inteiro · ${money(r, 3)}/s a ${res}`}
                   </span>
+                  {r == null && m.priceRaw && <small title={Object.entries(m.priceRaw).map(([k, v]) => `${k}: ${v}`).join('\n')}>preço informado em outra unidade (passe o mouse)</small>}
                 </div>
                 <div className="mp-facts">
                   <span>{durationLabel(m.durations)}</span>

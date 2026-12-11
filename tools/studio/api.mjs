@@ -43,11 +43,14 @@ function view(p) {
   reconcile(p)
   const s = getSettings()
   const res = p.budget.resolution
+  let priceUnknown = false
   const videos = p.shots
     .filter((x) => x.status !== 'done')
     .reduce((sum, x) => {
       const f = fit(findModel(s.videoModel), { duration: x.duration, resolution: res })
-      return sum + (priceFor(s.videoModel, f.resolution, f.duration) ?? 0)
+      const c = priceFor(s.videoModel, f.resolution, f.duration)
+      if (c == null) priceUnknown = true
+      return sum + (c ?? 0)
     }, 0)
   const imgs = p.refs.filter((r) => !r.image).length + p.shots.filter((x) => x.frameMode === 'start_image' && !x.startFrame).length + (p.outputs.thumb ? 0 : 1)
   const images = imgs * s.imageCostUsd
@@ -56,7 +59,7 @@ function view(p) {
     spent: spent(p),
     remaining: p.budget.limit ? remaining(p) : 0,
     active: isActive(p.id),
-    estimate: { videos: round(videos), images: round(images), total: round(videos + images + 0.5) },
+    estimate: { priceUnknown, videos: round(videos), images: round(images), total: round(videos + images + 0.5) },
   }
 }
 const round = (n) => Math.round(n * 100) / 100

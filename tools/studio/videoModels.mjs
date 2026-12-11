@@ -14,6 +14,30 @@ export function cleanText(t) {
     .trim()
 }
 
+/**
+ * Lê os preços da API SÓ quando a unidade é claramente "US$ por segundo de vídeo".
+ * Qualquer outra unidade (por token, por megapixel, por vídeo, por milhão…) vira "desconhecida":
+ * o Estúdio mostra o preço bruto e NÃO gera, em vez de multiplicar errado (bug do Seedance "< US$ 0,01").
+ */
+export function parsePricing(skus) {
+  const price = {}
+  const raw = {}
+  for (const [k, v] of Object.entries(skus ?? {})) {
+    const key = k.toLowerCase()
+    const n = parseFloat(String(v))
+    raw[k] = String(v)
+    if (!Number.isFinite(n) || n <= 0) continue
+    if (/token|million|mega|pixel|frame|image|per[_-]?(video|generation|request|clip|minute|hour)|1k|1m/.test(key) && !/per[_-]?second/.test(key)) continue
+    if (!/per[_-]?second|_second|\/s$|^second/.test(key)) continue
+    if (/token|million|mega|pixel/.test(key) && /per[_-]?(million|mega)/.test(key)) continue
+    const val = key.includes('cents') ? n / 100 : n
+    if (val < 0.005 || val > 5) continue // fora do plausível por segundo: provavelmente é outra unidade
+    const res = RES.find((r) => key.includes(r)) ?? '*'
+    if (price[res] == null || val < price[res]) price[res] = val
+  }
+  return { price, raw: Object.keys(price).length ? null : raw }
+}
+
 export function specFromApi(raw) {
   const out = (raw.output_modalities ?? []).find((o) => o?.type === 'video')?.supported_parameters ?? {}
   const inputs = raw.input_modalities ?? []
@@ -34,14 +58,7 @@ export function specFromApi(raw) {
   else if (roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) refImages = 0
   else if (imgEntry.max_count ?? imgEntry.max) refImages = imgEntry.max_count ?? imgEntry.max
   const known = builtin().find((b) => b.id === raw.id) // fatos já conhecidos/testados têm prioridade
-  const price = {}
-  for (const [k, v] of Object.entries(raw.pricing_skus ?? {})) {
-    const n = parseFloat(String(v))
-    if (Number.isNaN(n)) continue
-    const val = k.includes('cents') ? n / 100 : n
-    const res = RES.find((r) => k.toLowerCase().includes(r)) ?? '*'
-    if (price[res] == null || val < price[res]) price[res] = val
-  }
+  const { price, raw: priceRaw } = parsePricing(raw.pricing_skus)
   return {
     id: raw.id,
     name: String(raw.name ?? raw.id).replace(/^[^:]+:\s*/, ''),
@@ -54,7 +71,8 @@ export function specFromApi(raw) {
     frames: known?.frames ?? frames,
     refImages: known?.refImages ?? refImages,
     audio: !!(raw.generate_audio ?? out.generate_audio),
-    price,
+    price: known?.price && Object.keys(known.price).length ? known.price : price,
+    priceRaw: known ? null : priceRaw,
   }
 }
 
