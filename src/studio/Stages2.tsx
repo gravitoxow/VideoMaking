@@ -359,7 +359,7 @@ export function VideoModelCard({ p }: { p: Project }) {
           ))}
         </h3>
         <p className="st-sub">
-          {r != null ? `US$ ${r.toFixed(2).replace('.', ',')}/s a ${p.budget.resolution} · ≈ ${usd(r * total)} para os ${total}s do curta. ` : 'Preço desconhecido: o Estúdio não gera sem estimativa. '}
+          {r != null ? `${m?.priceApprox ? '≈ ' : ''}US$ ${r.toFixed(2).replace('.', ',')}/s a ${p.budget.resolution} · ≈ ${usd(r * total)} para os ${total}s do curta. ` : 'Preço desconhecido: o Estúdio não gera sem estimativa. '}
           {m && !m.studioCompatible ? 'Este modelo tem menos controle de continuidade e rosto.' : ''}
         </p>
       </div>

@@ -111,6 +111,7 @@ export interface VideoModel {
   audio: boolean
   price: Record<string, number>
   priceRaw?: Record<string, string> | null
+  priceApprox?: boolean
   badges: string[]
   studioCompatible: boolean
 }
@@ -303,7 +304,7 @@ export function stageState(p: Project, s: Stage): StageState {
 
 export const rateOf = (m: VideoModel | undefined, res: string) => {
   const p = m?.price ?? {}
-  return p[res] ?? p['*'] ?? (Object.keys(p).length ? Math.min(...Object.values(p)) : null)
+  return p[res.toLowerCase()] ?? p['*'] ?? null
 }
 
 /** "2–45s por bloco" ou "5, 10 ou 15s por bloco". */
