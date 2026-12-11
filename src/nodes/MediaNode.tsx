@@ -1,12 +1,12 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
-import { Image as ImageIcon, Link2, Music, RefreshCw, Upload, Video } from 'lucide-react'
+import { Image as ImageIcon, Link2, Music, RefreshCw, Upload, Video, X } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { useMediaUrl } from '../lib/hooks'
 import { formatBytes, kindOfMime, putMedia } from '../lib/media'
 import { useStore } from '../lib/store'
 import { KIND_COLOR, KIND_LABEL, type MediaData } from '../lib/types'
 import type { Node } from '@xyflow/react'
-import { NodeShell } from './NodeShell'
+import { NodeShell, StatusPill } from './NodeShell'
 
 type K = 'image' | 'video' | 'audio'
 const ICONS: Record<K, typeof ImageIcon> = { image: ImageIcon, video: Video, audio: Music }
@@ -52,62 +52,102 @@ export function makeMediaNode(kind: K) {
     }
 
     const hasContent = data.mode === 'file' ? !!data.mediaId : !!data.url
+    const showSeg = data.mode === 'url' || !hasContent
+
+    function clear() {
+      updateData(id, { mediaId: undefined, name: undefined, size: undefined, mime: undefined, url: undefined })
+    }
 
     return (
-      <NodeShell id={id} icon={<Icon size={14} />} title={KIND_LABEL[kind]} accent={KIND_COLOR[kind]} selected={selected} label={data.label} width={kind === 'audio' ? 290 : 260}>
-        <div className="seg nodrag">
-          <button className={data.mode === 'file' ? 'on' : ''} onClick={() => updateData(id, { mode: 'file' })}>
-            <Upload size={12} /> Arquivo
-          </button>
-          <button className={data.mode === 'url' ? 'on' : ''} onClick={() => updateData(id, { mode: 'url' })}>
-            <Link2 size={12} /> URL
-          </button>
-        </div>
-
-        {data.mode === 'url' ? (
-          <input
-            className="vm-input nodrag"
-            placeholder="https://…"
-            value={data.url ?? ''}
-            onChange={(e) => updateData(id, { url: e.target.value })}
-          />
-        ) : !hasContent ? (
-          <div
-            className={`dropzone nodrag ${over ? 'over' : ''}`}
-            onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              setOver(true)
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={onDrop}
-          >
-            <Icon size={22} />
-            <strong>Solte ou clique para enviar</strong>
-            <span>{HINT[kind]}</span>
-          </div>
-        ) : null}
-
-        {hasContent && src && (
-          <div className="vm-preview-wrap nodrag" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-            <MediaPreview kind={kind} src={src} />
-          </div>
-        )}
-
-        {data.mode === 'file' && hasContent && (
-          <div className="vm-meta">
-            <span className="ellipsis" title={data.name}>{data.name}</span>
-            <span>
-              {data.size ? formatBytes(data.size) : ''}
-              <button className="link-btn nodrag" onClick={() => fileRef.current?.click()}>
-                <RefreshCw size={11} /> trocar
-              </button>
+      <NodeShell
+        id={id}
+        icon={<Icon size={14} />}
+        title={KIND_LABEL[kind]}
+        accent={KIND_COLOR[kind]}
+        selected={selected}
+        label={data.label}
+        width={kind === 'audio' ? 290 : 260}
+        collapsed={data.collapsed}
+        status={!hasContent ? <StatusPill tone="warn">Vazio</StatusPill> : undefined}
+      >
+        {data.collapsed ? (
+          <div className="media-mini">
+            {hasContent && src && kind !== 'audio' ? (
+              <span className="media-mini__thumb">
+                {kind === 'image' ? <img src={src} alt="" draggable={false} /> : <video src={src} muted preload="metadata" />}
+              </span>
+            ) : (
+              <span className="media-mini__thumb media-mini__thumb--empty">
+                <Icon size={18} />
+              </span>
+            )}
+            <span className="media-mini__text">
+              <strong className="ellipsis">{data.name || data.url || 'Sem arquivo'}</strong>
+              <small>{data.size ? formatBytes(data.size) : KIND_LABEL[kind]}</small>
             </span>
           </div>
+        ) : (
+          <>
+            {showSeg && (
+              <div className="seg nodrag" role="tablist" aria-label="Origem">
+                <button role="tab" aria-selected={data.mode === 'file'} className={data.mode === 'file' ? 'on' : ''} onClick={() => updateData(id, { mode: 'file' })}>
+                  <Upload size={12} /> Arquivo
+                </button>
+                <button role="tab" aria-selected={data.mode === 'url'} className={data.mode === 'url' ? 'on' : ''} onClick={() => updateData(id, { mode: 'url' })}>
+                  <Link2 size={12} /> URL
+                </button>
+              </div>
+            )}
+
+            {data.mode === 'url' ? (
+              <input className="vm-input nodrag" aria-label="Endereço do arquivo" placeholder="https://…" value={data.url ?? ''} onChange={(e) => updateData(id, { url: e.target.value })} />
+            ) : !hasContent ? (
+              <button
+                type="button"
+                className={`dropzone nodrag ${over ? 'over' : ''}`}
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setOver(true)
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={onDrop}
+              >
+                <Icon size={22} />
+                <strong>Solte ou clique para enviar</strong>
+                <span>{HINT[kind]}</span>
+              </button>
+            ) : null}
+
+            {hasContent && src && (
+              <div className="vm-preview-wrap nodrag" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+                <MediaPreview kind={kind} src={src} />
+                {data.mode === 'file' && (
+                  <div className="vm-preview__tools">
+                    <button className="icon-btn" title="Trocar arquivo" aria-label="Trocar arquivo" onClick={() => fileRef.current?.click()}>
+                      <RefreshCw size={13} />
+                    </button>
+                    <button className="icon-btn danger" title="Remover arquivo do nó" aria-label="Remover arquivo do nó" onClick={clear}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {data.mode === 'file' && hasContent && (
+              <div className="vm-meta">
+                <span className="ellipsis" title={data.name}>
+                  {data.name}
+                </span>
+                <span>{data.size ? formatBytes(data.size) : ''}</span>
+              </div>
+            )}
+          </>
         )}
         <input ref={fileRef} type="file" accept={ACCEPT[kind]} hidden onChange={(e) => ingest(e.target.files?.[0])} />
-        <Handle type="source" position={Position.Right} id="out" className="vm-handle" style={{ ['--hc' as string]: KIND_COLOR[kind] }} />
+        <Handle type="source" position={Position.Right} id="out" className="vm-handle" style={{ ['--hc' as string]: KIND_COLOR[kind] }} title={`Saída de ${KIND_LABEL[kind].toLowerCase()}: ligue a um nó Gerar vídeo`} />
       </NodeShell>
     )
   }

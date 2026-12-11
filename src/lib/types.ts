@@ -6,6 +6,7 @@ export type DataKind = 'text' | MediaKind
 export interface PromptData extends Record<string, unknown> {
   text: string
   label?: string
+  collapsed?: boolean
 }
 
 export interface MediaData extends Record<string, unknown> {
@@ -16,6 +17,7 @@ export interface MediaData extends Record<string, unknown> {
   size?: number
   mime?: string
   label?: string
+  collapsed?: boolean
 }
 
 export interface GenParams {
@@ -60,7 +62,10 @@ export interface GenData extends Record<string, unknown> {
   run: GenRun
   result?: GenResult
   showAdvanced?: boolean
+  /** false = configurações recolhidas (mostra só o resumo) */
+  showConfig?: boolean
   label?: string
+  collapsed?: boolean
 }
 
 export type PromptNode = Node<PromptData, 'prompt'>

@@ -2,6 +2,7 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflo
 import {
   AlertTriangle,
   ChevronDown,
+  ChevronRight,
   Clapperboard,
   Download,
   Dices,
@@ -20,7 +21,7 @@ import { durationBounds, estimateCost, type VideoTask } from '../lib/models'
 import { gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
 import { allModels, getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
-import { NodeShell } from './NodeShell'
+import { NodeShell, StatusPill } from './NodeShell'
 
 const TASK_LABEL: Record<VideoTask, string> = { generate: 'Gerar', edit: 'Editar', extend: 'Estender' }
 
@@ -93,7 +94,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
 
   useEffect(() => {
     updateInternals(id)
-  }, [id, model.id, refKinds.length, showFirst, showLast, canSource, updateInternals])
+  }, [id, model.id, refKinds.length, showFirst, showLast, canSource, data.collapsed, updateInternals])
 
   const b = durationBounds(model)
   const cost = estimateCost(model, p.resolution, p.duration)
@@ -116,6 +117,25 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   }
 
   const promptConnected = inputs.prompts.length > 0
+  const collapsed = !!data.collapsed
+  const configOpen = data.showConfig !== false
+  const hasResult = !!resultUrl
+  const status = busy ? (
+    <StatusPill tone="run" busy>
+      Gerando
+    </StatusPill>
+  ) : run.status === 'error' ? (
+    <StatusPill tone="bad">Erro</StatusPill>
+  ) : run.status === 'detached' ? (
+    <StatusPill tone="warn">Parado</StatusPill>
+  ) : data.result ? (
+    <StatusPill tone="ok">Pronto</StatusPill>
+  ) : problems.length > 0 ? (
+    <StatusPill tone="warn">Incompleto</StatusPill>
+  ) : (
+    <StatusPill tone="idle">Rascunho</StatusPill>
+  )
+  const step = stepOf(run.detail)
 
   return (
     <NodeShell
@@ -125,25 +145,45 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       accent={KIND_COLOR.video}
       selected={selected}
       label={data.label}
-      width={380}
+      width={390}
+      collapsed={collapsed}
+      status={status}
       className={`gen-node ${busy ? 'is-busy' : ''}`}
     >
-      <label className="model-select nodrag">
-        <Sparkles size={13} />
-        <select value={model.id} onChange={(e) => changeModel(e.target.value)}>
-          {allModels().map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.vendor}: {m.name}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={14} />
-      </label>
+      {!collapsed && (
+        <label className="model-select nodrag">
+          <Sparkles size={13} />
+          <select value={model.id} onChange={(e) => changeModel(e.target.value)} aria-label="Modelo de vídeo">
+            {allModels().map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.vendor}: {m.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} />
+        </label>
+      )}
+
+      {hasResult && (
+        <div className="result nodrag">
+          <video src={resultUrl} controls={!collapsed} loop playsInline muted={collapsed} preload="metadata" />
+          <div className="result__bar">
+            <span className="muted ellipsis" title={data.result?.jobId}>
+              {run.finishedAt && run.startedAt ? `gerado em ${formatElapsed(run.finishedAt - run.startedAt)}` : 'vídeo gerado'}
+              {run.cost != null ? ` · custou ${formatUsd(run.cost)}` : ''}
+            </span>
+            <a className="btn btn--soft btn--sm" href={resultUrl} download={`${(data.label || 'video').replace(/\s+/g, '-')}-${data.result?.jobId}.mp4`}>
+              <Download size={12} /> Baixar
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* ---------- Entradas ---------- */}
-      <div className="ports">
+      <div className={`ports ${collapsed ? 'ports--compact' : ''}`}>
+        {!collapsed && <span className="ports__title">Entradas</span>}
         <Port id="prompt" label="Prompt" kinds={GEN_INPUTS.prompt.accepts}>
-          {promptConnected ? `${inputs.prompts.length} texto${inputs.prompts.length > 1 ? 's' : ''}` : 'opcional — ou escreva abaixo'}
+          {promptConnected ? `${inputs.prompts.length} texto${inputs.prompts.length > 1 ? 's' : ''}` : 'opcional · ou escreva abaixo'}
         </Port>
         <Port id="first_frame" label="Primeiro quadro" kinds={['image']} hidden={!showFirst}>
           {inputs.firstFrame ? '✓ conectado' : 'imagem → vídeo'}
@@ -163,7 +203,16 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
         </Port>
       </div>
 
-      {inputs.refs.length > 0 && (
+      {collapsed && (
+        <div className="gen-summary">
+          <span className="chip">{model.name}</span>
+          <span className="chip">{p.duration}s</span>
+          {p.resolution && <span className="chip">{p.resolution}</span>}
+          {p.aspectRatio && <span className="chip">{p.aspectRatio}</span>}
+        </div>
+      )}
+
+      {!collapsed && inputs.refs.length > 0 && (
         <div className="refs-row nodrag nowheel">
           {inputs.refs.map((r) => {
             const k = refKind(r)
@@ -173,157 +222,211 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
         </div>
       )}
 
-      <textarea
-        className="vm-textarea nodrag nowheel"
-        rows={promptConnected ? 2 : 4}
-        value={data.prompt}
-        placeholder={
-          promptConnected
-            ? 'Texto adicional (opcional) — é somado aos prompts conectados'
-            : inputs.refs.length
-              ? 'Descreva a cena e cite as referências, ex.: "a pessoa da Imagem 1 dançando ao som do Áudio 1"'
-              : 'Descreva o vídeo que você quer gerar…'
-        }
-        onChange={(e) => updateData(id, { prompt: e.target.value })}
-      />
-
-      {/* ---------- Parâmetros ---------- */}
-      {model.tasks.length > 1 && (
-        <div className="field">
-          <span className="field__label">Modo</span>
-          <div className="seg nodrag">
-            {model.tasks.map((t) => (
-              <button key={t} className={p.task === t ? 'on' : ''} onClick={() => setParams({ task: t })}>
-                {TASK_LABEL[t]}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="field">
-        <span className="field__label">
-          Duração <b>{p.duration}s</b>
-          {model.fps ? <em> · {p.duration * model.fps} quadros</em> : null}
-        </span>
-        {b.list ? (
-          <div className="seg nodrag wrap">
-            {b.list.map((d) => (
-              <button key={d} className={p.duration === d ? 'on' : ''} onClick={() => setParams({ duration: d })}>
-                {d}s
-              </button>
-            ))}
-          </div>
-        ) : (
-          <input
-            type="range"
-            className="vm-range nodrag"
-            min={b.min}
-            max={b.max}
-            step={1}
-            value={p.duration}
-            style={{ ['--pct' as string]: `${((p.duration - b.min) / (b.max - b.min || 1)) * 100}%` }}
-            onChange={(e) => setParams({ duration: Number(e.target.value) })}
-          />
-        )}
-      </div>
-
-      {model.resolutions.length > 0 && (
-        <div className="field">
-          <span className="field__label">Resolução</span>
-          <div className="seg nodrag">
-            {model.resolutions.map((r) => (
-              <button key={r} className={p.resolution === r ? 'on' : ''} onClick={() => setParams({ resolution: r })}>
-                {r}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {model.aspectRatios.length > 0 && (
-        <div className="field">
-          <span className="field__label">
-            Proporção {inputs.firstFrame && <em>· segue o primeiro quadro</em>}
-          </span>
-          <div className={`seg nodrag wrap ${inputs.firstFrame ? 'disabled' : ''}`}>
-            {model.aspectRatios.map((a) => (
-              <button key={a} className={p.aspectRatio === a ? 'on' : ''} onClick={() => setParams({ aspectRatio: a })} title={a}>
-                <span className="ar" style={arStyle(a)} />
-                {a}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="field-row">
-        {model.audioOutput && (
-          <button className={`toggle nodrag ${p.generateAudio ? 'on' : ''}`} onClick={() => setParams({ generateAudio: !p.generateAudio })}>
-            {p.generateAudio ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            {p.generateAudio ? 'Com áudio' : 'Sem áudio'}
-          </button>
-        )}
-        {model.seed && (
-          <div className="seed nodrag">
-            <Dices size={14} />
-            <input
-              className="vm-input"
-              type="number"
-              placeholder="seed aleatória"
-              value={p.seed ?? ''}
-              onChange={(e) => setParams({ seed: e.target.value === '' ? undefined : Number(e.target.value), lockSeed: e.target.value !== '' })}
-            />
-            <button className={`icon-btn ${p.lockSeed ? 'on' : ''}`} title={p.lockSeed ? 'Seed travada (repete o resultado)' : 'Seed nova a cada geração'} onClick={() => setParams({ lockSeed: !p.lockSeed })}>
-              {p.lockSeed ? <Lock size={13} /> : <Unlock size={13} />}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <details className="advanced nodrag" open={data.showAdvanced} onToggle={(e) => updateData(id, { showAdvanced: (e.target as HTMLDetailsElement).open })}>
-        <summary>Avançado</summary>
-        {model.qualities?.length ? (
+      {!collapsed && (
+        <>
           <div className="field">
-            <span className="field__label">Qualidade</span>
-            <div className="seg">
-              {model.qualities.map((q) => (
-                <button key={q} className={p.quality === q ? 'on' : ''} onClick={() => setParams({ quality: p.quality === q ? undefined : q })}>
-                  {q}
+            <span className="field__label">Prompt</span>
+            <textarea
+              className="vm-textarea nodrag nowheel"
+              rows={promptConnected ? 2 : 3}
+              value={data.prompt}
+              aria-label="Prompt do vídeo"
+              placeholder={
+                promptConnected
+                  ? 'Texto adicional (opcional): é somado aos prompts conectados'
+                  : inputs.refs.length
+                    ? 'Descreva a cena e cite as referências, ex.: "a pessoa da Imagem 1 dançando ao som do Áudio 1"'
+                    : 'Descreva o vídeo que você quer gerar…'
+              }
+              onChange={(e) => updateData(id, { prompt: e.target.value })}
+            />
+          </div>
+
+          {/* ---------- Configurações ---------- */}
+          <button className="section-toggle nodrag" onClick={() => updateData(id, { showConfig: !configOpen })} aria-expanded={configOpen}>
+            {configOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <span>Configurações</span>
+            {!configOpen && (
+              <span className="section-toggle__sum">
+                {p.duration}s · {p.resolution ?? ''} · {p.aspectRatio ?? ''}
+                {model.audioOutput ? (p.generateAudio ? ' · áudio' : ' · mudo') : ''}
+              </span>
+            )}
+          </button>
+          {configOpen && (
+          <div className="cfg">
+            <div className="field">
+              <span className="field__label field__label--row">
+                <span>Duração</span>
+                <b>
+                  {p.duration}s{model.fps ? <em> · {p.duration * model.fps} quadros</em> : null}
+                </b>
+              </span>
+              {b.list ? (
+                <div className="seg nodrag wrap">
+                  {b.list.map((d) => (
+                    <button key={d} className={p.duration === d ? 'on' : ''} onClick={() => setParams({ duration: d })}>
+                      {d}s
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <input
+                  type="range"
+                  className="vm-range nodrag"
+                  aria-label="Duração em segundos"
+                  min={b.min}
+                  max={b.max}
+                  step={1}
+                  value={p.duration}
+                  style={{ ['--pct' as string]: `${((p.duration - b.min) / (b.max - b.min || 1)) * 100}%` }}
+                  onChange={(e) => setParams({ duration: Number(e.target.value) })}
+                />
+              )}
+            </div>
+
+            <div className="cfg__pair">
+              {model.resolutions.length > 0 && (
+                <div className="field">
+                  <span className="field__label">Resolução</span>
+                  <div className="seg nodrag">
+                    {model.resolutions.map((r) => (
+                      <button key={r} className={p.resolution === r ? 'on' : ''} onClick={() => setParams({ resolution: r })}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {model.tasks.length > 1 && (
+                <div className="field">
+                  <span className="field__label">Modo</span>
+                  <div className="seg nodrag">
+                    {model.tasks.map((t) => (
+                      <button key={t} className={p.task === t ? 'on' : ''} onClick={() => setParams({ task: t })}>
+                        {TASK_LABEL[t]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {model.aspectRatios.length > 0 && (
+              <div className="field">
+                <span className="field__label">Proporção {inputs.firstFrame && <em>· segue o primeiro quadro</em>}</span>
+                <div className={`seg nodrag wrap ${inputs.firstFrame ? 'disabled' : ''}`}>
+                  {model.aspectRatios.map((a) => (
+                    <button key={a} className={p.aspectRatio === a ? 'on' : ''} onClick={() => setParams({ aspectRatio: a })} title={a}>
+                      <span className="ar" style={arStyle(a)} />
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="field-row">
+              {model.audioOutput && (
+                <button className={`toggle nodrag ${p.generateAudio ? 'on' : ''}`} aria-pressed={p.generateAudio} onClick={() => setParams({ generateAudio: !p.generateAudio })}>
+                  {p.generateAudio ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                  {p.generateAudio ? 'Com áudio' : 'Sem áudio'}
                 </button>
-              ))}
+              )}
+              {model.seed && (
+                <div className="seed nodrag">
+                  <Dices size={14} />
+                  <input
+                    className="vm-input"
+                    type="number"
+                    aria-label="Seed"
+                    placeholder="seed aleatória"
+                    value={p.seed ?? ''}
+                    onChange={(e) => setParams({ seed: e.target.value === '' ? undefined : Number(e.target.value), lockSeed: e.target.value !== '' })}
+                  />
+                  <button className={`icon-btn ${p.lockSeed ? 'on' : ''}`} aria-pressed={p.lockSeed} title={p.lockSeed ? 'Seed travada (repete o resultado)' : 'Seed nova a cada geração'} onClick={() => setParams({ lockSeed: !p.lockSeed })}>
+                    {p.lockSeed ? <Lock size={13} /> : <Unlock size={13} />}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-        ) : null}
-        <div className="field">
-          <span className="field__label">
-            Parâmetros do provedor (JSON em <code>provider.options</code>)
-          </span>
-          <textarea
-            className="vm-textarea mono nowheel"
-            rows={3}
-            placeholder={'{ "alibaba": { "negative_prompt": "borrado, texto" } }'}
-            value={p.extraJson ?? ''}
-            onChange={(e) => setParams({ extraJson: e.target.value })}
-          />
-          {model.passthrough?.length ? <span className="hint">Aceitos: {model.passthrough.join(', ')}</span> : null}
-        </div>
-        <p className="hint">{model.description}</p>
-      </details>
+          )}
 
-      {/* ---------- Execução ---------- */}
-      {problems.length > 0 && !busy && (
-        <div className="problems">
-          <AlertTriangle size={13} /> {problems[0]}
+          <details className="advanced nodrag" open={data.showAdvanced} onToggle={(e) => updateData(id, { showAdvanced: (e.target as HTMLDetailsElement).open })}>
+            <summary>Avançado</summary>
+            {model.qualities?.length ? (
+              <div className="field">
+                <span className="field__label">Qualidade</span>
+                <div className="seg">
+                  {model.qualities.map((q) => (
+                    <button key={q} className={p.quality === q ? 'on' : ''} onClick={() => setParams({ quality: p.quality === q ? undefined : q })}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="field">
+              <span className="field__label">
+                Parâmetros do provedor (JSON em <code>provider.options</code>)
+              </span>
+              <textarea
+                className="vm-textarea mono nowheel"
+                rows={3}
+                aria-label="Parâmetros do provedor em JSON"
+                placeholder={'{ "alibaba": { "negative_prompt": "borrado, texto" } }'}
+                value={p.extraJson ?? ''}
+                onChange={(e) => setParams({ extraJson: e.target.value })}
+              />
+              {model.passthrough?.length ? <span className="hint">Aceitos: {model.passthrough.join(', ')}</span> : null}
+            </div>
+            <p className="hint">{model.description}</p>
+          </details>
+        </>
+      )}
+
+      {/* ---------- Avisos ---------- */}
+      {problems.length > 0 && !busy && !collapsed && (
+        <div className="notice notice--warn">
+          <AlertTriangle size={14} /> <span>{problems[0]}</span>
+        </div>
+      )}
+      {run.status === 'error' && run.error && (
+        <div className="notice notice--bad" role="alert">
+          <AlertTriangle size={14} /> <span className="notice__text">{run.error}</span>
+        </div>
+      )}
+      {run.status === 'detached' && (
+        <div className="notice notice--warn">
+          <AlertTriangle size={14} />
+          <span>Você parou de acompanhar, mas o vídeo continua sendo gerado (e cobrado) na OpenRouter. Clique em Retomar para buscá-lo sem pagar de novo.</span>
         </div>
       )}
 
+      {busy && (
+        <div className="progress">
+          <div className="progress__steps" aria-hidden="true">
+            {STEPS.map((_, i) => (
+              <i key={i} className={i < step ? 'done' : i === step ? 'now' : ''} />
+            ))}
+          </div>
+          <div className="progress__text">
+            <span>
+              {run.detail ?? 'processando'}…{run.progress != null ? ` ${Math.round(run.progress)}%` : ''}
+            </span>
+            <span>{run.startedAt ? formatElapsed(now - run.startedAt) : ''}</span>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Rodapé: custo e ação ---------- */}
       <div className="run-bar">
         <div className="run-bar__info">
           <span className="cost" title="Estimativa com base no preço por segundo">
             ≈ {formatUsd(cost)}
           </span>
-          {run.status === 'done' && run.cost != null && <span className="muted">custou {formatUsd(run.cost)}</span>}
+          <span className="muted">{run.status === 'done' && run.cost != null ? `custou ${formatUsd(run.cost)}` : 'estimativa'}</span>
         </div>
         {busy ? (
           <button
@@ -343,46 +446,27 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
             </button>
           </div>
         ) : (
-          <button className="btn btn--primary nodrag" disabled={problems.length > 0} onClick={() => requestRun([id])}>
+          <button className={`btn nodrag ${data.result ? 'btn--soft' : 'btn--primary'}`} disabled={problems.length > 0} onClick={() => requestRun([id])}>
             <Play size={14} /> {data.result ? 'Gerar de novo' : 'Gerar'}
           </button>
         )}
       </div>
 
-      {busy && (
-        <div className="progress">
-          <div className="progress__bar" style={{ width: run.progress != null ? `${run.progress}%` : undefined }} data-indeterminate={run.progress == null} />
-          <div className="progress__text">
-            <span>{run.detail ?? 'processando'}…{run.progress != null ? ` ${Math.round(run.progress)}%` : ''}</span>
-            <span>{run.startedAt ? formatElapsed(now - run.startedAt) : ''}</span>
-          </div>
-        </div>
-      )}
-
-      {run.status === 'error' && run.error && <div className="error-box">{run.error}</div>}
-      {run.status === 'detached' && (
-        <div className="problems">
-          <AlertTriangle size={13} /> Você parou de acompanhar, mas o vídeo continua sendo gerado (e cobrado) na OpenRouter. Clique em Retomar para buscá-lo sem pagar de novo.
-        </div>
-      )}
-
-      {resultUrl && (
-        <div className="result nodrag">
-          <video src={resultUrl} controls loop playsInline />
-          <div className="result__bar">
-            <span className="muted">
-              {data.result?.jobId.slice(0, 22)}… {run.finishedAt && run.startedAt ? `· ${formatElapsed(run.finishedAt - run.startedAt)}` : ''}
-            </span>
-            <a className="link-btn" href={resultUrl} download={`${(data.label || 'video').replace(/\s+/g, '-')}-${data.result?.jobId}.mp4`}>
-              <Download size={12} /> baixar
-            </a>
-          </div>
-        </div>
-      )}
-
-      <Handle type="source" position={Position.Right} id="out" className="vm-handle" style={{ ['--hc' as string]: KIND_COLOR.video }} />
+      <Handle type="source" position={Position.Right} id="out" className="vm-handle" style={{ ['--hc' as string]: KIND_COLOR.video }} title="Saída de vídeo: use como Vídeo base de outro nó para editar ou estender" />
     </NodeShell>
   )
+}
+
+const STEPS = ['enviando', 'na fila', 'gerando', 'finalizando', 'baixando']
+
+/** Em que etapa do envio o nó está (para a barrinha de progresso). */
+function stepOf(detail?: string) {
+  const d = detail ?? ''
+  if (d.startsWith('envi')) return 0
+  if (d.startsWith('na fila')) return 1
+  if (d.startsWith('finaliz')) return 3
+  if (d.startsWith('baixando')) return 4
+  return 2
 }
 
 function arStyle(a: string) {
