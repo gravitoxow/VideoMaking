@@ -128,14 +128,19 @@ export function specFromApi(raw: Any, base?: VideoModelSpec): VideoModelSpec {
     if (!isOnlyFrames && refs[k] == null) refs[k] = entry.max_count ?? entry.max ?? 10
   }
 
+  // Só aceita "por segundo". Outras unidades (token, megapixel, vídeo…) = preço desconhecido (nunca estimar errado).
   const pricing: Record<string, number> = {}
   for (const [k, v] of Object.entries(raw.pricing_skus ?? {})) {
+    const key = k.toLowerCase()
     const n = parseFloat(String(v))
-    if (Number.isNaN(n)) continue
-    const val = k.includes('cents') ? n / 100 : n
-    const res = ['480p', '720p', '1080p', '4k', '2k', '1k'].find((r) => k.toLowerCase().includes(r))
-    const key = res ? (res.endsWith('k') ? res.toUpperCase() : res) : '*'
-    if (pricing[key] == null || val < pricing[key]) pricing[key] = val
+    if (!Number.isFinite(n) || n <= 0) continue
+    if (!/per[_-]?second|_second|\/s$|^second/.test(key)) continue
+    if (/per[_-]?(million|mega)/.test(key)) continue
+    const val = key.includes('cents') ? n / 100 : n
+    if (val < 0.005 || val > 5) continue
+    const res = ['480p', '720p', '1080p', '4k', '2k', '1k'].find((r) => key.includes(r))
+    const rk = res ? (res.endsWith('k') ? res.toUpperCase() : res) : '*'
+    if (pricing[rk] == null || val < pricing[rk]) pricing[rk] = val
   }
 
   const supportsAudio = raw.generate_audio ?? (outParams.generate_audio != null ? true : base?.audioOutput ?? false)

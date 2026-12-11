@@ -142,7 +142,7 @@ export function ShotsStage({ p }: { p: Project }) {
           </button>
           {p.shots.length > 0 && (
             <span className="st-total">
-              {p.shots.length} blocos · {Math.floor(total / 60)}min {total % 60}s · vídeos ≈ {usd(p.estimate.videos)} a {p.budget.resolution}
+              {p.shots.length} blocos · {Math.floor(total / 60)}min {total % 60}s · vídeos {p.estimate.priceUnknown ? 'com preço desconhecido' : `≈ ${usd(p.estimate.videos)}`} a {p.budget.resolution}
             </span>
           )}
         </div>
@@ -189,8 +189,8 @@ export function BudgetCard({ p }: { p: Project }) {
   const vmodels = useStudio((s) => s.videoModels)
   const vmodel = vmodels.find((m) => m.id === useStudio.getState().settings?.videoModel)
   const resOptions = vmodel?.resolutions.length ? vmodel.resolutions : ['480p', '720p', '1080p']
-  const price = rateOf(vmodel, res) ?? { '480p': 0.05, '720p': 0.1, '1080p': 0.2 }[res as '480p'] ?? 0.1
-  const vids = p.shots.reduce((a, s) => a + s.duration, 0) * price
+  const price = rateOf(vmodel, res)
+  const vids = price == null ? null : p.shots.reduce((a, s) => a + s.duration, 0) * price
   async function approveBudget() {
     const ok = await dialog({
       title: `Aprovar orçamento de ${usd(lim)}?`,
@@ -202,7 +202,7 @@ export function BudgetCard({ p }: { p: Project }) {
   return (
     <div className={`st-card st-budget ${approved ? 'ok' : ''}`}>
       <h3>Orçamento do projeto {approved && <span className="st-chip ok">aprovado</span>}</h3>
-      <p className="st-sub">Você aprova uma vez. Depois o Estúdio gera sozinho até esse limite e para quando acabar. Estimativa para fazer tudo: imagens ≈ {usd(p.estimate.images)} + vídeos a {res} ≈ {usd(vids)}.</p>
+      <p className="st-sub">Você aprova uma vez. Depois o Estúdio gera sozinho até esse limite e para quando acabar. Estimativa para fazer tudo: imagens ≈ {usd(p.estimate.images)} + vídeos a {res} {vids == null ? '= preço deste modelo desconhecido (escolha outro modelo para gerar)' : `≈ ${usd(vids)}`}.</p>
       <div className="st-grid">
         <Field label="Limite do projeto (US$)">
           <input type="number" min={0.5} step={0.5} value={limit} onChange={(e) => setLimit(e.target.value)} />
@@ -390,8 +390,8 @@ export function VideosStage({ p }: { p: Project }) {
         <h3>Geração dos vídeos</h3>
         <p className="st-sub">Os blocos saem em ordem. O último quadro de cada bloco é extraído sozinho e vira o primeiro quadro do próximo quando a shot list pede. Se algo falhar o Estúdio para e avisa; ele nunca reenvia por conta própria.</p>
         <div className="st-actions">
-          <button className="btn btn--primary btn--lg" disabled={!!busy || !canGo} onClick={() => run('Iniciando', 'POST', '/run', { task: 'videos' })}>
-            <Play size={16} /> {done ? 'Continuar geração' : 'Gerar curta'} ({todo} blocos · ≈ {usd(p.estimate.videos)})
+          <button className="btn btn--primary btn--lg" disabled={!!busy || !canGo || !!p.estimate.priceUnknown} onClick={() => run('Iniciando', 'POST', '/run', { task: 'videos' })}>
+            <Play size={16} /> {done ? 'Continuar geração' : 'Gerar curta'} ({todo} blocos · {p.estimate.priceUnknown ? 'preço desconhecido' : `≈ ${usd(p.estimate.videos)}`})
           </button>
           {!p.budget.approvedAt && <small className="bad">Aprove o orçamento acima para liberar.</small>}
         </div>

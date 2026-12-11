@@ -75,7 +75,7 @@ export interface Project {
   spent: number
   remaining: number
   active: boolean
-  estimate: { videos: number; images: number; total: number }
+  estimate: { priceUnknown?: boolean; videos: number; images: number; total: number }
 }
 export interface EditClip {
   shot: number
@@ -110,6 +110,7 @@ export interface VideoModel {
   refImages: number | null
   audio: boolean
   price: Record<string, number>
+  priceRaw?: Record<string, string> | null
   badges: string[]
   studioCompatible: boolean
 }
