@@ -1,0 +1,20 @@
+/* Base: reset, tipografia, foco do teclado e movimento reduzido. */
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input, textarea, select { font: inherit; color: inherit; }
+code, .mono { font-family: var(--mono); font-size: var(--fs-xs); }
+a { color: inherit; }
+::selection { background: rgba(139, 92, 246, 0.45); }
+
+/* foco visível para quem usa o teclado */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.vm-input:focus-visible, .vm-textarea:focus-visible { outline: none; }
+
+/* se o Windows estiver com "reduzir animações", respeita */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

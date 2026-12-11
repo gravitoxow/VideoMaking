@@ -1,0 +1,66 @@
+/* Design tokens: cores, espaçamentos, tipografia, raios e sombras.
+   Os nomes antigos (--bg, --card, --line...) continuam existindo como apelidos. */
+:root {
+  /* superfícies */
+  --bg: #0b0d12;
+  --bg-2: #0f1218;
+  --panel: rgba(20, 24, 33, 0.92);
+  --panel-solid: #141821;
+  --card: #171b25;
+  --card-2: #1f2431;
+  --line: #252b3a;
+  --line-2: #323a4d;
+  --line-3: #454e66;
+
+  /* texto */
+  --text: #eef0f6;
+  --muted: #a3abc0;
+  --dim: #7c849b;
+
+  /* marca e estados */
+  --violet: #8b5cf6;
+  --pink: #ec4899;
+  --amber: #f59e0b;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #60a5fa;
+  --focus: #a78bfa;
+  --grad: linear-gradient(135deg, #8b5cf6, #ec4899);
+
+  /* tipografia */
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 32px;
+
+  /* espaçamento (escala de 4 px) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+
+  /* forma e profundidade */
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --radius: var(--r-lg);
+  --shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 4px 14px -4px rgba(0, 0, 0, 0.6);
+  --topbar-h: 52px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: dark;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
