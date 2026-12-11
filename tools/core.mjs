@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkBudget, recentDuplicate, recordSpend, requestHash } from './spend.mjs'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const OUTPUTS = join(ROOT, 'outputs')
@@ -111,10 +112,31 @@ export async function listModels() {
   }
 }
 
-export function estimateCost(resolution, seconds, model = HAPPYWAN) {
-  if (model.id !== HAPPYWAN.id) return null
-  const rate = model.pricePerSecond[resolution ?? '720p'] ?? 0.1
-  return Math.round(rate * seconds * 100) / 100
+/** Estimativa em US$. null = preço desconhecido para esse modelo. */
+export function estimateCost(resolution, seconds, modelId = HAPPYWAN.id) {
+  const s = seconds ?? 5
+  if (modelId === 'alibaba/happywan-prime') return Math.round(0.068 * s * 100) / 100
+  if (modelId !== HAPPYWAN.id) return null
+  const rate = HAPPYWAN.pricePerSecond[resolution ?? '720p'] ?? 0.1
+  return Math.round(rate * s * 100) / 100
+}
+
+/**
+ * Único ponto que envia um job pago. Aplica: limite por vídeo, limite diário e bloqueio de
+ * pedido duplicado (mesmo pedido nos últimos 15 min). Nunca tenta reenviar sozinho.
+ */
+export async function startGeneration(o, { force = false } = {}) {
+  const body = buildRequest(o)
+  const estimate = estimateCost(body.resolution, body.duration, body.model)
+  const hash = requestHash(body)
+  if (!force) {
+    const dup = recentDuplicate(hash)
+    if (dup?.job_id) return { duplicateOf: dup.job_id, body, estimate }
+  }
+  checkBudget(estimate)
+  const job = await submit(body)
+  recordSpend({ usd: estimate, job_id: job.id, source: o.source ?? 'cli', hash, model: body.model })
+  return { job, body, estimate }
 }
 
 // ---------------- referências ----------------
@@ -254,6 +276,8 @@ export async function follow(jobId, meta, { onProgress, intervalMs = 4000, maxWa
       continue
     }
     if (job.status === 'completed') {
+      const already = listOutputs(500).find((r) => r.job_id === jobId)
+      if (already) return already
       onProgress?.({ status: 'downloading', progress: 100 })
       const buf = await download(jobId)
       return save(jobId, buf, { ...meta, cost: job.usage?.cost ?? null, signed_url: job.urls?.[0] ?? null, expires_at: job.expires_at ?? null })
@@ -267,6 +291,8 @@ export async function follow(jobId, meta, { onProgress, intervalMs = 4000, maxWa
 }
 
 export function save(jobId, buffer, meta) {
+  const existing = listOutputs(500).find((r) => r.job_id === jobId)
+  if (existing) return existing
   mkdirSync(OUTPUTS, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const name = `${stamp}-${slug(meta?.title || meta?.prompt)}`

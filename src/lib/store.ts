@@ -22,6 +22,15 @@ import {
   type HistoryItem,
 } from './types'
 
+export interface ConfirmRequest {
+  title: string
+  lines: { label: string; detail: string; cost: string }[]
+  total: string
+  notes: string[]
+  confirmLabel: string
+  resolve: (ok: boolean) => void
+}
+
 export interface Toast {
   id: string
   kind: 'info' | 'success' | 'error'
@@ -43,6 +52,8 @@ interface State {
   setExternalUnseen: (n: number) => void
   settingsOpen: boolean
   toasts: Toast[]
+  confirmReq: ConfirmRequest | null
+  ask: (r: Omit<ConfirmRequest, 'resolve'>) => Promise<boolean>
 
   onNodesChange: (c: NodeChange<AppNode>[]) => void
   onEdgesChange: (c: EdgeChange<AppEdge>[]) => void
@@ -121,6 +132,19 @@ export const useStore = create<State>()(
       setExternalUnseen: (externalUnseen) => set({ externalUnseen }),
       settingsOpen: false,
       toasts: [],
+      confirmReq: null,
+      ask: (r) =>
+        new Promise<boolean>((resolve) => {
+          set({
+            confirmReq: {
+              ...r,
+              resolve: (ok) => {
+                set({ confirmReq: null })
+                resolve(ok)
+              },
+            },
+          })
+        }),
 
       onNodesChange: (changes) => set({ nodes: applyNodeChanges(changes, get().nodes) }),
       onEdgesChange: (changes) => set({ edges: applyEdgeChanges(changes, get().edges) }),

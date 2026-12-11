@@ -16,10 +16,11 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
 import { Palette } from './components/Palette'
 import { SettingsModal } from './components/SettingsModal'
+import { ConfirmModal } from './components/ConfirmModal'
 import { Toasts } from './components/Toasts'
 import { fileUrl, type ExternalVideo } from './lib/localApi'
 import { kindOfMime, putMedia } from './lib/media'
-import { resumeAll, runAll, runNode } from './lib/runner'
+import { requestRun, resumeAll, runAll } from './lib/runner'
 import { defaultGenData, getModel, useStore } from './lib/store'
 import { TEMPLATES, type Template } from './lib/templates'
 import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/types'
@@ -84,8 +85,10 @@ function Canvas() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault()
+        // tecla segurada ou confirmação já aberta: ignora (evita pedidos repetidos)
+        if (e.repeat || useStore.getState().confirmReq) return
         const sel = useStore.getState().nodes.filter((n) => n.selected && n.type === 'generate')
-        if (sel.length) sel.forEach((n) => runNode(n.id))
+        if (sel.length) requestRun(sel.map((n) => n.id))
         else runAll()
       }
     }
@@ -221,8 +224,8 @@ function Canvas() {
           <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
         </div>
         <div className="topbar__right">
-          <button className="btn btn--primary" disabled={!genCount} onClick={() => runAll()} title="Ctrl+Enter">
-            <Play size={15} /> Executar tudo
+          <button className="btn btn--primary" disabled={!genCount} onClick={() => runAll()} title="Gera só os nós que ainda não têm vídeo (Ctrl+Enter)">
+            <Play size={15} /> Gerar pendentes
           </button>
           <button className={`btn btn--ghost ${galleryOpen ? 'active' : ''}`} onClick={() => setGalleryOpen(!galleryOpen)}>
             <Film size={15} /> Galeria {externalUnseen > 0 ? <span className="badge">+{externalUnseen}</span> : history.length > 0 && <span className="badge">{history.length}</span>}
@@ -307,6 +310,7 @@ function Canvas() {
 
       <Gallery onAddToCanvas={addFromHistory} onOpenExternal={openExternal} />
       <SettingsModal />
+      <ConfirmModal />
       <Toasts />
     </div>
   )

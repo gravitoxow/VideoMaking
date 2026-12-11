@@ -7,6 +7,7 @@ import {
   Dices,
   Lock,
   Play,
+  RotateCcw,
   Sparkles,
   Square,
   Unlock,
@@ -16,7 +17,7 @@ import {
 import { useEffect, useMemo } from 'react'
 import { formatElapsed, formatUsd, useMediaUrl, useNow } from '../lib/hooks'
 import { durationBounds, estimateCost, type VideoTask } from '../lib/models'
-import { gatherInputs, refKind, runNode, stopNode, validate } from '../lib/runner'
+import { gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
 import { allModels, getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
 import { NodeShell } from './NodeShell'
@@ -72,6 +73,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   const p = data.params
   const run = data.run
   const busy = run.status === 'running'
+  const canResume = !!run.jobId && (run.status === 'detached' || (run.status === 'error' && run.recoverable))
   const now = useNow(busy)
   const resultUrl = useMediaUrl(data.result?.mediaId)
 
@@ -324,11 +326,24 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
           {run.status === 'done' && run.cost != null && <span className="muted">custou {formatUsd(run.cost)}</span>}
         </div>
         {busy ? (
-          <button className="btn btn--ghost nodrag" onClick={() => stopNode(id)} title="Para de acompanhar (o job pode continuar na OpenRouter)">
-            <Square size={13} /> Parar
+          <button
+            className="btn btn--ghost nodrag"
+            onClick={() => stopNode(id)}
+            title="Só para de acompanhar aqui. A OpenRouter não permite cancelar: o vídeo continua sendo gerado e cobrado, e você pode retomar depois."
+          >
+            <Square size={13} /> Parar de acompanhar
           </button>
+        ) : canResume ? (
+          <div className="run-actions">
+            <button className="btn btn--primary nodrag" onClick={() => resumeNode(id)} title="Busca o vídeo que já foi enviado. Não cobra de novo.">
+              <RotateCcw size={14} /> Retomar
+            </button>
+            <button className="btn btn--ghost nodrag" disabled={problems.length > 0} onClick={() => requestRun([id])} title="Envia um vídeo novo (cobra de novo)">
+              Gerar novo
+            </button>
+          </div>
         ) : (
-          <button className="btn btn--primary nodrag" disabled={problems.length > 0} onClick={() => runNode(id)}>
+          <button className="btn btn--primary nodrag" disabled={problems.length > 0} onClick={() => requestRun([id])}>
             <Play size={14} /> {data.result ? 'Gerar de novo' : 'Gerar'}
           </button>
         )}
@@ -345,6 +360,11 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       )}
 
       {run.status === 'error' && run.error && <div className="error-box">{run.error}</div>}
+      {run.status === 'detached' && (
+        <div className="problems">
+          <AlertTriangle size={13} /> Você parou de acompanhar, mas o vídeo continua sendo gerado (e cobrado) na OpenRouter. Clique em Retomar para buscá-lo sem pagar de novo.
+        </div>
+      )}
 
       {resultUrl && (
         <div className="result nodrag">

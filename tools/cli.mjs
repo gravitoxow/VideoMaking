@@ -2,7 +2,6 @@
 // CLI do VideoMaking.  Uso: npm run vm -- <comando> [opções]
 import { parseArgs } from 'node:util'
 import {
-  buildRequest,
   config,
   describeRequest,
   enhancePrompt,
@@ -11,9 +10,10 @@ import {
   listModels,
   listOutputs,
   refsSummary,
-  submit,
+  startGeneration,
   writeEnvValue,
 } from './core.mjs'
+import { summary } from './spend.mjs'
 
 const HELP = `
 VideoMaking CLI — gere vídeos com IA pelo terminal
@@ -38,6 +38,9 @@ Opções de "gerar":
   -a, --aprimorar           reescreve o prompt com IA (guia do HappyWan) antes de gerar
   -m, --modelo <id>         outro modelo de vídeo da OpenRouter
   -y, --sim                 não pedir confirmação do custo
+      --novo                gerar mesmo se o mesmo pedido foi enviado há menos de 15 min
+
+  npm run vm -- gastos      mostra o gasto de hoje e os limites
 
 Exemplo:
   npm run vm -- gerar "minha personagem dançando na praia" --ref eu.png --ref musica.mp3 -d 8 -r 1080p -p 9:16 -a
@@ -60,6 +63,7 @@ const { positionals, values } = parseArgs({
     modelo: { type: 'string', short: 'm' },
     titulo: { type: 'string', short: 't' },
     sim: { type: 'boolean', short: 'y' },
+    novo: { type: 'boolean' },
     json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
@@ -106,15 +110,23 @@ async function gerar() {
     o.prompt = await enhancePrompt(request, { ...o, refsSummary: refsSummary(o.references) })
     console.log(`\n${o.prompt}\n`)
   }
-  const cost = estimateCost(o.resolution, o.duration)
+  const cost = estimateCost(o.resolution, o.duration, o.model ?? config().defaultModel)
+  const sp = summary()
   console.log(`🎬 ${o.model ?? config().defaultModel} · ${o.duration}s · ${o.resolution}${o.aspectRatio ? ' · ' + o.aspectRatio : ''}${o.audio ? ' · com áudio' : ''}${cost != null ? ` · ≈ $${cost.toFixed(2)}` : ''}`)
   if (o.references.length) console.log(`   Referências: ${refsSummary(o.references)}`)
+  console.log(`   Gasto hoje: $${sp.today.toFixed(2)} de $${sp.daily.toFixed(2)} · limite por vídeo $${sp.perVideo.toFixed(2)}`)
+  if (cost == null) console.log('   ⚠️  Preço desconhecido para este modelo: o limite diário não consegue barrar este envio.')
   if (!(await confirm('Gerar? [S/n] '))) return
-  const body = buildRequest(o)
+  const started = await startGeneration(o, { force: values.novo })
+  if (started.duplicateOf) {
+    console.log(`   ⚠️  Você já enviou exatamente este pedido há pouco (job ${started.duplicateOf}). Acompanhando ele em vez de pagar de novo.`)
+    console.log('      Para gerar outra variação mesmo assim, use --novo.')
+  }
+  const jobId = started.duplicateOf ?? started.job.id
+  const body = started.body
   o.seed = body.seed
-  const job = await submit(body)
-  console.log(`   job ${job.id}`)
-  const rec = await follow(job.id, { ...describeRequest(o), seed: body.seed }, {
+  console.log(`   job ${jobId}`)
+  const rec = await follow(jobId, { ...describeRequest(o), seed: body.seed }, {
     onProgress: ({ status, progress }) => process.stdout.write(`\r   ${bar(progress)} ${status}${progress != null ? ' ' + Math.round(progress) + '%' : ''}        `),
   })
   process.stdout.write('\n')
@@ -141,6 +153,11 @@ async function main() {
     case 'list':
       for (const r of listOutputs(30)) console.log(`${r.created_at.slice(0, 16).replace('T', ' ')}  ${r.job_id}  ${r.duration ?? '?'}s ${r.resolution ?? ''}  ${r.file}\n    ${(r.original_request || r.prompt || '').slice(0, 100)}`)
       return
+    case 'gastos':
+    case 'spend': {
+      const g = summary()
+      return console.log(`Hoje: $${g.today.toFixed(2)} de $${g.daily.toFixed(2)} (resta $${g.remaining.toFixed(2)}) · limite por vídeo $${g.perVideo.toFixed(2)}\nAjuste em .env.local: VM_DAILY_LIMIT_USD, VM_MAX_PER_VIDEO_USD`)
+    }
     case 'modelos':
     case 'models':
       return console.log(JSON.stringify(await listModels(), null, 2))

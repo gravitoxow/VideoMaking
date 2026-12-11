@@ -302,3 +302,13 @@ a { color: inherit; }
 details.gallery__details { padding: 2px 11px 4px; }
 details.gallery__details summary { cursor: pointer; color: var(--muted); font-size: 11px; }
 details.gallery__details pre { white-space: pre-wrap; font-size: 11px; line-height: 1.45; color: #cbd5e1; margin: 6px 0 0; max-height: 200px; overflow: auto; }
+.confirm__list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.confirm__row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 11px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
+.confirm__row strong { display: block; font-size: 13px; }
+.confirm__row small { color: var(--muted); }
+.confirm__total { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; font-size: 14px; }
+.confirm__total strong { font-size: 20px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.modal-actions.end { justify-content: flex-end; }
+.run-actions { display: flex; gap: 6px; }
+.limits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.limits label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }

@@ -1,6 +1,6 @@
-import { Bot, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Bot, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { localStatus, shareKey } from '../lib/localApi'
+import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
 import { formatUsd } from '../lib/hooks'
 import { BUILTIN_MODELS, specFromApi } from '../lib/models'
 import { DEFAULT_BASE_URL, OpenRouterClient } from '../lib/openrouter'
@@ -28,9 +28,24 @@ function SettingsInner() {
   const setShare = useStore((s) => s.setShareKeyWithTools)
   const [toolsKey, setToolsKey] = useState<boolean | null>(null)
 
+  const [spend, setSpend] = useState<SpendSummary | null>(null)
+  const [lim, setLim] = useState({ daily: '', perVideo: '', confirmAbove: '' })
+
   useEffect(() => {
     localStatus().then((s) => setToolsKey(s ? s.hasKey : null))
+    getSpend().then((s) => {
+      setSpend(s)
+      if (s) setLim({ daily: String(s.daily), perVideo: String(s.perVideo), confirmAbove: String(s.confirmAbove) })
+    })
   }, [])
+
+  async function saveLim() {
+    const r = await saveLimits({ daily: Number(lim.daily), perVideo: Number(lim.perVideo), confirmAbove: Number(lim.confirmAbove) })
+    if (r) {
+      setSpend(r)
+      toast('Limites salvos (valem para o app, a CLI e o Claude).', 'success')
+    } else toast('Não foi possível salvar os limites (API local indisponível).', 'error')
+  }
 
   async function syncToolsKey(k: string) {
     if (await shareKey(k)) setToolsKey(!!k)
@@ -125,8 +140,42 @@ function SettingsInner() {
           </div>
           {info && <p className={`hint ${info.startsWith('✓') ? 'ok' : 'bad'}`}>{info}</p>}
           <p className="hint">
-            A chave fica salva apenas neste navegador (localStorage) e só é enviada para a OpenRouter. Ela nunca vai para o repositório.
+            A chave fica salva neste navegador (e em .env.local, se você deixar o Claude usar) e só é enviada para a OpenRouter. Ela nunca vai para o repositório.
           </p>
+        </section>
+
+        <section>
+          <label className="field__label">
+            <Coins size={12} /> Proteção de créditos
+          </label>
+          {spend ? (
+            <>
+              <p className="hint">
+                Gasto estimado hoje: <b>{formatUsd(spend.today)}</b> de {formatUsd(spend.daily)}. Toda geração pede confirmação com o custo antes de enviar.
+              </p>
+              <div className="limits">
+                <label>
+                  Limite por dia (US$)
+                  <input className="vm-input" type="number" min={0} step={1} value={lim.daily} onChange={(e) => setLim({ ...lim, daily: e.target.value })} />
+                </label>
+                <label>
+                  Máx. por vídeo (US$)
+                  <input className="vm-input" type="number" min={0} step={0.5} value={lim.perVideo} onChange={(e) => setLim({ ...lim, perVideo: e.target.value })} />
+                </label>
+                <label>
+                  Claude pergunta acima de (US$)
+                  <input className="vm-input" type="number" min={0} step={0.5} value={lim.confirmAbove} onChange={(e) => setLim({ ...lim, confirmAbove: e.target.value })} />
+                </label>
+              </div>
+              <div className="modal-actions">
+                <button className="btn btn--ghost" onClick={saveLim}>
+                  Salvar limites
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="hint">Limites indisponíveis (rode o app com npm run dev). A confirmação de custo continua ativa.</p>
+          )}
         </section>
 
         <section>

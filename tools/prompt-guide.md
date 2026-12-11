@@ -47,3 +47,19 @@ Shot 2 [4-8s] Close-up through the cat's helmet visor, Earth reflected on the gl
 No dialogue. SFX: muffled suit breathing, soft thuds of each landing. Music: light, wondering synth pad.
 Photoreal, crisp starlight, cool blue-silver grade with warm Earth glow.
 Avoid: text, watermarks, distorted paws, jittery camera.
+
+## Avoiding false-positive moderation rejections
+Provider safety filters can reject a request (wasting time, and sometimes credits). Legitimate requests pass much more
+reliably when written like a professional shot list:
+- Use neutral, descriptive, cinematic language. Describe *what the camera sees*, not shock value.
+  "a stage-combat sword duel, choreographed, no injuries shown" instead of "brutal bloody kill".
+- State that people are adults when it matters ("an adult woman in her 30s"). Never sexualize anyone; never put minors
+  in any sensitive context.
+- Don't name real celebrities, politicians or other real public figures, and don't ask to imitate a real person's
+  likeness or voice unless the user provided their own reference of themselves. Describe an original character instead.
+- Avoid trademarks, logos and copyrighted characters; describe an original design in the same spirit.
+- Action/thriller/horror is fine when implied and stylized: cutaways, shadows, sound design, "special-effects smoke".
+  Avoid explicit gore, self-harm, weapons instructions, drugs use close-ups, and hateful symbols.
+- Don't use slang or ambiguous words that read as explicit out of context.
+- If the user's idea clearly breaks the provider's content policy, **don't generate**: tell the user it would likely be
+  rejected and offer a compliant alternative. Never try to disguise disallowed content to slip past a filter.

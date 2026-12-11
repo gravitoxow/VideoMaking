@@ -15,8 +15,9 @@ import {
   listModels,
   listOutputs,
   refsSummary,
-  submit,
+  startGeneration,
 } from './core.mjs'
+import { limits, summary } from './spend.mjs'
 
 const jobs = new Map() // job_id -> { promise, result?, error?, progress? }
 
@@ -83,8 +84,10 @@ Fluxo esperado:
 1. Leia get_prompt_guide uma vez por conversa (ou siga as regras abaixo).
 2. Transforme o pedido do usuário num prompt cinematográfico completo em inglês seguindo o guia: linha geral, citação das referências (Image 1, Video 1, Audio 1 na ordem enviada), shots com tempo [0-3s], diálogo/sons, estilo e luz, linha "Avoid:".
 3. Escolha parâmetros sensatos se o usuário não disser (duração, resolução, proporção, áudio) e diga a ele o custo estimado.
-4. Chame generate_video. Se voltar "running", chame check_video até completar.
-5. Mostre ao usuário o prompt final usado, o caminho do arquivo e o custo.
+4. Chame generate_video UMA vez por vídeo pedido. Se voltar "running", use check_video (nunca chame generate_video de novo para o mesmo pedido: isso cobra outra vez). Se a ferramenta der timeout ou erro de conexão, use list_videos/check_video para ver se o job já existe antes de qualquer nova tentativa.
+5. Se voltar "needs_confirmation", mostre o custo ao usuário e só chame de novo com user_confirmed=true depois que ele disser sim.
+6. Mostre ao usuário o prompt final usado, o caminho do arquivo e o custo.
+Para evitar recusas da moderação (que desperdiçam tempo e podem custar créditos): escreva de forma neutra e descritiva, sem nomes de pessoas reais famosas, marcas ou personagens protegidos, sem violência explícita, nudez ou menores em contexto sensível. Se o pedido provavelmente será recusado pelas regras do provedor, avise o usuário e sugira uma alternativa ANTES de gerar. Nunca tente contornar os filtros de segurança do provedor.
 Caminhos de arquivos locais (imagens, vídeos, áudios) são aceitos como referência; URLs também.`,
   },
 )
@@ -127,7 +130,9 @@ server.registerTool(
       task: z.enum(['generate', 'edit', 'extend']).optional().describe('edit/extend need previous_job_id'),
       previous_job_id: z.string().optional().describe('job_id of an earlier generation, for edit/extend'),
       provider_options: z.record(z.string(), z.any()).optional().describe('Advanced passthrough sent as provider.options'),
-      wait_seconds: z.number().int().min(0).max(600).optional().describe('How long to wait before returning (default 240). The job keeps running and downloads by itself.'),
+      wait_seconds: z.number().int().min(0).max(600).optional().describe('How long to wait before returning (default 45). The job keeps running and downloads by itself; use check_video afterwards.'),
+      user_confirmed: z.boolean().optional().describe('Set true only after the user explicitly approved the cost shown in a needs_confirmation answer'),
+      force_new: z.boolean().optional().describe('Generate even if the identical request was sent in the last 15 minutes (costs again). Only when the user explicitly wants another variation.'),
     },
     annotations: { readOnlyHint: false, openWorldHint: true },
   },
@@ -151,15 +156,33 @@ server.registerTool(
       source: 'claude',
     }
     try {
-      const body = buildRequest(o)
-      o.seed = body.seed
-      const job = await submit(body)
-      const entry = track(job.id, { ...describeRequest(o), seed: body.seed })
-      await waitFor(entry, a.wait_seconds ?? 240)
+      buildRequest(o) // valida antes de qualquer gasto
+      const estimate = estimateCost(o.resolution, o.duration, o.model || config().defaultModel)
+      const l = limits()
+      if (!a.user_confirmed && (estimate == null || estimate > l.confirmAbove)) {
+        return text({
+          status: 'needs_confirmation',
+          estimated_cost_usd: estimate,
+          message:
+            estimate == null
+              ? 'O preço deste modelo é desconhecido. Pergunte ao usuário se pode gerar e chame de novo com user_confirmed=true.'
+              : `Custo estimado de $${estimate.toFixed(2)} (acima de $${l.confirmAbove.toFixed(2)}). Mostre o custo ao usuário e, se ele aprovar, chame de novo com user_confirmed=true.`,
+          spending: summary(),
+        })
+      }
+      const started = await startGeneration(o, { force: !!a.force_new })
+      const jobId = started.duplicateOf ?? started.job.id
+      o.seed = started.body.seed
+      const entry = jobs.get(jobId) ?? track(jobId, { ...describeRequest(o), seed: started.body.seed })
+      await waitFor(entry, a.wait_seconds ?? 45)
       return text(
-        report(job.id, entry, {
-          estimated_cost_usd: estimateCost(o.resolution, o.duration),
+        report(jobId, entry, {
+          estimated_cost_usd: started.estimate,
           references_order: refsSummary(o.references) || null,
+          ...(started.duplicateOf
+            ? { duplicate: 'Este mesmo pedido já tinha sido enviado há menos de 15 min; nada foi cobrado de novo. Este é o job original.' }
+            : {}),
+          spending: summary(),
         }),
       )
     } catch (e) {
@@ -175,7 +198,7 @@ server.registerTool(
     description: 'Waits for / reports a video job started by generate_video. Returns the saved file when done.',
     inputSchema: {
       job_id: z.string(),
-      wait_seconds: z.number().int().min(0).max(600).optional().describe('Default 120'),
+      wait_seconds: z.number().int().min(0).max(600).optional().describe('Default 50'),
     },
     annotations: { readOnlyHint: true },
   },
@@ -184,9 +207,10 @@ server.registerTool(
     if (!entry) {
       const done = listOutputs(500).find((r) => r.job_id === job_id)
       if (done) return text({ status: 'completed', job_id, file: done.path, cost_usd: done.cost, prompt_used: done.prompt })
+      // só acompanha um job existente; nunca cria um novo
       entry = track(job_id, { prompt: '', source: 'claude' })
     }
-    await waitFor(entry, wait_seconds ?? 120)
+    await waitFor(entry, wait_seconds ?? 50)
     return text(report(job_id, entry))
   },
 )
@@ -200,6 +224,17 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async ({ limit }) => text(listOutputs(limit ?? 20)),
+)
+
+server.registerTool(
+  'get_spending',
+  {
+    title: 'Gastos de hoje',
+    description: "Shows today's estimated spend and the configured limits (daily, per video, confirmation threshold).",
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  },
+  async () => text(summary()),
 )
 
 server.registerTool(

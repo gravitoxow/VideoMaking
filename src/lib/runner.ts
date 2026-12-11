@@ -1,14 +1,19 @@
 // Executa nós de geração: junta as entradas conectadas, monta o pedido para a
 // OpenRouter, acompanha o job e salva o vídeo final.
 import { nanoid } from 'nanoid'
+import { formatUsd } from './hooks'
+import { checkSpend, getSpend, recordSpend } from './localApi'
 import { blobToDataUrl, getMedia, putMedia } from './media'
-import { durationBounds, type MediaKind } from './models'
+import { durationBounds, estimateCost, type MediaKind } from './models'
 import { OpenRouterClient, sleep, type ContentPart, type VideoRequest } from './openrouter'
 import { getModel, useStore } from './store'
 import type { AppNode, GenData, GenRun, MediaData, PromptData } from './types'
 
 const running = new Map<string, Promise<void>>()
 const cancelled = new Set<string>()
+
+/** Falha definitiva do job na OpenRouter (não adianta retomar). */
+class JobFailed extends Error {}
 
 const POLL_MS = 4000
 const MAX_WAIT_MS = 45 * 60 * 1000
@@ -199,7 +204,6 @@ export function runNode(nodeId: string): Promise<void> {
 }
 
 async function doRun(nodeId: string) {
-  const { toast } = useStore.getState()
   cancelled.delete(nodeId)
   try {
     // dependências
@@ -217,17 +221,129 @@ async function doRun(nodeId: string) {
     if (errs.length) throw new Error(errs[0])
 
     const api = client()
-    setRun(nodeId, { status: 'running', detail: 'preparando arquivos', error: undefined, progress: undefined, startedAt: Date.now(), finishedAt: undefined, jobId: undefined, cost: undefined })
+    setRun(nodeId, { status: 'running', detail: 'preparando arquivos', error: undefined, progress: undefined, startedAt: Date.now(), finishedAt: undefined, jobId: undefined, cost: undefined, recoverable: false })
     const body = await buildRequest(nodeId)
+    const est = estimateNode(nodeId)
+    const blocked = await checkSpend(est)
+    if (blocked) throw new Error(blocked)
     setRun(nodeId, { detail: 'enviando' })
+    // ponto único de cobrança: um clique = um envio. Nunca é repetido automaticamente.
     const job = await api.submit(body)
     setRun(nodeId, { jobId: job.id, detail: 'na fila' })
+    recordSpend(est, job.id, body.model)
     await follow(nodeId, job.id)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    setRun(nodeId, { status: 'error', error: msg, detail: undefined, finishedAt: Date.now() })
-    toast(msg, 'error')
+    failRun(nodeId, e)
   }
+}
+
+function failRun(nodeId: string, e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e)
+  const run = (node(nodeId)?.data as GenData | undefined)?.run
+  const jobId = run?.jobId
+  const lostDuringSubmit = !jobId && run?.detail === 'enviando' && e instanceof TypeError
+  // se já existe job e o erro não foi uma falha definitiva dele, dá para retomar sem pagar de novo
+  const recoverable = !!jobId && !(e instanceof JobFailed)
+  setRun(nodeId, {
+    status: 'error',
+    error: recoverable
+      ? `${msg} — o vídeo pode ter continuado na OpenRouter. Use "Retomar" (não cobra de novo).`
+      : lostDuringSubmit
+        ? `${msg} — a conexão caiu durante o envio. Confira em openrouter.ai/activity se o vídeo foi criado antes de gerar de novo.`
+        : msg,
+    detail: undefined,
+    finishedAt: Date.now(),
+    recoverable,
+  })
+  useStore.getState().toast(msg, 'error')
+}
+
+export function estimateNode(nodeId: string): number | null {
+  const d = node(nodeId)?.data as GenData | undefined
+  if (!d) return null
+  return estimateCost(getModel(d.modelId), d.params.resolution, d.params.duration)
+}
+
+/** Retoma o acompanhamento de um job já enviado (não cria um novo, não cobra de novo). */
+export function resumeNode(nodeId: string) {
+  const jobId = (node(nodeId)?.data as GenData | undefined)?.run.jobId
+  if (!jobId || running.has(nodeId)) return
+  cancelled.delete(nodeId)
+  setRun(nodeId, { status: 'running', detail: 'verificando', error: undefined, recoverable: false })
+  const p = follow(nodeId, jobId)
+    .catch((e) => failRun(nodeId, e))
+    .finally(() => running.delete(nodeId))
+  running.set(nodeId, p)
+}
+
+/**
+ * Pedido de execução vindo do usuário: monta o plano (inclui nós anteriores sem vídeo),
+ * mostra o custo total, confere limites e só então envia.
+ */
+export async function requestRun(ids: string[]) {
+  const st = useStore.getState()
+  const { nodes, edges } = st
+  const plan: string[] = []
+  const visit = (id: string) => {
+    if (plan.includes(id)) return
+    for (const e of edges) {
+      if (e.target !== id) continue
+      const src = nodes.find((n) => n.id === e.source)
+      if (src?.type === 'generate' && !(src.data as GenData).result && !running.has(src.id)) visit(src.id)
+    }
+    plan.push(id)
+  }
+  for (const id of ids) if (!running.has(id)) visit(id)
+  if (!plan.length) return
+
+  if (!st.apiKey) {
+    st.toast('Adicione sua chave da OpenRouter nas configurações (ícone de chave no topo).', 'error')
+    st.setSettingsOpen(true)
+    return
+  }
+  for (const id of plan) {
+    const errs = validate(id)
+    if (errs.length) {
+      const label = (node(id)?.data as GenData).label || 'Gerar vídeo'
+      st.toast(`${label}: ${errs[0]}`, 'error')
+      return
+    }
+  }
+
+  const costs = plan.map((id) => estimateNode(id))
+  const unknown = costs.some((c) => c == null)
+  const total = costs.reduce<number>((a, c) => a + (c ?? 0), 0)
+  const blocked = await checkSpend(unknown ? null : total, plan.length)
+  if (blocked) {
+    st.toast(blocked, 'error')
+    return
+  }
+  const spend = await getSpend()
+  const notes: string[] = []
+  if (plan.length > ids.length) notes.push('Inclui nós anteriores que ainda não têm vídeo (eles alimentam o que você pediu).')
+  if (plan.some((id) => (node(id)?.data as GenData).result)) notes.push('Alguns nós já têm vídeo: gerar de novo cobra outra vez.')
+  if (unknown) notes.push('Preço desconhecido para algum modelo; o total pode ser maior.')
+  if (spend) notes.push(`Gasto de hoje: ${formatUsd(spend.today)} de ${formatUsd(spend.daily)} (limite diário).`)
+
+  const ok = await st.ask({
+    title: plan.length > 1 ? `Gerar ${plan.length} vídeos?` : 'Gerar este vídeo?',
+    lines: plan.map((id, i) => {
+      const d = node(id)!.data as GenData
+      const m = getModel(d.modelId)
+      return {
+        label: d.label || 'Gerar vídeo',
+        detail: `${m.name} · ${d.params.duration}s · ${d.params.resolution ?? ''}${d.params.task !== 'generate' ? ` · ${d.params.task === 'extend' ? 'estender' : 'editar'}` : ''}`,
+        cost: costs[i] == null ? '?' : formatUsd(costs[i]),
+      }
+    }),
+    total: `${unknown ? '≥ ' : '≈ '}${formatUsd(total)}`,
+    notes,
+    confirmLabel: plan.length > 1 ? `Gerar ${plan.length} vídeos` : 'Gerar',
+  })
+  if (!ok) return
+
+  // garante que os anteriores comecem primeiro
+  await Promise.all(plan.map((id) => runNode(id)))
 }
 
 const DETAIL_PT: Record<string, string> = {
@@ -242,11 +358,8 @@ async function follow(nodeId: string, jobId: string) {
   const started = Date.now()
   let failures = 0
   while (true) {
-    if (cancelled.has(nodeId)) {
-      setRun(nodeId, { status: 'idle', detail: undefined })
-      return
-    }
-    if (Date.now() - started > MAX_WAIT_MS) throw new Error('Tempo esgotado esperando o vídeo. O job pode ainda terminar na OpenRouter.')
+    if (cancelled.has(nodeId)) return
+    if (Date.now() - started > MAX_WAIT_MS) throw new Error('Tempo esgotado esperando o vídeo')
     let job
     try {
       job = await api.poll(jobId)
@@ -286,7 +399,7 @@ async function follow(nodeId: string, jobId: string) {
       return
     }
     if (job.status === 'failed' || job.status === 'cancelled' || job.status === 'expired') {
-      throw new Error(job.error || `O job terminou com status "${job.status}".`)
+      throw new JobFailed(job.error || `O job terminou com status "${job.status}".`)
     }
     setRun(nodeId, {
       detail: job.status_detail ? DETAIL_PT[job.status_detail] ?? job.status_detail : job.status === 'pending' ? 'na fila' : 'gerando',
@@ -296,10 +409,15 @@ async function follow(nodeId: string, jobId: string) {
   }
 }
 
-/** Para de acompanhar (a OpenRouter não oferece cancelamento; o job pode continuar lá). */
+/**
+ * Para de acompanhar. A OpenRouter não tem cancelamento: o job continua lá e é cobrado.
+ * Por isso guardamos o job_id e o nó oferece "Retomar" (sem custo) em vez de gerar outro.
+ */
 export function stopNode(nodeId: string) {
   cancelled.add(nodeId)
-  setRun(nodeId, { status: 'idle', detail: undefined })
+  running.delete(nodeId)
+  const jobId = (node(nodeId)?.data as GenData | undefined)?.run.jobId
+  setRun(nodeId, { status: jobId ? 'detached' : 'idle', detail: undefined, progress: undefined })
 }
 
 /** Ao abrir o app, retoma jobs que estavam em andamento. */
@@ -309,35 +427,30 @@ export function resumeAll() {
     const d = n.data as GenData
     if (d.run.status === 'running') {
       if (d.run.jobId) {
-        const p = follow(n.id, d.run.jobId).catch((e) => {
-          setRun(n.id, { status: 'error', error: e instanceof Error ? e.message : String(e), detail: undefined })
-        })
+        const p = follow(n.id, d.run.jobId).catch((e) => failRun(n.id, e))
         running.set(n.id, p.finally(() => running.delete(n.id)))
+      } else if (d.run.detail === 'enviando') {
+        setRun(n.id, {
+          status: 'error',
+          detail: undefined,
+          error: 'A página foi fechada no meio do envio. O vídeo pode ter sido criado: confira em openrouter.ai/activity antes de gerar de novo.',
+        })
       } else setRun(n.id, { status: 'idle', detail: undefined })
     }
   }
 }
 
-/** Roda todos os nós de geração (em ordem de dependência, em paralelo quando possível). */
-export async function runAll(onlyMissing = false) {
+/** "Executar tudo": gera só os nós que ainda não têm vídeo (nunca refaz os prontos), com confirmação de custo. */
+export async function runAll() {
   const gens = useStore.getState().nodes.filter((n) => n.type === 'generate')
-  const targets = onlyMissing ? gens.filter((n) => !(n.data as GenData).result) : gens
-  if (!targets.length) {
-    useStore.getState().toast('Nenhum nó de geração para executar.', 'info')
+  const missing = gens.filter((n) => !(n.data as GenData).result && !running.has(n.id))
+  if (!missing.length) {
+    useStore
+      .getState()
+      .toast(gens.length ? 'Todos os nós já têm vídeo. Para refazer um, use "Gerar de novo" no próprio nó.' : 'Nenhum nó de geração no canvas.', 'info')
     return
   }
-  // ordem topológica: quem alimenta os outros começa primeiro
-  const { edges } = useStore.getState()
-  const ids = new Set(targets.map((n) => n.id))
-  const ordered: string[] = []
-  const visit = (id: string, seen: Set<string>) => {
-    if (seen.has(id)) return
-    seen.add(id)
-    for (const e of edges) if (e.target === id && ids.has(e.source)) visit(e.source, seen)
-    if (!ordered.includes(id)) ordered.push(id)
-  }
-  for (const t of targets) visit(t.id, new Set())
-  await Promise.all(ordered.map((id) => runNode(id)))
+  await requestRun(missing.map((n) => n.id))
 }
 
 export function isRunning(nodeId: string) {

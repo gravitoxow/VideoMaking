@@ -50,6 +50,28 @@ npm run vm -- listar | status <job_id> | modelos | chave sk-or-v1-...
 `--aprimorar` reescreve o prompt com um modelo de texto da OpenRouter (padrão `openrouter/auto`, troque com
 `VM_PROMPT_MODEL=...` no `.env.local`).
 
+## 🛡️ Proteção de créditos
+
+- **Toda geração pede confirmação com o custo estimado** (no app) ou mostra o custo antes de enviar (CLI). O Claude
+  precisa da sua confirmação quando o vídeo passa de US$ 2 (ajustável).
+- **Limite diário** (padrão US$ 10) e **limite por vídeo** (padrão US$ 5), somando app + CLI + Claude.
+  Ajuste em *Configurações → Proteção de créditos* (ou `VM_DAILY_LIMIT_USD`, `VM_MAX_PER_VIDEO_USD`,
+  `VM_CONFIRM_ABOVE_USD` no `.env.local`). `npm run vm -- gastos` mostra o gasto do dia.
+- **Nada é reenviado automaticamente.** Se a conexão cair, a página recarregar ou você clicar em *Parar de acompanhar*,
+  o app guarda o job e oferece **Retomar**, que busca o mesmo vídeo sem cobrar de novo. (A OpenRouter não permite
+  cancelar um vídeo já enviado.)
+- **Pedido repetido é bloqueado**: se o Claude ou a CLI enviarem exatamente o mesmo pedido em menos de 15 min, eles
+  acompanham o job original em vez de pagar outro (use `--novo` / `force_new` para forçar uma variação).
+- **Gerar pendentes** só gera os nós que ainda não têm vídeo; refazer um vídeo pronto é sempre uma ação explícita no nó.
+- Os valores são **estimativas** pela tabela de preço do HappyWan; o custo real aparece depois de cada geração.
+
+## Evitar recusas da moderação
+
+O Claude (e o `--aprimorar` da CLI) escrevem os prompts em linguagem neutra e descritiva, sem nomes de pessoas
+famosas, marcas ou personagens protegidos, e avisam **antes de gerar** quando um pedido provavelmente seria recusado
+pelas regras do provedor, sugerindo uma alternativa. As regras estão em [tools/prompt-guide.md](tools/prompt-guide.md).
+Isso evita recusas por engano em conteúdo legítimo; não serve para contornar os filtros de segurança.
+
 ## Como usar
 
 - **Arraste** nós da paleta à esquerda (ou clique para adicionar). Arraste arquivos do computador direto no canvas.

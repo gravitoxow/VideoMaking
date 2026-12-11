@@ -31,7 +31,7 @@ export interface GenParams {
   extraJson?: string
 }
 
-export type RunStatus = 'idle' | 'running' | 'done' | 'error'
+export type RunStatus = 'idle' | 'running' | 'detached' | 'done' | 'error'
 
 export interface GenRun {
   status: RunStatus
@@ -42,6 +42,8 @@ export interface GenRun {
   startedAt?: number
   finishedAt?: number
   cost?: number
+  /** true quando o job pode ter continuado na OpenRouter: dá para retomar sem pagar de novo */
+  recoverable?: boolean
 }
 
 export interface GenResult {
