@@ -1,0 +1,77 @@
+// Chamadas de texto (o "Diretor") pela OpenRouter, com a mesma chave do app.
+import { config } from '../core.mjs'
+
+export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 12000 }) {
+  const c = config()
+  if (!c.apiKey) throw new Error('Chave da OpenRouter não configurada. Salve a chave nas Configurações do app.')
+  const msgs = messages ?? [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ]
+  const res = await fetch(`${c.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
+    body: JSON.stringify({ model, messages: msgs, temperature, max_tokens: maxTokens, usage: { include: true } }),
+  })
+  if (!res.ok) {
+    const t = await res.text().catch(() => '')
+    let m = t
+    try {
+      m = JSON.parse(t)?.error?.message ?? t
+    } catch {
+      /* texto */
+    }
+    throw new Error(`Diretor (${model}) falhou: ${res.status} ${String(m).slice(0, 300)}`)
+  }
+  const j = await res.json()
+  const text = j.choices?.[0]?.message?.content
+  if (!text) throw new Error('O Diretor não devolveu texto. Tente de novo ou troque o modelo nas configurações do Estúdio.')
+  return { text: String(text).trim(), cost: j.usage?.cost ?? null }
+}
+
+/** Extrai o primeiro objeto/array JSON de uma resposta (aceita ```json ... ``` e texto em volta). */
+export function parseJson(text) {
+  let t = text.trim()
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  if (fence) t = fence[1].trim()
+  const start = t.search(/[[{]/)
+  if (start > 0) t = t.slice(start)
+  const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'))
+  if (end >= 0) t = t.slice(0, end + 1)
+  return JSON.parse(t)
+}
+
+/** Pede JSON; se vier quebrado, pede uma vez para o modelo consertar. */
+export async function chatJson(opts) {
+  const first = await chat(opts)
+  try {
+    return { data: parseJson(first.text), cost: first.cost }
+  } catch {
+    const base = opts.messages ?? [
+      { role: 'system', content: opts.system },
+      { role: 'user', content: opts.user },
+    ]
+    const second = await chat({
+      ...opts,
+      temperature: 0.2,
+      messages: [...base, { role: 'assistant', content: first.text }, { role: 'user', content: 'Isso não é JSON válido. Devolva SOMENTE o JSON completo e válido, sem comentários nem markdown.' }],
+    })
+    return { data: parseJson(second.text), cost: (first.cost ?? 0) + (second.cost ?? 0) }
+  }
+}
+
+export async function listTextModels() {
+  const c = config()
+  const res = await fetch(`${c.baseUrl}/models`, { headers: c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {} })
+  if (!res.ok) throw new Error(`Falha ao listar modelos (${res.status})`)
+  const j = await res.json()
+  return (j.data ?? [])
+    .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
+    .map((m) => ({ id: m.id, name: m.name, created: m.created ?? 0, promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6, completionPrice: Number(m.pricing?.completion ?? 0) * 1e6 }))
+}
+
+/** Escolhe um modelo forte para dirigir: o Claude Opus mais novo; senão Sonnet; senão openrouter/auto. */
+export function pickDirector(models) {
+  const score = (re) => models.filter((m) => re.test(m.id)).sort((a, b) => b.created - a.created)[0]?.id
+  return score(/^anthropic\/claude-opus/) || score(/^anthropic\/claude-.*sonnet/) || score(/^anthropic\/claude/) || 'openrouter/auto'
+}

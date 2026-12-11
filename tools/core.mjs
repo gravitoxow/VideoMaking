@@ -139,6 +139,11 @@ export async function startGeneration(o, { force = false } = {}) {
   return { job, body, estimate }
 }
 
+/** Registra no controle de gastos global um custo que não vem de vídeo (imagens do Estúdio, por ex.). */
+export function recordSpendFor(usd, jobId, model) {
+  recordSpend({ usd, job_id: jobId, source: 'studio', model })
+}
+
 // ---------------- referências ----------------
 
 const MIME = {
@@ -261,7 +266,7 @@ function slug(s) {
 }
 
 /** Acompanha o job até terminar, baixa e salva em outputs/. */
-export async function follow(jobId, meta, { onProgress, intervalMs = 4000, maxWaitMs = 45 * 60_000 } = {}) {
+export async function follow(jobId, meta, { onProgress, intervalMs = Number(process.env.VM_POLL_MS) || 4000, maxWaitMs = 45 * 60_000 } = {}) {
   const start = Date.now()
   let failures = 0
   while (true) {
@@ -313,7 +318,7 @@ export function save(jobId, buffer, meta) {
 export function listOutputs(limit = 50) {
   if (!existsSync(OUTPUTS)) return []
   return readdirSync(OUTPUTS)
-    .filter((f) => f.endsWith('.json'))
+    .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
     .sort()
     .reverse()
     .slice(0, limit)

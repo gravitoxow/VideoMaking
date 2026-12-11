@@ -29,3 +29,6 @@ dist-ssr
 
 # vídeos gerados pela CLI / Claude
 outputs/
+
+# projetos do Estúdio (vídeos, imagens, roteiros)
+/studio/

@@ -1,0 +1,79 @@
+// Servidor de mentira que imita a OpenRouter (texto, imagem e vídeo) para testar o Estúdio sem gastar nada.
+//   node tools/studio/mock-openrouter.mjs            (porta 4010)
+// e rode o app com:  OPENROUTER_BASE_URL=http://localhost:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev
+import { createServer } from 'node:http'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { run } from './edit.mjs'
+
+const dir = mkdtempSync(join(tmpdir(), 'vm-mock-'))
+const png = join(dir, 'img.png')
+await run(['-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=1', '-frames:v', '1', png])
+const PNG64 = readFileSync(png).toString('base64')
+const colors = ['red', 'blue', 'green', 'orange', 'purple', 'teal']
+let jobN = 0
+const jobs = new Map()
+
+async function makeClip(n) {
+  const f = join(dir, `clip${n}.mp4`)
+  await run(['-f', 'lavfi', '-i', `color=c=${colors[n % colors.length]}:s=640x360:d=3:r=24`, '-f', 'lavfi', '-i', 'sine=frequency=440:d=3', '-vf', `drawbox=x=${20 + n * 40}:y=100:w=80:h=80:color=white:t=fill`, '-shortest', '-pix_fmt', 'yuv420p', f])
+  return readFileSync(f)
+}
+
+const IDEAS = { ideas: [{ title: 'A Última Luz', logline: 'Um robô guarda a última lâmpada acesa de uma cidade vazia.', why: 'Um personagem, closes, cenário simples.' }, { title: 'Maré', logline: 'Uma pescadora ouve o mar chamar seu nome.', why: 'Poucos elementos.' }, { title: 'Carta', logline: 'Um carteiro entrega a mesma carta todo dia.', why: 'Ação simples e emotiva.' }] }
+const BIBLE = { style: { look: 'Cinematic 35mm, warm tungsten light, soft grain, muted teal-orange palette', negative: 'Avoid: subtitles, text, watermarks, extra fingers' }, refs: [
+  { code: 'BOLT', kind: 'character', name: 'Bolt', description: 'Robô zelador, gentil.', lock: 'A small rusty maintenance robot with round glass eyes and a yellow antenna', imagePrompt: 'A small rusty maintenance robot with round glass eyes, yellow antenna' },
+  { code: 'RUA', kind: 'location', name: 'Rua vazia', description: 'Rua deserta à noite.', lock: 'An empty rainy street at night with one working street lamp', imagePrompt: 'Empty rainy street at night, one working street lamp' } ] }
+const shot = (t, mode, dur) => ({ title: t, summary: `Resumo de ${t}`, scene: 'Rua', duration: dur, refs: ['BOLT', 'RUA'], frameMode: mode, startImage: mode === 'start_image' ? { prompt: 'Bolt under the lamp, wide', refs: ['BOLT', 'RUA'] } : undefined, continuityNote: 'Mesma cena.', prompt: `Cinematic night short. The robot [[BOLT]] in the street [[RUA]]. Shot 1 [0-6s] Close on the robot. Shot 2 [6-${dur}s] It looks up. No dialogue. Avoid: text.`, audio: false, dialogue: '', postNotes: 'Trilha suave.' })
+const SHOTS = { shots: [shot('Abertura', 'start_image', 10), shot('Olhar', 'prev_last', 8), shot('Luz', 'prev_last', 12)], notes: 'ok' }
+const PUBLISH = { youtubeTitle: 'A Última Luz | Curta feito com IA', description: 'Um robô e a última lâmpada.\nFeito com IA.', tags: ['curta', 'ia'], hashtags: '#curta #ia', thumbPrompt: 'Robot under a lamp, dramatic', thumbRefs: ['BOLT'], trailerPlan: [{ shot: 1, from: 0, to: 2 }, { shot: 2, from: 0.5, to: 2.5 }, { shot: 3, from: 0, to: 2 }], pinnedComment: 'Gostou?' }
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x')
+  const body = await new Promise((r) => {
+    let s = ''
+    req.on('data', (c) => (s += c))
+    req.on('end', () => r(s ? JSON.parse(s) : {}))
+  })
+  const j = (o, st = 200) => {
+    res.statusCode = st
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(o))
+  }
+  console.log(req.method, url.pathname)
+  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Sonnet', created: 1, pricing: {}, architecture: { output_modalities: ['text'] } }] })
+  if (url.pathname.endsWith('/chat/completions')) {
+    if (body.modalities) return j({ choices: [{ message: { content: '', images: [{ image_url: { url: `data:image/png;base64,${PNG64}` } }] } }], usage: { cost: 0.039 } })
+    const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
+    const pick = (re) => re.test(sys)
+    let out
+    if (pick(/propor 3 ideias/)) out = JSON.stringify(IDEAS)
+    else if (pick(/título \+ logline/)) out = JSON.stringify({ title: 'A Última Luz', logline: 'Um robô guarda a última lâmpada.', premise: 'Premissa.', tone: 'melancólico', suggestedSeconds: 30, warnings: [] })
+    else if (pick(/BÍBLIA de personagens/)) out = JSON.stringify(BIBLE)
+    else if (pick(/SHOT LIST completa/)) out = JSON.stringify(SHOTS)
+    else if (pick(/auditar a shot list/)) out = JSON.stringify({ ok: false, issues: [{ shot: 3, severity: 'media', problem: 'Três blocos encadeados.', fix: 'Reancorar com start_image.' }], summary: 'Quase lá.' })
+    else if (pick(/pacote de lançamento/)) out = '```json\n' + JSON.stringify(PUBLISH) + '\n```'
+    else if (pick(/script doctor/)) out = '- Forte: imagem central.\n- Fraco: ritmo.'
+    else out = 'TÍTULO\n\nCENA 1 — RUA — NOITE\nBolt olha para a lâmpada.\n'
+    return j({ choices: [{ message: { content: out } }], usage: { cost: 0.01 } })
+  }
+  if (url.pathname.endsWith('/videos') && req.method === 'POST') {
+    const id = `job${++jobN}`
+    jobs.set(id, { polls: 0, n: jobN })
+    return j({ id, status: 'pending', polling_url: `/videos/${id}` })
+  }
+  const m = url.pathname.match(/\/videos\/([^/]+)(\/content)?$/)
+  if (m) {
+    const job = jobs.get(m[1])
+    if (!job) return j({ error: { message: 'not found' } }, 404)
+    if (m[2]) {
+      const buf = await makeClip(job.n)
+      res.setHeader('Content-Type', 'video/mp4')
+      return res.end(buf)
+    }
+    job.polls++
+    return j(job.polls < 2 ? { id: m[1], status: 'in_progress', progress: 40 } : { id: m[1], status: 'completed', urls: ['x'], usage: { cost: 0.5 } })
+  }
+  j({ error: { message: 'mock: rota desconhecida' } }, 404)
+}).listen(4010, () => console.log('mock OpenRouter em http://localhost:4010'))

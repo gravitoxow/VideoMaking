@@ -15,6 +15,8 @@ import '@xyflow/react/dist/style.css'
 import { Redo2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
+import { StudioView } from './studio/StudioView'
+import { useStudio } from './studio/api'
 import { Dialog } from './components/Dialog'
 import { EmptyState } from './components/EmptyState'
 import { Dock } from './components/Dock'
@@ -57,6 +59,7 @@ function Canvas() {
   const undo = useStore((s) => s.undo)
   const redo = useStore((s) => s.redo)
   const rf = useReactFlow()
+  const view = useStudio((s) => s.view)
   const wrapper = useRef<HTMLDivElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const [fileOver, setFileOver] = useState(false)
@@ -230,7 +233,9 @@ function Canvas() {
       <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
 
 
+      {view === 'studio' && <StudioView />}
       <div
+        hidden={view === 'studio'}
         className={`canvas ${fileOver ? 'file-over' : ''}`}
         ref={wrapper}
         onDragOver={(e) => {

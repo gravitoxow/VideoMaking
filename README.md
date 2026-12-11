@@ -89,6 +89,43 @@ Isso evita recusas por engano em conteúdo legítimo; não serve para contornar 
 - **Fluxo → Começar de um modelo** traz pontos de partida prontos: texto→vídeo, imagem→vídeo, primeiro+último quadro, referências
   (personagem + voz) e gerar+estender. Ali também ficam Exportar, Importar e Limpar canvas.
 
+## Estúdio de curtas (nova aba "Estúdio de curtas")
+
+Um estúdio completo dentro do app: da ideia ao YouTube, com um **Diretor** (LLM via OpenRouter, mesma chave) que escreve o
+roteiro e planeja os blocos de vídeo usando o guia de prompts e o que aprendemos nos curtas (closes e poucos personagens,
+sem texto legível, blocos de ≤15 s, rosto fixo por referência).
+
+Etapas, cada uma com status visível na barra do topo:
+
+1. **Ideia**: sua ideia + sugestões do Diretor, logline e premissa.
+2. **Roteiro**: escrito para blocos de ≤15 s; revisão "script doctor"; reescrita com notas.
+3. **Personagens e cenários**: bíblia com códigos (TEO, QUARTO...), descrição fixa em inglês e foto-base opcional para manter o rosto.
+4. **Shots**: blocos de ≤15 s com o *modo de primeiro quadro* de cada um: **último quadro do bloco anterior** (continuação direta),
+   **imagem de partida** (quadro composto com as referências) ou **só referências**. O supervisor de continuidade audita a lista.
+5. **Imagens**: referências e quadros de partida gerados por API (OpenRouter ou Google AI Studio/Gemini) ou enviados por você.
+6. **Vídeos**: piloto automático em ordem, extrai o último quadro de cada bloco (ffmpeg) e encadeia sozinho.
+7. **Edição**: junta os blocos (padroniza tamanho e som, fade, trilha opcional).
+8. **Thumb e YouTube**: título, descrição, tags, thumbnail 1280x720, trailer (cortes escolhidos pelo Diretor).
+
+**Autonomia com segurança.** O Estúdio só gera depois que você aprova **um orçamento do projeto** (etapas Imagens/Vídeos). Aí ele
+gera sozinho até o limite. Continuam valendo: limite diário e por vídeo (`tools/spend.mjs`), bloqueio de pedido duplicado (15 min),
+**nunca reenvia sozinho** (se um bloco falha ele para; "Refazer" é clique seu e cobra de novo) e, por padrão, **pausa depois do 1º
+bloco** para você aprovar o visual. Se o app fechar no meio de um vídeo, ao continuar ele acompanha o MESMO job (não paga de novo).
+
+**Onde ficam os arquivos:** `studio/<projeto>/` (roteiro, imagens, clipes, `final/`), ignorado pelo git. A chave do Gemini (opcional)
+fica em `.env.local`. **Como pegar a chave do Gemini:** aistudio.google.com/apikey → *Criar chave de API* → colar em
+*Configurações do Estúdio*. Sem ela, as imagens saem pela OpenRouter com a chave que você já tem.
+
+**Testar sem gastar nada:** `node tools/studio/mock-openrouter.mjs` e, em outro terminal,
+`OPENROUTER_BASE_URL=http://localhost:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev` (OpenRouter de mentira).
+
+Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, project, settings) e `src/studio/` (interface).
+
+### Registro de modelos por atualização
+| Atualização | Coordenou | Executou |
+|---|---|---|
+| Estúdio de curtas, parte A (projetos, Diretor, imagens, piloto automático, edição, thumb/trailer/YouTube) | Claude Opus 5.5 | Claude Sonnet 5.5 |
+
 ## Arquitetura
 
 ```

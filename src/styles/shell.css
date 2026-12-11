@@ -76,3 +76,10 @@
 .empty__card small { color: var(--muted); line-height: 1.45; font-size: var(--fs-xs); }
 .empty__icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 4px; color: #c4b5fd; background: rgba(139, 92, 246, .14); border: 1px solid rgba(139, 92, 246, .3); }
 @media (max-width: 900px) { .steps { flex-direction: column; } .empty { padding-left: 90px; justify-content: flex-start; } }
+
+/* alternância Estúdio / Canvas */
+.viewtabs { display: flex; padding: 3px; gap: 2px; border-radius: var(--r-md); background: var(--card); border: 1px solid var(--line); margin-right: 6px; }
+.viewtabs button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 7px; background: transparent; border: 0; color: var(--muted); font-weight: 600; font-size: var(--fs-sm); }
+.viewtabs button:hover { color: var(--text); }
+.viewtabs button.on { background: var(--grad); color: #fff; }
+.canvas[hidden] { display: none; }

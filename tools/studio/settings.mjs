@@ -1,0 +1,38 @@
+// Configurações do Estúdio (valem para todos os projetos): studio/settings.json
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { readEnvFile } from '../core.mjs'
+import { STUDIO } from './project.mjs'
+
+const FILE = join(STUDIO, 'settings.json')
+
+export const DEFAULTS = {
+  directorModel: '',
+  videoModel: 'alibaba/happywan',
+  imageProvider: 'openrouter', // 'openrouter' | 'gemini'
+  imageModelOpenrouter: 'google/gemini-2.5-flash-image',
+  imageModelGemini: 'gemini-2.5-flash-image',
+  imageCostUsd: 0.04,
+}
+
+export function getSettings() {
+  let s = {}
+  try {
+    s = JSON.parse(readFileSync(FILE, 'utf8'))
+  } catch {
+    /* padrão */
+  }
+  return { ...DEFAULTS, ...s }
+}
+
+export function saveSettings(patch) {
+  const next = { ...getSettings() }
+  for (const k of Object.keys(DEFAULTS)) if (patch[k] !== undefined) next[k] = patch[k]
+  mkdirSync(STUDIO, { recursive: true })
+  writeFileSync(FILE, JSON.stringify(next, null, 1))
+  return next
+}
+
+export const hasGeminiKey = () => !!(readEnvFile().GEMINI_API_KEY || process.env.GEMINI_API_KEY)
+export const geminiKey = () => readEnvFile().GEMINI_API_KEY || process.env.GEMINI_API_KEY || ''
+export const settingsFileExists = () => existsSync(FILE)

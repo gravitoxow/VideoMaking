@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, join, resolve } from 'node:path'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import { checkBudget, limits, recordSpend, summary } from './tools/spend.mjs'
+import { handle as studioHandle } from './tools/studio/api.mjs'
 
 // Todas as chamadas à API passam por /openrouter -> https://openrouter.ai
 // (evita problemas de CORS e mantém a chave só entre seu navegador e a OpenRouter).
@@ -77,6 +78,11 @@ const localApi: Connect.NextHandleFunction = (req, res, next) => {
   if (!url.pathname.startsWith('/local-api/')) return next()
   if (!isLocal(req)) return json(res, 403, { error: 'somente localhost' })
 
+  if (url.pathname.startsWith('/local-api/studio')) {
+    void studioHandle(req, res, url)
+    return
+  }
+
   if (url.pathname === '/local-api/status' && req.method === 'GET') {
     return json(res, 200, { hasKey: !!readEnv().OPENROUTER_API_KEY })
   }
@@ -84,7 +90,7 @@ const localApi: Connect.NextHandleFunction = (req, res, next) => {
   if (url.pathname === '/local-api/outputs' && req.method === 'GET') {
     if (!existsSync(OUTPUTS)) return json(res, 200, [])
     const items = readdirSync(OUTPUTS)
-      .filter((f) => f.endsWith('.json'))
+      .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
       .sort()
       .reverse()
       .slice(0, 200)
@@ -190,6 +196,6 @@ const localApiPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [react(), localApiPlugin],
-  server: { port: 5173, open: true, proxy, watch: { ignored: ['**/outputs/**'] } },
+  server: { port: 5173, open: true, proxy, watch: { ignored: ['**/outputs/**', '**/studio/**'] } },
   preview: { port: 4173, proxy },
 })

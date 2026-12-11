@@ -1,10 +1,11 @@
-import { ChevronDown, Download, Film, FolderOpen, HelpCircle, KeyRound, LayoutTemplate, Loader2, Play, Trash2, Upload } from 'lucide-react'
+import { Clapperboard, LayoutGrid, ChevronDown, Download, Film, FolderOpen, HelpCircle, KeyRound, LayoutTemplate, Loader2, Play, Trash2, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { formatUsd, useOutsideClick } from '../lib/hooks'
 import { estimateNode, isRunning, runAll } from '../lib/runner'
 import { useStore } from '../lib/store'
 import { TEMPLATES, TEMPLATE_ICON, type Template } from '../lib/templates'
 import type { GenData } from '../lib/types'
+import { useStudio } from '../studio/api'
 
 interface Props {
   onTemplate: (t: Template) => void
@@ -94,6 +95,8 @@ export function TopBar(props: Props) {
   const setGalleryOpen = useStore((s) => s.setGalleryOpen)
   const openSettings = useStore((s) => s.openSettings)
   const setHelpOpen = useStore((s) => s.setHelpOpen)
+  const view = useStudio((s) => s.view)
+  const setView = useStudio((s) => s.setView)
 
   const { pending, busy, total } = useMemo(() => {
     let pending = 0
@@ -124,7 +127,15 @@ export function TopBar(props: Props) {
           Video<b>Making</b>
         </span>
       </div>
-      <FlowMenu {...props} />
+      <div className="viewtabs" role="tablist" aria-label="Modo">
+        <button role="tab" aria-selected={view === 'studio'} className={view === 'studio' ? 'on' : ''} onClick={() => setView('studio')}>
+          <Clapperboard size={14} /> Estúdio de curtas
+        </button>
+        <button role="tab" aria-selected={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>
+          <LayoutGrid size={14} /> Canvas
+        </button>
+      </div>
+      {view === 'canvas' && <FlowMenu {...props} />}
       <div className="topbar__spacer" />
       <SpendMeter />
       <button className={`btn btn--ghost ${galleryOpen ? 'active' : ''}`} onClick={() => setGalleryOpen(!galleryOpen)} aria-pressed={galleryOpen}>
@@ -142,8 +153,8 @@ export function TopBar(props: Props) {
         <KeyRound size={15} /> {apiKey ? 'Configurações' : 'Adicionar chave'}
         <i className="dot" />
       </button>
-      <span className="topbar__divider" />
-      <button
+      {view === 'canvas' && <span className="topbar__divider" />}
+      {view === 'canvas' && <button
         className="btn btn--primary run-all"
         disabled={!pending}
         onClick={() => runAll()}
@@ -158,7 +169,7 @@ export function TopBar(props: Props) {
             {total != null && total > 0 && <> · ≈ {formatUsd(total)}</>}
           </span>
         )}
-      </button>
+      </button>}
     </header>
   )
 }
