@@ -169,7 +169,7 @@ function Lightbox({ c, onClose }: { c: Card; onClose: () => void }) {
           {c.request && (
             <>
               <span className="field__label">Pedido original</span>
-              <p className="lightbox__text">“{c.request}”</p>
+              <p className="lightbox__text lightbox__req">“{c.request}”</p>
             </>
           )}
           <span className="field__label">Prompt usado</span>
