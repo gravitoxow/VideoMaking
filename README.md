@@ -43,6 +43,7 @@ No **Claude Code**, basta abrir o Claude Code nesta pasta (o arquivo `.mcp.json`
 ```bash
 npm run vm -- gerar "um gato astronauta na lua" -d 8 -r 1080p -p 9:16 --aprimorar
 npm run vm -- gerar "a pessoa da Image 1 dançando" --ref eu.png --ref musica.mp3 -d 10
+npm run vm -- gerar -f prompt.txt -d 8        # prompt longo ou com falas entre aspas, lido de um arquivo
 npm run vm -- gerar "ele olha para o céu" --estender gen-vid-...     # continua um vídeo
 npm run vm -- listar | status <job_id> | modelos | chave sk-or-v1-...
 ```

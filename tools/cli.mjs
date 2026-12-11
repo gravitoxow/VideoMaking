@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // CLI do VideoMaking.  Uso: npm run vm -- <comando> [opções]
+import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import {
   config,
@@ -38,6 +39,7 @@ Opções de "gerar":
   -a, --aprimorar           reescreve o prompt com IA (guia do HappyWan) antes de gerar
   -m, --modelo <id>         outro modelo de vídeo da OpenRouter
   -y, --sim                 não pedir confirmação do custo
+  -f, --arquivo <txt>       lê o prompt de um arquivo (evita problemas de aspas no terminal)
       --novo                gerar mesmo se o mesmo pedido foi enviado há menos de 15 min
 
   npm run vm -- gastos      mostra o gasto de hoje e os limites
@@ -64,6 +66,7 @@ const { positionals, values } = parseArgs({
     titulo: { type: 'string', short: 't' },
     sim: { type: 'boolean', short: 'y' },
     novo: { type: 'boolean' },
+    arquivo: { type: 'string', short: 'f' },
     json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
@@ -86,8 +89,8 @@ function bar(p) {
 }
 
 async function gerar() {
-  const request = rest.join(' ').trim()
-  if (!request) throw new Error('Descreva o vídeo: npm run vm -- gerar "..."')
+  const request = (values.arquivo ? readFileSync(values.arquivo, 'utf8') : rest.join(' ')).trim()
+  if (!request) throw new Error('Descreva o vídeo: npm run vm -- gerar "..."  (ou --arquivo prompt.txt)')
   const o = {
     prompt: request,
     originalRequest: request,
