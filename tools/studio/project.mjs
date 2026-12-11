@@ -1,11 +1,11 @@
 // Armazenamento dos projetos do Estúdio: studio/<id>/project.json (+ assets, frames, clips, final).
 // Tudo é síncrono de propósito: só existe um processo (o servidor local), então não há corrida.
+import { APP_ROOT, STUDIO_DIR } from '../paths.mjs'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve, sep } from 'node:path'
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-export const STUDIO = join(ROOT, 'studio')
+export const ROOT = APP_ROOT
+export const STUDIO = STUDIO_DIR
 
 export const STAGES = ['idea', 'script', 'bible', 'shots', 'images', 'videos', 'edit', 'publish']
 

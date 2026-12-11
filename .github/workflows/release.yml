@@ -1,0 +1,46 @@
+# Publica uma nova versão do app para Windows quando uma tag "vX.Y.Z" é criada.
+# Os apps instalados percebem a release sozinhos e se atualizam.
+name: Release (Windows)
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Confere se a tag bate com a versão do package.json
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} não bate com package.json ($V)"; exit 1; }
+      - name: Monta as notas ("O que há de novo") a partir do CHANGELOG.md
+        shell: bash
+        run: |
+          node tools/release-notes.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
+          cat release-notes.md
+      - name: Cria a release (rascunho) com as notas
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${GITHUB_REF_NAME}" --draft --title "VideoMaking ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+      - name: Gera o instalador e envia para a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run release
+      - name: Publica a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${GITHUB_REF_NAME}" --draft=false

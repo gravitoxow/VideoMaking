@@ -1,4 +1,6 @@
-import { Bot, Boxes, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { AppTab } from '../desktop/AppTab'
+import { isDesktop } from '../desktop/bridge'
+import { Bot, Boxes, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Rocket, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
 import { formatUsd, useEscape } from '../lib/hooks'
@@ -16,6 +18,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof KeyRound }[] = [
   { id: 'credits', label: 'Créditos', icon: Coins },
   { id: 'claude', label: 'Claude', icon: Bot },
   { id: 'models', label: 'Modelos', icon: Boxes },
+  ...(isDesktop ? [{ id: 'app' as SettingsTab, label: 'App', icon: Rocket }] : []),
 ]
 
 function SettingsInner() {
@@ -117,6 +120,7 @@ function SettingsInner() {
           ))}
         </div>
 
+        {tab === 'app' && <AppTab />}
         {tab === 'key' && (
           <>
         <section>

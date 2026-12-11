@@ -3,15 +3,14 @@
 //   VM_DAILY_LIMIT_USD        limite por dia (padrão 10)
 //   VM_MAX_PER_VIDEO_USD      limite por vídeo (padrão 5)
 //   VM_CONFIRM_ABOVE_USD      acima disso o Claude precisa da sua confirmação (padrão 2)
+import { ENV_PATH, OUTPUTS_DIR } from './paths.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const OUTPUTS = join(ROOT, 'outputs')
+const OUTPUTS = OUTPUTS_DIR
 const LEDGER = join(OUTPUTS, '.spend.json')
-const ENV_FILE = join(ROOT, '.env.local')
+const ENV_FILE = ENV_PATH
 
 export const DEFAULT_LIMITS = { daily: 10, perVideo: 5, confirmAbove: 2 }
 
