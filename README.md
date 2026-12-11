@@ -22,6 +22,12 @@ O primeiro modelo suportado é o **HappyWan** (`alibaba/happywan`), com tudo que
 > A chave fica salva **só no seu navegador** (localStorage) e é enviada apenas para a OpenRouter, através do
 > proxy local do Vite (`/openrouter` → `https://openrouter.ai`). Ela nunca é gravada em arquivos do projeto.
 
+### Atualizar para a versão mais nova
+Dê dois cliques em **`atualizar.bat`** (baixa o código do GitHub e instala o que faltar) e depois abra o `iniciar.bat` de novo.
+
+### O que fica só no seu computador (não vai para o GitHub)
+`.env.local` (chaves), `outputs/` (vídeos do Claude/CLI), `studio/` (projetos do Estúdio), `referencias/`, `prompts/` e seus `gerar-*.bat`.
+
 ## 🤖 Pedir vídeos para o Claude
 
 Você pode simplesmente conversar com o Claude: *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)

@@ -32,3 +32,8 @@ outputs/
 
 # projetos do Estúdio (vídeos, imagens, roteiros)
 /studio/
+
+# dados pessoais do Gabriel (ficam só no PC)
+/referencias/
+/prompts/
+/gerar-*.bat
