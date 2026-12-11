@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "videomaking": {
+      "command": "node",
+      "args": ["tools/mcp.mjs"]
+    }
+  }
+}

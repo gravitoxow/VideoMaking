@@ -1,0 +1,74 @@
+// Geração de imagens de referência / quadros iniciais / thumbnail.
+// Dois caminhos: Google AI Studio (chave GEMINI_API_KEY) ou modelos de imagem da OpenRouter (mesma chave dos vídeos).
+import { readFileSync } from 'node:fs'
+import { extname } from 'node:path'
+import { config } from '../core.mjs'
+import { geminiKey } from './settings.mjs'
+
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
+
+function loadRef(path) {
+  const buf = readFileSync(path)
+  return { mime: MIME[extname(path).toLowerCase()] || 'image/png', b64: buf.toString('base64') }
+}
+
+function extFor(mime) {
+  return mime.includes('jpeg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png'
+}
+
+/**
+ * @param {{prompt:string, refPaths?:string[], aspect?:string, settings:object}} o
+ * @returns {{buffer:Buffer, ext:string, cost:number|null}}
+ */
+export async function generateImage({ prompt, refPaths = [], aspect = '16:9', settings }) {
+  const refs = refPaths.map(loadRef)
+  return settings.imageProvider === 'gemini' ? viaGemini(prompt, refs, aspect, settings) : viaOpenRouter(prompt, refs, aspect, settings)
+}
+
+async function viaGemini(prompt, refs, aspect, s) {
+  const key = geminiKey()
+  if (!key) throw new Error('Falta a chave do Google AI Studio (GEMINI_API_KEY). Cole nas Configurações do Estúdio ou troque para imagens pela OpenRouter.')
+  const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta'
+  const parts = [{ text: prompt }, ...refs.map((r) => ({ inlineData: { mimeType: r.mime, data: r.b64 } }))]
+  const res = await fetch(`${base}/models/${s.imageModelGemini}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: aspect } } }),
+  })
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  const j = await res.json()
+  const out = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData
+  if (!out) {
+    const why = j.promptFeedback?.blockReason || j.candidates?.[0]?.finishReason || j.candidates?.[0]?.content?.parts?.[0]?.text || 'sem imagem na resposta'
+    throw new Error(`Gemini não devolveu imagem (${String(why).slice(0, 200)}). Suavize o prompt e tente de novo.`)
+  }
+  return { buffer: Buffer.from(out.data, 'base64'), ext: extFor(out.mimeType || 'image/png'), cost: null }
+}
+
+async function viaOpenRouter(prompt, refs, aspect, s) {
+  const c = config()
+  if (!c.apiKey) throw new Error('Chave da OpenRouter não configurada.')
+  const content = [{ type: 'text', text: prompt }, ...refs.map((r) => ({ type: 'image_url', image_url: { url: `data:${r.mime};base64,${r.b64}` } }))]
+  const res = await fetch(`${c.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
+    body: JSON.stringify({ model: s.imageModelOpenrouter, messages: [{ role: 'user', content }], modalities: ['image', 'text'], image_config: { aspect_ratio: aspect }, usage: { include: true } }),
+  })
+  if (!res.ok) throw new Error(`OpenRouter (imagem) ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  const j = await res.json()
+  const url = j.choices?.[0]?.message?.images?.[0]?.image_url?.url
+  if (!url) throw new Error('O modelo não devolveu imagem. Verifique o modelo de imagem nas configurações do Estúdio ou suavize o prompt.')
+  const m = url.match(/^data:([^;]+);base64,(.*)$/s)
+  if (m) return { buffer: Buffer.from(m[2], 'base64'), ext: extFor(m[1]), cost: j.usage?.cost ?? null }
+  const img = await fetch(url)
+  return { buffer: Buffer.from(await img.arrayBuffer()), ext: 'png', cost: j.usage?.cost ?? null }
+}
+
+export function refPromptFor(r, p) {
+  const look = p.style.look ? ` Overall look: ${p.style.look}.` : ''
+  const base = r.imagePrompt || `${r.name}. ${r.lock}`
+  if (r.kind === 'character')
+    return `${base}${look} Single adult character, centered, chest-up to waist-up portrait, face clearly visible and evenly lit, neutral plain background, no text, no watermark, no other people.${r.baseImage ? ' Keep exactly the same face and identity as the attached photo.' : ''}`
+  if (r.kind === 'location') return `${base}${look} Empty establishing view with no people, clear composition, no text, no signs, no watermark.`
+  return `${base}${look} Single object, centered, isolated on a neutral plain background, no text, no logos, no watermark.`
+}
