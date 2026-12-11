@@ -1,5 +1,6 @@
-import { Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
-import { useState } from 'react'
+import { Bot, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { localStatus, shareKey } from '../lib/localApi'
 import { formatUsd } from '../lib/hooks'
 import { BUILTIN_MODELS, specFromApi } from '../lib/models'
 import { DEFAULT_BASE_URL, OpenRouterClient } from '../lib/openrouter'
@@ -23,6 +24,17 @@ function SettingsInner() {
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const share = useStore((s) => s.shareKeyWithTools)
+  const setShare = useStore((s) => s.setShareKeyWithTools)
+  const [toolsKey, setToolsKey] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    localStatus().then((s) => setToolsKey(s ? s.hasKey : null))
+  }, [])
+
+  async function syncToolsKey(k: string) {
+    if (await shareKey(k)) setToolsKey(!!k)
+  }
 
   async function test() {
     setBusy('test')
@@ -38,6 +50,7 @@ function SettingsInner() {
         /* chaves sem permissão de créditos */
       }
       setApiKey(draft)
+      if (share) await syncToolsKey(draft.trim())
       setInfo(`✓ Chave válida${k.data.label ? ` (${k.data.label})` : ''}${credits}`)
     } catch (e) {
       setInfo(`✗ ${e instanceof Error ? e.message : e}`)
@@ -99,6 +112,7 @@ function SettingsInner() {
                 onClick={() => {
                   setApiKey('')
                   setDraft('')
+                  if (share) syncToolsKey('')
                   setInfo(null)
                 }}
               >
@@ -113,6 +127,46 @@ function SettingsInner() {
           <p className="hint">
             A chave fica salva apenas neste navegador (localStorage) e só é enviada para a OpenRouter. Ela nunca vai para o repositório.
           </p>
+        </section>
+
+        <section>
+          <label className="field__label">
+            <Bot size={12} /> Conectar ao Claude
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={share}
+              onChange={(e) => {
+                setShare(e.target.checked)
+                syncToolsKey(e.target.checked ? apiKey : '')
+              }}
+            />
+            Deixar o Claude e a CLI usarem esta chave (salva em <code>.env.local</code>, fora do git)
+          </label>
+          <p className="hint">
+            {toolsKey === null
+              ? 'API local indisponível (rode o app com npm run dev).'
+              : toolsKey
+                ? '✓ Claude/CLI já têm acesso à chave.'
+                : 'Claude/CLI ainda sem chave.'}
+          </p>
+          <p className="hint">
+            Para o Claude Desktop gerar vídeos por você, rode uma vez no terminal desta pasta e reinicie o Claude:
+          </p>
+          <div className="cmd">
+            <code>npm run conectar-claude</code>
+            <button
+              className="icon-btn"
+              title="Copiar"
+              onClick={() => {
+                navigator.clipboard.writeText('npm run conectar-claude')
+                toast('Comando copiado.', 'success')
+              }}
+            >
+              <Copy size={13} />
+            </button>
+          </div>
         </section>
 
         <section>

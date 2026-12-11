@@ -22,6 +22,34 @@ O primeiro modelo suportado é o **HappyWan** (`alibaba/happywan`), com tudo que
 > A chave fica salva **só no seu navegador** (localStorage) e é enviada apenas para a OpenRouter, através do
 > proxy local do Vite (`/openrouter` → `https://openrouter.ai`). Ela nunca é gravada em arquivos do projeto.
 
+## 🤖 Pedir vídeos para o Claude
+
+Você pode simplesmente conversar com o Claude: *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)
+dançando na praia com essa música (musica.mp3)"*. O Claude reescreve o pedido num prompt profissional seguindo o guia
+do HappyWan ([tools/prompt-guide.md](tools/prompt-guide.md)), escolhe os parâmetros, informa o custo, gera o vídeo e
+acompanha até ficar pronto. O vídeo é salvo em `outputs/` e aparece na **Galeria → Claude / CLI** do app, de onde dá
+para abrir no canvas e estender/editar.
+
+**Configurar (uma vez):**
+1. No app, abra **Configurações**, salve sua chave e deixe marcado *"Deixar o Claude e a CLI usarem esta chave"*.
+2. No terminal desta pasta, rode `npm run conectar-claude`.
+3. Feche e abra o Claude Desktop. Pronto: o Claude passa a ter as ferramentas `generate_video`, `check_video`,
+   `list_videos`, `list_models` e `get_prompt_guide`.
+
+No **Claude Code**, basta abrir o Claude Code nesta pasta (o arquivo `.mcp.json` já registra o servidor).
+
+### CLI
+
+```bash
+npm run vm -- gerar "um gato astronauta na lua" -d 8 -r 1080p -p 9:16 --aprimorar
+npm run vm -- gerar "a pessoa da Image 1 dançando" --ref eu.png --ref musica.mp3 -d 10
+npm run vm -- gerar "ele olha para o céu" --estender gen-vid-...     # continua um vídeo
+npm run vm -- listar | status <job_id> | modelos | chave sk-or-v1-...
+```
+
+`--aprimorar` reescreve o prompt com um modelo de texto da OpenRouter (padrão `openrouter/auto`, troque com
+`VM_PROMPT_MODEL=...` no `.env.local`).
+
 ## Como usar
 
 - **Arraste** nós da paleta à esquerda (ou clique para adicionar). Arraste arquivos do computador direto no canvas.
@@ -45,6 +73,13 @@ src/
   lib/media.ts      arquivos no IndexedDB
   nodes/            nós do canvas (Texto, Imagem, Vídeo, Áudio, Gerar vídeo)
   components/       paleta, galeria, configurações, toasts
+tools/
+  core.mjs          núcleo Node compartilhado (chave em .env.local, referências locais, job, download)
+  mcp.mjs           servidor MCP para o Claude
+  cli.mjs           CLI (npm run vm)
+  conectar-claude.mjs  registra o servidor no Claude Desktop
+  prompt-guide.md   guia de prompts do HappyWan
+vite.config.ts      proxy da OpenRouter + API local (/local-api) que liga o app aos vídeos da CLI/Claude
 ```
 
 **Adicionar modelos:** em *Configurações → Sincronizar modelos* o app importa todos os modelos de vídeo da OpenRouter

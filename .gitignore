@@ -26,3 +26,6 @@ dist-ssr
 # segredos locais
 .env
 .env.*
+
+# vídeos gerados pela CLI / Claude
+outputs/

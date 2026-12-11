@@ -17,9 +17,10 @@ import { Gallery } from './components/Gallery'
 import { Palette } from './components/Palette'
 import { SettingsModal } from './components/SettingsModal'
 import { Toasts } from './components/Toasts'
+import { fileUrl, type ExternalVideo } from './lib/localApi'
 import { kindOfMime, putMedia } from './lib/media'
 import { resumeAll, runAll, runNode } from './lib/runner'
-import { useStore } from './lib/store'
+import { defaultGenData, getModel, useStore } from './lib/store'
 import { TEMPLATES, type Template } from './lib/templates'
 import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/types'
 import { GenerateNode } from './nodes/GenerateNode'
@@ -45,6 +46,7 @@ function Canvas() {
   const setGraph = useStore((s) => s.setGraph)
   const apiKey = useStore((s) => s.apiKey)
   const history = useStore((s) => s.history)
+  const externalUnseen = useStore((s) => s.externalUnseen)
   const setSettingsOpen = useStore((s) => s.setSettingsOpen)
   const galleryOpen = useStore((s) => s.galleryOpen)
   const setGalleryOpen = useStore((s) => s.setGalleryOpen)
@@ -117,6 +119,34 @@ function Canvas() {
   function addFromHistory(h: HistoryItem) {
     addNode('video', center(), { mode: 'file', mediaId: h.mediaId, name: `${h.jobId}.mp4`, label: 'Vídeo gerado' })
     toast('Vídeo adicionado ao canvas.', 'success')
+  }
+
+  async function openExternal(v: ExternalVideo, asGenerate: boolean) {
+    try {
+      const blob = await (await fetch(fileUrl(v))).blob()
+      const mediaId = await putMedia(blob, v.file)
+      if (!asGenerate) {
+        addNode('video', center(), { mode: 'file', mediaId, name: v.file, size: blob.size, label: v.title ?? 'Vídeo do Claude' })
+      } else {
+        const g = defaultGenData(v.model && getModel(v.model).id === v.model ? v.model : undefined)
+        g.prompt = v.prompt ?? ''
+        g.label = v.title ?? 'Vídeo do Claude'
+        g.params = {
+          ...g.params,
+          duration: v.duration ?? g.params.duration,
+          resolution: v.resolution ?? g.params.resolution,
+          aspectRatio: v.aspect_ratio ?? g.params.aspectRatio,
+          generateAudio: v.audio ?? g.params.generateAudio,
+          seed: v.seed ?? undefined,
+        }
+        g.result = { mediaId, jobId: v.job_id, signedUrl: v.signed_url ?? undefined, expiresAt: v.expires_at ?? undefined }
+        g.run = { status: 'done', cost: v.cost ?? undefined }
+        addNode('generate', center(), g)
+      }
+      toast('Adicionado ao canvas.', 'success')
+    } catch (e) {
+      toast(`Não foi possível abrir: ${e instanceof Error ? e.message : e}`, 'error')
+    }
   }
 
   function exportFlow() {
@@ -195,7 +225,7 @@ function Canvas() {
             <Play size={15} /> Executar tudo
           </button>
           <button className={`btn btn--ghost ${galleryOpen ? 'active' : ''}`} onClick={() => setGalleryOpen(!galleryOpen)}>
-            <Film size={15} /> Galeria {history.length > 0 && <span className="badge">{history.length}</span>}
+            <Film size={15} /> Galeria {externalUnseen > 0 ? <span className="badge">+{externalUnseen}</span> : history.length > 0 && <span className="badge">{history.length}</span>}
           </button>
           <button className={`btn btn--ghost key-btn ${apiKey ? 'ok' : 'missing'}`} onClick={() => setSettingsOpen(true)}>
             <KeyRound size={15} /> {apiKey ? 'OpenRouter' : 'Adicionar chave'}
@@ -275,7 +305,7 @@ function Canvas() {
         {fileOver && <div className="drop-overlay">Solte para criar nós de mídia</div>}
       </div>
 
-      <Gallery onAddToCanvas={addFromHistory} />
+      <Gallery onAddToCanvas={addFromHistory} onOpenExternal={openExternal} />
       <SettingsModal />
       <Toasts />
     </div>

@@ -36,6 +36,11 @@ interface State {
   syncedModels: VideoModelSpec[]
   history: HistoryItem[]
   galleryOpen: boolean
+  galleryTab: 'canvas' | 'claude'
+  shareKeyWithTools: boolean
+  externalSeen: string[]
+  externalUnseen: number
+  setExternalUnseen: (n: number) => void
   settingsOpen: boolean
   toasts: Toast[]
 
@@ -54,6 +59,9 @@ interface State {
   addHistory: (h: HistoryItem) => void
   removeHistory: (id: string) => void
   setGalleryOpen: (v: boolean) => void
+  setGalleryTab: (t: 'canvas' | 'claude') => void
+  setShareKeyWithTools: (v: boolean) => void
+  markExternalSeen: (ids: string[]) => void
   setSettingsOpen: (v: boolean) => void
   toast: (text: string, kind?: Toast['kind']) => void
   dismissToast: (id: string) => void
@@ -106,6 +114,11 @@ export const useStore = create<State>()(
       syncedModels: [],
       history: [],
       galleryOpen: false,
+      galleryTab: 'canvas',
+      shareKeyWithTools: true,
+      externalSeen: [],
+      externalUnseen: 0,
+      setExternalUnseen: (externalUnseen) => set({ externalUnseen }),
       settingsOpen: false,
       toasts: [],
 
@@ -181,6 +194,9 @@ export const useStore = create<State>()(
       addHistory: (h) => set({ history: [h, ...get().history] }),
       removeHistory: (id) => set({ history: get().history.filter((h) => h.id !== id) }),
       setGalleryOpen: (galleryOpen) => set({ galleryOpen }),
+      setGalleryTab: (galleryTab) => set({ galleryTab }),
+      setShareKeyWithTools: (shareKeyWithTools) => set({ shareKeyWithTools }),
+      markExternalSeen: (ids) => set({ externalSeen: Array.from(new Set([...get().externalSeen, ...ids])).slice(-500) }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       toast: (text, kind = 'info') => {
         const id = nanoid(6)
@@ -199,6 +215,8 @@ export const useStore = create<State>()(
         baseUrl: s.baseUrl,
         syncedModels: s.syncedModels,
         history: s.history,
+        shareKeyWithTools: s.shareKeyWithTools,
+        externalSeen: s.externalSeen,
       }),
     },
   ),
