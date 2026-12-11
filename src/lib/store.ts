@@ -29,6 +29,8 @@ export interface ConfirmRequest {
   total: string
   notes: string[]
   confirmLabel: string
+  /** gasto de hoje e limite diário, para mostrar a barra do orçamento */
+  budget?: { today: number; daily: number; total: number | null }
   resolve: (ok: boolean) => void
 }
 

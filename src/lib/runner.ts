@@ -323,7 +323,6 @@ export async function requestRun(ids: string[]) {
   if (plan.length > ids.length) notes.push('Inclui nós anteriores que ainda não têm vídeo (eles alimentam o que você pediu).')
   if (plan.some((id) => (node(id)?.data as GenData).result)) notes.push('Alguns nós já têm vídeo: gerar de novo cobra outra vez.')
   if (unknown) notes.push('Preço desconhecido para algum modelo; o total pode ser maior.')
-  if (spend) notes.push(`Gasto de hoje: ${formatUsd(spend.today)} de ${formatUsd(spend.daily)} (limite diário).`)
 
   const ok = await st.ask({
     title: plan.length > 1 ? `Gerar ${plan.length} vídeos?` : 'Gerar este vídeo?',
@@ -338,6 +337,7 @@ export async function requestRun(ids: string[]) {
     }),
     total: `${unknown ? '≥ ' : '≈ '}${formatUsd(total)}`,
     notes,
+    budget: spend ? { today: spend.today, daily: spend.daily, total: unknown ? null : total } : undefined,
     confirmLabel: plan.length > 1 ? `Gerar ${plan.length} vídeos` : 'Gerar',
   })
   if (!ok) return
