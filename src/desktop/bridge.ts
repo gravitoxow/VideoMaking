@@ -18,6 +18,7 @@ export interface VmDesktop {
   installUpdate(): Promise<void>
   getWhatsNew(): Promise<{ version: string; notes: string } | null>
   dismissWhatsNew(): Promise<void>
+  getSavedKey(): Promise<string | null>
   openDataFolder(): Promise<void>
   connectClaude(): Promise<void>
   onUpdate(cb: (s: UpdateState) => void): () => void
