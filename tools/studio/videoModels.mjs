@@ -14,34 +14,55 @@ export function cleanText(t) {
     .trim()
 }
 
+// Pixels por resolução (16:9) para converter preço por token em preço por segundo.
+const PIXELS = { '360p': 640 * 360, '480p': 854 * 480, '720p': 1280 * 720, '768p': 1365 * 768, '1080p': 1920 * 1080, '2k': 2560 * 1440, '4k': 3840 * 2160 }
+const TOKEN_FPS = 24 // fórmula de tokens do Seedance: largura x altura x fps x segundos / 1024
+const TOKEN_MARGIN = 1.1 // folga de segurança: é estimativa, a cobrança real vem da API
+const RES_RE = /(?:^|_)(\d{3,4}p|[1-4]k)(?:_|$)/
+const SKIP_RE = /input_video|video_input|video_continuation|per_image|input_image|reference_image|reference_input|minimum|megapixel|per_generation|upscale|per_video(?!_output)/
+
 /**
- * Lê os preços da API SÓ quando a unidade é claramente "US$ por segundo de vídeo".
- * Qualquer outra unidade (por token, por megapixel, por vídeo, por milhão…) vira "desconhecida":
- * o Estúdio mostra o preço bruto e NÃO gera, em vez de multiplicar errado (bug do Seedance "< US$ 0,01").
+ * Converte o "pricing_skus" da OpenRouter em US$ por segundo, por resolução (chaves em minúsculas, '*' = qualquer).
+ * Formatos conhecidos: "duration_seconds[_audio][_res]" (US$/s), "cents_per_[video_]second[_output][_res]" (centavos/s)
+ * e "video_tokens[_res]" (US$ por token → convertido com a fórmula de tokens, marcado como estimado).
+ * Quando há variantes (com/sem áudio, qualidade low/high, referência) usa a MAIS CARA, para nunca subestimar.
+ * Formato desconhecido ou fora do plausível = sem preço (o Estúdio não gera e mostra o preço bruto).
  */
-export function parsePricing(skus) {
+export function parsePricing(skus, resolutions = []) {
   const price = {}
   const raw = {}
+  let approx = false
+  const put = (res, val) => {
+    if (!Number.isFinite(val) || val < 0.005 || val > 5) return // fora do plausível por segundo
+    if (price[res] == null || val > price[res]) price[res] = val
+  }
+  const tokens = {}
   for (const [k, v] of Object.entries(skus ?? {})) {
     const key = k.toLowerCase()
     const n = parseFloat(String(v))
     raw[k] = String(v)
-    if (!Number.isFinite(n) || n <= 0) continue
-    if (/token|million|mega|pixel|frame|image|per[_-]?(video|generation|request|clip|minute|hour)|1k|1m/.test(key) && !/per[_-]?second/.test(key)) continue
-    if (!/per[_-]?second|_second|\/s$|^second/.test(key)) continue
-    if (/token|million|mega|pixel/.test(key) && /per[_-]?(million|mega)/.test(key)) continue
-    const val = key.includes('cents') ? n / 100 : n
-    if (val < 0.005 || val > 5) continue // fora do plausível por segundo: provavelmente é outra unidade
-    const res = RES.find((r) => key.includes(r)) ?? '*'
-    if (price[res] == null || val < price[res]) price[res] = val
+    if (!Number.isFinite(n) || n <= 0 || SKIP_RE.test(key)) continue
+    const res = key.match(RES_RE)?.[1] ?? '*'
+    if (/^cents_per_(video_)?(output_)?second|^cents_per_second/.test(key) || /cents_per_(video_)?(output_)?second/.test(key)) put(res, n / 100)
+    else if (/duration_seconds|per_second/.test(key) && !key.includes('cents')) put(res, n)
+    else if (/^video_tokens(_(\d{3,4}p|[1-4]k))?$/.test(key)) tokens[res] = n
   }
-  return { price, raw: Object.keys(price).length ? null : raw }
+  if (!Object.keys(price).length && Object.keys(tokens).length) {
+    const list = [...new Set([...resolutions.map((r) => String(r).toLowerCase()), ...Object.keys(tokens).filter((r) => r !== '*')])]
+    for (const r of list) {
+      const per = tokens[r] ?? tokens['*']
+      if (per == null || !PIXELS[r]) continue
+      put(r, per * ((PIXELS[r] * TOKEN_FPS) / 1024) * TOKEN_MARGIN)
+      approx = true
+    }
+  }
+  return { price, approx, raw: Object.keys(price).length ? null : raw }
 }
 
 export function specFromApi(raw) {
   const out = (raw.output_modalities ?? []).find((o) => o?.type === 'video')?.supported_parameters ?? {}
   const inputs = raw.input_modalities ?? []
-  const durList = raw.supported_durations ?? (out.duration?.type === 'enum' ? out.duration.values : undefined)
+  const durList = (raw.supported_durations ?? (out.duration?.type === 'enum' ? out.duration.values : undefined))?.filter((d) => d > 0)
   const durations = durList?.length
     ? { min: Math.min(...durList), max: Math.max(...durList), list: [...durList].sort((a, b) => a - b) }
     : out.duration?.min != null
@@ -58,7 +79,7 @@ export function specFromApi(raw) {
   else if (roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) refImages = 0
   else if (imgEntry.max_count ?? imgEntry.max) refImages = imgEntry.max_count ?? imgEntry.max
   const known = builtin().find((b) => b.id === raw.id) // fatos já conhecidos/testados têm prioridade
-  const { price, raw: priceRaw } = parsePricing(raw.pricing_skus)
+  const { price, approx, raw: priceRaw } = parsePricing(raw.pricing_skus, resolutions)
   return {
     id: raw.id,
     name: String(raw.name ?? raw.id).replace(/^[^:]+:\s*/, ''),
@@ -71,8 +92,9 @@ export function specFromApi(raw) {
     frames: known?.frames ?? frames,
     refImages: known?.refImages ?? refImages,
     audio: !!(raw.generate_audio ?? out.generate_audio),
-    price: known?.price && Object.keys(known.price).length ? known.price : price,
-    priceRaw: known ? null : priceRaw,
+    price: Object.keys(price).length ? price : known?.price ?? {},
+    priceApprox: approx,
+    priceRaw: Object.keys(price).length || known?.price ? null : priceRaw,
   }
 }
 
@@ -114,7 +136,7 @@ export const findModel = (id) => cachedModels().find((m) => m.id === id)
 /** Preço por segundo na resolução (ou a mais próxima / única informada). */
 export function rate(m, res) {
   const p = m?.price ?? {}
-  return p[res] ?? p['*'] ?? (Object.keys(p).length ? Math.min(...Object.values(p)) : null)
+  return p[String(res).toLowerCase()] ?? p['*'] ?? null
 }
 
 /** Estimativa em US$ (null = preço desconhecido: o Estúdio não gera sem estimativa). */
@@ -138,8 +160,9 @@ export function fit(m, { duration, resolution }) {
   let r = resolution
   if (m.resolutions.length && !m.resolutions.includes(r)) {
     const order = RES
-    const want = order.indexOf(r)
-    r = [...m.resolutions].sort((a, b) => Math.abs(order.indexOf(a) - want) - Math.abs(order.indexOf(b) - want))[0]
+    const ix = (x) => order.indexOf(String(x).toLowerCase())
+    const want = ix(r)
+    r = [...m.resolutions].sort((a, b) => Math.abs(ix(a) - want) - Math.abs(ix(b) - want))[0]
     warnings.push(`resolução ajustada para ${r}`)
   }
   return { duration: d, resolution: r, warnings }
@@ -159,7 +182,7 @@ export function describeModels(list, selected) {
   }
   const tops = new Set([...topPerFamily.values()].map((x) => x.id))
   const compat = list.filter((m) => m.frames.includes('first_frame') && m.refImages !== 0)
-  const cheapest = compat.map((m) => ({ id: m.id, r: rate(m, '480p') ?? rate(m) ?? 1e9 })).sort((a, b) => a.r - b.r)[0]?.id
+  const cheapest = compat.map((m) => ({ id: m.id, r: rate(m, '480p') ?? (Object.values(m.price ?? {}).length ? Math.min(...Object.values(m.price)) : 1e9) })).sort((a, b) => a.r - b.r)[0]?.id
   const newest = [...list].filter((m) => m.created).sort((a, b) => b.created - a.created)[0]?.id
   return list.map((m) => {
     const badges = []

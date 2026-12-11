@@ -95,7 +95,7 @@ export function durationBounds(m: VideoModelSpec): { min: number; max: number; l
 export function estimateCost(m: VideoModelSpec, resolution: string | undefined, seconds: number): number | null {
   const p = m.pricePerSecond
   if (!p) return null
-  const rate = (resolution ? p[resolution] : undefined) ?? p['*'] ?? Object.values(p)[0]
+  const rate = (resolution ? p[resolution] : undefined) ?? p['*'] ?? (resolution ? undefined : Math.max(...Object.values(p)))
   return rate != null ? rate * seconds : null
 }
 
@@ -128,19 +128,22 @@ export function specFromApi(raw: Any, base?: VideoModelSpec): VideoModelSpec {
     if (!isOnlyFrames && refs[k] == null) refs[k] = entry.max_count ?? entry.max ?? 10
   }
 
-  // Só aceita "por segundo". Outras unidades (token, megapixel, vídeo…) = preço desconhecido (nunca estimar errado).
+  // Só aceita unidades por segundo (US$ ou centavos). Tokens/megapixel/vídeo = desconhecido (nunca estimar errado).
+  // Com variantes (áudio, qualidade) vale a mais cara, para não subestimar.
   const pricing: Record<string, number> = {}
   for (const [k, v] of Object.entries(raw.pricing_skus ?? {})) {
     const key = k.toLowerCase()
     const n = parseFloat(String(v))
     if (!Number.isFinite(n) || n <= 0) continue
-    if (!/per[_-]?second|_second|\/s$|^second/.test(key)) continue
-    if (/per[_-]?(million|mega)/.test(key)) continue
-    const val = key.includes('cents') ? n / 100 : n
+    if (/input_video|video_input|video_continuation|per_image|input_image|reference_image|reference_input|minimum|megapixel|per_generation|upscale|per_video(?!_output)/.test(key)) continue
+    let val: number
+    if (/cents_per_(video_)?(output_)?second/.test(key)) val = n / 100
+    else if (/duration_seconds|per_second/.test(key) && !key.includes('cents')) val = n
+    else continue
     if (val < 0.005 || val > 5) continue
-    const res = ['480p', '720p', '1080p', '4k', '2k', '1k'].find((r) => key.includes(r))
+    const res = key.match(/(?:^|_)(\d{3,4}p|[1-4]k)(?:_|$)/)?.[1]
     const rk = res ? (res.endsWith('k') ? res.toUpperCase() : res) : '*'
-    if (pricing[rk] == null || val < pricing[rk]) pricing[rk] = val
+    if (pricing[rk] == null || val > pricing[rk]) pricing[rk] = val
   }
 
   const supportsAudio = raw.generate_audio ?? (outParams.generate_audio != null ? true : base?.audioOutput ?? false)
