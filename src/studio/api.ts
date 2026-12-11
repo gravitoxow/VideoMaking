@@ -83,7 +83,9 @@ interface Out {
 }
 
 export interface Settings {
-  directorModel: string
+  directorPreset: 'cheap' | 'balanced' | 'max'
+  directorFast: string
+  directorSmart: string
   videoModel: string
   imageProvider: 'openrouter' | 'gemini'
   imageModelOpenrouter: string

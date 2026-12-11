@@ -107,6 +107,8 @@ Etapas, cada uma com status visível na barra do topo:
 7. **Edição**: junta os blocos (padroniza tamanho e som, fade, trilha opcional).
 8. **Thumb e YouTube**: título, descrição, tags, thumbnail 1280x720, trailer (cortes escolhidos pelo Diretor).
 
+**Modelos do Diretor por etapa.** Ideias, rascunho do roteiro, revisões e texto do YouTube usam o Gemini Flash mais novo (barato); o roteiro final, a bíblia e os shots usam o Claude Sonnet mais novo. Em *Configurações do Estúdio* há três perfis (Barato, Equilibrado, Máxima qualidade com Opus) e, em "Escolher modelos um por um", dá para trocar cada papel vendo o preço aproximado.
+
 **Autonomia com segurança.** O Estúdio só gera depois que você aprova **um orçamento do projeto** (etapas Imagens/Vídeos). Aí ele
 gera sozinho até o limite. Continuam valendo: limite diário e por vídeo (`tools/spend.mjs`), bloqueio de pedido duplicado (15 min),
 **nunca reenvia sozinho** (se um bloco falha ele para; "Refazer" é clique seu e cobra de novo) e, por padrão, **pausa depois do 1º
@@ -125,6 +127,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | Atualização | Coordenou | Executou |
 |---|---|---|
 | Estúdio de curtas, parte A (projetos, Diretor, imagens, piloto automático, edição, thumb/trailer/YouTube) | Claude Opus 5.5 | Claude Sonnet 5.5 |
+| Diretor com modelos por etapa (Gemini Flash para ideias/rascunhos; Sonnet para roteiro final, bíblia e shots; perfis Barato/Equilibrado/Máximo) | Claude Opus 5.5 | Claude Sonnet 5.5 |
 
 ## Arquitetura
 

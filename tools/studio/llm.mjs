@@ -60,18 +60,40 @@ export async function chatJson(opts) {
   }
 }
 
-export async function listTextModels() {
+let cache = { at: 0, data: [] }
+
+export async function listTextModels(force = false) {
+  if (!force && Date.now() - cache.at < 10 * 60_000 && cache.data.length) return cache.data
   const c = config()
   const res = await fetch(`${c.baseUrl}/models`, { headers: c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {} })
   if (!res.ok) throw new Error(`Falha ao listar modelos (${res.status})`)
   const j = await res.json()
-  return (j.data ?? [])
+  const data = (j.data ?? [])
     .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
     .map((m) => ({ id: m.id, name: m.name, created: m.created ?? 0, promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6, completionPrice: Number(m.pricing?.completion ?? 0) * 1e6 }))
+  cache = { at: Date.now(), data }
+  return data
 }
 
-/** Escolhe um modelo forte para dirigir: o Claude Opus mais novo; senão Sonnet; senão openrouter/auto. */
-export function pickDirector(models) {
-  const score = (re) => models.filter((m) => re.test(m.id)).sort((a, b) => b.created - a.created)[0]?.id
-  return score(/^anthropic\/claude-opus/) || score(/^anthropic\/claude-.*sonnet/) || score(/^anthropic\/claude/) || 'openrouter/auto'
+const newest = (models, re, not) => models.filter((m) => re.test(m.id) && !(not && not.test(m.id))).sort((a, b) => b.created - a.created)[0]?.id
+
+/** Sugestões automáticas: o Gemini Flash, o Sonnet e o Opus mais novos da OpenRouter. */
+export function picks(models) {
+  const flash = newest(models, /^google\/gemini.*flash/, /image|lite|tts|live|audio|thinking|exp/) || newest(models, /^google\/gemini/, /image|tts|live|audio/) || 'openrouter/auto'
+  const sonnet = newest(models, /^anthropic\/claude.*sonnet/) || newest(models, /^anthropic\/claude/, /haiku/) || flash
+  const opus = newest(models, /^anthropic\/claude.*opus/) || sonnet
+  return { flash, sonnet, opus }
+}
+
+export const PRESETS = {
+  cheap: { fast: 'flash', smart: 'flash' },
+  balanced: { fast: 'flash', smart: 'sonnet' },
+  max: { fast: 'flash', smart: 'opus' },
+}
+
+/** Modelo de cada papel ("fast" = ideias/rascunhos, "smart" = roteiro final, bíblia e shots). */
+export function resolveRoles(models, s) {
+  const p = picks(models)
+  const preset = PRESETS[s.directorPreset] ?? PRESETS.balanced
+  return { fast: s.directorFast || p[preset.fast], smart: s.directorSmart || p[preset.smart] }
 }

@@ -18,7 +18,9 @@ function ctx(p) {
   return parts.filter(Boolean).join('\n\n')
 }
 
-const model = (p, s) => s.directorModel || 'openrouter/auto'
+// Cada ação usa um papel: "fast" (barato: ideias, rascunhos, textos) ou "smart" (roteiro final, bíblia, shots).
+export const ROLE_OF = { ideas: 'fast', develop: 'fast', script: 'fast', scriptFinal: 'smart', scriptReview: 'fast', bible: 'smart', shots: 'smart', shotsReview: 'smart', publish: 'fast' }
+const model = (p, s) => s.model || 'openrouter/auto'
 
 export async function ideas(p, s, { seed } = {}) {
   const r = await chatJson({

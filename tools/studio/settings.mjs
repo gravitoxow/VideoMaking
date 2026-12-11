@@ -7,7 +7,9 @@ import { STUDIO } from './project.mjs'
 const FILE = join(STUDIO, 'settings.json')
 
 export const DEFAULTS = {
-  directorModel: '',
+  directorPreset: 'balanced', // cheap | balanced | max
+  directorFast: '', // vazio = automático (Gemini Flash mais novo)
+  directorSmart: '', // vazio = automático (Sonnet mais novo)
   videoModel: 'alibaba/happywan',
   imageProvider: 'openrouter', // 'openrouter' | 'gemini'
   imageModelOpenrouter: 'google/gemini-2.5-flash-image',

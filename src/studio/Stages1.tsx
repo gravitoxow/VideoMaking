@@ -103,7 +103,10 @@ export function ScriptStage({ p }: { p: Project }) {
         <p className="st-sub">Escrito para ser filmado em blocos de até 15 s: poucos personagens, poucos cenários, ações visíveis. Você pode editar à mão ou colar o seu.</p>
         <div className="st-actions">
           <button className="btn btn--soft" disabled={!!busy} onClick={() => run('Diretor escrevendo', 'POST', '/director/script', {})}>
-            <Spin on={busy === 'Diretor escrevendo'} /> <Sparkles size={15} /> {p.script ? 'Escrever outra versão' : 'Escrever roteiro'}
+            <Spin on={busy === 'Diretor escrevendo'} /> <Sparkles size={15} /> {p.script ? 'Novo rascunho' : 'Escrever rascunho'} <em className="st-tag">modelo rápido</em>
+          </button>
+          <button className="btn btn--primary" disabled={!!busy || !p.script} onClick={() => run('Diretor refinando', 'POST', '/director/scriptFinal', {})}>
+            <Spin on={busy === 'Diretor refinando'} /> <Sparkles size={15} /> Refinar versão final <em className="st-tag">modelo forte</em>
           </button>
           <button className="btn" disabled={!!busy || !p.script} onClick={() => run('Diretor revisando', 'POST', '/director/scriptReview')}>
             <Spin on={busy === 'Diretor revisando'} /> Pedir revisão (script doctor)

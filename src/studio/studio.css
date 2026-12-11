@@ -132,3 +132,12 @@
 .st-cut input { width: 74px !important; }
 .st-settings { width: min(620px, calc(100% - 32px)); }
 .modal-actions.end { margin-top: 4px; }
+.st-presets { display: flex; flex-direction: column; gap: 8px; }
+.st-preset { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--muted); }
+.st-preset b { color: var(--text); }
+.st-preset small { color: var(--dim); font-size: var(--fs-xs); }
+.st-preset:hover { border-color: var(--line-3); }
+.st-preset.on { border-color: var(--violet); background: rgba(139, 92, 246, .14); box-shadow: 0 0 0 3px rgba(139, 92, 246, .12); }
+.st-adv { border: 1px dashed var(--line-2); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.st-adv summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); margin-bottom: 8px; }
+.st-tag { font-style: normal; font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: rgba(0, 0, 0, .3); margin-left: 4px; font-weight: 500; }

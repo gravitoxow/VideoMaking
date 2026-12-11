@@ -7,7 +7,23 @@ import { Field, Notice } from './ui'
 interface Model {
   id: string
   name: string
+  promptPrice: number
+  completionPrice: number
 }
+interface Picks {
+  flash: string
+  sonnet: string
+  opus: string
+}
+
+/** Custo aproximado em US$ de uma chamada típica (3 mil tokens de entrada, 4 mil de saída). */
+const callCost = (m?: Model) => (m ? (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6 : null)
+const money = (n: number | null) => (n == null ? '' : n < 0.01 ? '< US$ 0,01' : `≈ US$ ${n.toFixed(2).replace('.', ',')}`)
+const PRESET_INFO: { id: Settings['directorPreset']; title: string; text: string; fast: keyof Picks; smart: keyof Picks }[] = [
+  { id: 'cheap', title: 'Barato', text: 'Gemini Flash em tudo. Bom para testar ideias e rascunhos; shots menos refinados.', fast: 'flash', smart: 'flash' },
+  { id: 'balanced', title: 'Equilibrado (recomendado)', text: 'Gemini Flash para ideias e rascunho; Claude Sonnet para o roteiro final, a bíblia e os shots.', fast: 'flash', smart: 'sonnet' },
+  { id: 'max', title: 'Máxima qualidade', text: 'Gemini Flash para ideias; Claude Opus no roteiro final, bíblia e shots. Mais caro.', fast: 'flash', smart: 'opus' },
+]
 
 export function StudioSettings({ onClose }: { onClose: () => void }) {
   const toast = useStore((s) => s.toast)
@@ -15,17 +31,17 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
   const [hasGemini, setHasGemini] = useState(false)
   const [gKey, setGKey] = useState('')
   const [models, setModels] = useState<Model[]>([])
-  const [suggested, setSuggested] = useState('')
+  const [picks, setPicks] = useState<Picks | null>(null)
 
   useEffect(() => {
     call<{ settings: Settings; hasGeminiKey: boolean }>('GET', '/settings').then((r) => {
       setS(r.settings)
       setHasGemini(r.hasGeminiKey)
     })
-    call<{ models: Model[]; suggested: string }>('GET', '/models')
+    call<{ models: Model[]; picks: Picks }>('GET', '/models')
       .then((r) => {
         setModels(r.models)
-        setSuggested(r.suggested)
+        setPicks(r.picks)
       })
       .catch(() => toast('Não consegui listar os modelos da OpenRouter (verifique a chave).', 'error'))
   }, [toast])
@@ -39,7 +55,10 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
     toast('Configurações do Estúdio salvas.', 'success')
     onClose()
   }
-  const dirId = s.directorModel || suggested
+  const byId = (id?: string) => models.find((m) => m.id === id)
+  const nice = (id?: string) => byId(id)?.name ?? id ?? '…'
+  const opt = (m: Model) => `${m.name} · ${money(callCost(m))} por rascunho`
+  const sorted = [...models].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal st-settings" role="dialog" aria-label="Configurações do Estúdio">
@@ -50,16 +69,46 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
           </button>
         </header>
         <div className="st-stack">
-          <Field label="Modelo do Diretor (escreve roteiro e planeja shots)" hint="Escolhemos o Claude Opus mais novo disponível na sua OpenRouter. Troque se quiser economizar (Sonnet) ou testar outro.">
-            <select value={dirId} onChange={(e) => setS({ ...s, directorModel: e.target.value })}>
-              {!models.some((m) => m.id === dirId) && <option value={dirId}>{dirId}</option>}
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.id})
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="st-presets" role="radiogroup" aria-label="Perfil do Diretor">
+            <strong>Quanto gastar com o cérebro do Diretor?</strong>
+            {PRESET_INFO.map((x) => {
+              const f = picks?.[x.fast]
+              const sm = picks?.[x.smart]
+              const on = s.directorPreset === x.id && !s.directorFast && !s.directorSmart
+              return (
+                <button key={x.id} type="button" role="radio" aria-checked={on} className={`st-preset ${on ? 'on' : ''}`} onClick={() => setS({ ...s, directorPreset: x.id, directorFast: '', directorSmart: '' })}>
+                  <b>{x.title}</b>
+                  <span>{x.text}</span>
+                  <small>
+                    Ideias/rascunhos: {nice(f)} · Final/shots: {nice(sm)}
+                  </small>
+                </button>
+              )
+            })}
+          </div>
+          <details className="st-adv">
+            <summary>Escolher modelos um por um</summary>
+            <Field label="Ideias, rascunho do roteiro, revisões e texto do YouTube" hint="Rápido e barato. Automático = Gemini Flash mais novo.">
+              <select value={s.directorFast} onChange={(e) => setS({ ...s, directorFast: e.target.value })}>
+                <option value="">Automático ({nice(picks?.flash)})</option>
+                {sorted.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {opt(m)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Roteiro final, personagens e shots" hint="É onde a qualidade pesa mais. Automático = o do perfil escolhido acima.">
+              <select value={s.directorSmart} onChange={(e) => setS({ ...s, directorSmart: e.target.value })}>
+                <option value="">Automático (pelo perfil)</option>
+                {sorted.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {opt(m)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </details>
           <Field label="Modelo de vídeo">
             <input value={s.videoModel} onChange={(e) => setS({ ...s, videoModel: e.target.value })} />
           </Field>

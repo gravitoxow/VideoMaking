@@ -3,9 +3,10 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import { extname, join } from 'node:path'
 import { estimateCost, recordSpendFor, writeEnvValue } from '../core.mjs'
 import * as director from './director.mjs'
+import { ROLE_OF } from './director.mjs'
 import { assemble, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
-import { listTextModels, pickDirector } from './llm.mjs'
+import { listTextModels, picks, resolveRoles } from './llm.mjs'
 import { addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
 import { assertBudget, genRefImage, genStartFrame, isActive, newShotId, pause, reconcile, start } from './runner.mjs'
 import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
@@ -83,12 +84,9 @@ function logLlm(id, what, cost) {
 
 async function directorAction(id, action, body) {
   const p = loadProject(id)
-  const s = getSettings()
-  if (!s.directorModel) {
-    const models = await listTextModels().catch(() => [])
-    saveSettings({ directorModel: pickDirector(models) })
-  }
-  const st = getSettings()
+  const models = await listTextModels().catch(() => [])
+  const roles = resolveRoles(models, getSettings())
+  const st = { ...getSettings(), model: roles[ROLE_OF[action] ?? 'fast'] }
   const fb = body.feedback || ''
   switch (action) {
     case 'ideas': {
@@ -108,9 +106,10 @@ async function directorAction(id, action, body) {
       })
       return {}
     }
-    case 'script': {
-      const r = await director.script(p, st, { feedback: fb })
-      logLlm(id, 'Diretor: roteiro', r.cost)
+    case 'script':
+    case 'scriptFinal': {
+      const r = await director.script(p, st, { feedback: action === 'scriptFinal' ? `Refine o RASCUNHO abaixo na versão FINAL: mantenha a história e o que funciona, melhore ritmo, imagens, diálogos e a viabilidade em IA.\n\nRASCUNHO:\n${p.script}\n${fb}` : fb })
+      logLlm(id, action === 'scriptFinal' ? 'Diretor: roteiro final' : 'Diretor: rascunho do roteiro', r.cost)
       patchProject(id, (q) => {
         q.script = r.data
         q.approved.script = false
@@ -275,8 +274,8 @@ export async function handle(req, res, url) {
       return json(res, 200, { settings: getSettings(), hasGeminiKey: hasGeminiKey() })
     }
     if (path[0] === 'models' && m === 'GET') {
-      const models = await listTextModels()
-      return json(res, 200, { models: models.sort((a, b) => b.created - a.created), suggested: pickDirector(models) })
+      const models = await listTextModels(true)
+      return json(res, 200, { models: models.sort((a, b) => b.created - a.created), picks: picks(models), roles: resolveRoles(models, getSettings()) })
     }
     if (path[0] !== 'projects') return json(res, 404, { error: 'rota desconhecida' })
 

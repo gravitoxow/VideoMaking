@@ -41,8 +41,8 @@ createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(o))
   }
-  console.log(req.method, url.pathname)
-  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Sonnet', created: 1, pricing: {}, architecture: { output_modalities: ['text'] } }] })
+  console.log(req.method, url.pathname, body.model ?? '')
+  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
   if (url.pathname.endsWith('/chat/completions')) {
     if (body.modalities) return j({ choices: [{ message: { content: '', images: [{ image_url: { url: `data:image/png;base64,${PNG64}` } }] } }], usage: { cost: 0.039 } })
     const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
