@@ -127,7 +127,7 @@ export function estimateCost(resolution, seconds, modelId = HAPPYWAN.id) {
  */
 export async function startGeneration(o, { force = false } = {}) {
   const body = buildRequest(o)
-  const estimate = estimateCost(body.resolution, body.duration, body.model)
+  const estimate = o.estimate ?? estimateCost(body.resolution, body.duration, body.model)
   const hash = requestHash(body)
   if (!force) {
     const dup = recentDuplicate(hash)

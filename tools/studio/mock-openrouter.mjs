@@ -43,6 +43,14 @@ createServer(async (req, res) => {
   }
   console.log(req.method, url.pathname, body.model ?? '')
   if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
+  if (url.pathname.endsWith('/videos/models')) {
+    const now = Math.floor(Date.now() / 1000)
+    return j({ data: [
+      { id: 'alibaba/happywan', name: 'Alibaba: HappyWan', created: now - 4 * 86400, supported_resolutions: ['480p', '720p', '1080p'], supported_aspect_ratios: ['16:9', '9:16'], supported_frame_images: ['first_frame', 'last_frame'], generate_audio: true, supported_durations: [5, 10, 15], input_modalities: [{ type: 'image', max_count: 50 }], pricing_skus: { video_tokens_480p_per_second: '0.05', video_tokens_720p_per_second: '0.10', video_tokens_1080p_per_second: '0.20' } },
+      { id: 'google/veo-4', name: 'Google: Veo 4', created: now - 20 * 86400, supported_resolutions: ['720p', '1080p'], supported_aspect_ratios: ['16:9', '9:16'], supported_frame_images: ['first_frame'], generate_audio: true, supported_durations: [4, 6, 8], input_modalities: [{ type: 'image', max_count: 3 }], pricing_skus: { per_second_720p: '0.40', per_second_1080p: '0.60' } },
+      { id: 'acme/clip-lite', name: 'Acme: Clip Lite', created: now - 200 * 86400, supported_resolutions: ['480p'], supported_aspect_ratios: ['16:9'], supported_frame_images: [], generate_audio: false, supported_durations: [5], input_modalities: [], pricing_skus: { per_second: '0.02' } },
+    ] })
+  }
   if (url.pathname.endsWith('/chat/completions')) {
     if (body.modalities) return j({ choices: [{ message: { content: '', images: [{ image_url: { url: `data:image/png;base64,${PNG64}` } }] } }], usage: { cost: 0.039 } })
     const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
@@ -53,6 +61,7 @@ createServer(async (req, res) => {
     else if (pick(/BÍBLIA de personagens/)) out = JSON.stringify(BIBLE)
     else if (pick(/SHOT LIST completa/)) out = JSON.stringify(SHOTS)
     else if (pick(/auditar a shot list/)) out = JSON.stringify({ ok: false, issues: [{ shot: 3, severity: 'media', problem: 'Três blocos encadeados.', fix: 'Reancorar com start_image.' }], summary: 'Quase lá.' })
+    else if (pick(/você agora é o EDITOR/)) out = JSON.stringify({ clips: [{ shot: 1, from: 0, to: null, transition: 'cut' }, { shot: 2, from: 0, to: 2.5, transition: 'dissolve', transitionSec: 0.5 }, { shot: 3, from: 0, to: null, transition: 'fade', transitionSec: 0.5 }], titleCard: { text: 'A Última Luz', sub: 'um curta feito com IA', seconds: 2 }, endCard: { text: 'Fim', sub: '', seconds: 2 }, fade: 0.5, music: { mood: 'piano suave', volume: 0.2 }, notes: 'Cortes secos na continuidade.' })
     else if (pick(/pacote de lançamento/)) out = '```json\n' + JSON.stringify(PUBLISH) + '\n```'
     else if (pick(/script doctor/)) out = '- Forte: imagem central.\n- Fraco: ritmo.'
     else out = 'TÍTULO\n\nCENA 1 — RUA — NOITE\nBolt olha para a lâmpada.\n'

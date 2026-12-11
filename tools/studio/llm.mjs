@@ -95,5 +95,30 @@ export const PRESETS = {
 export function resolveRoles(models, s) {
   const p = picks(models)
   const preset = PRESETS[s.directorPreset] ?? PRESETS.balanced
-  return { fast: s.directorFast || p[preset.fast], smart: s.directorSmart || p[preset.smart] }
+  const smart = s.directorSmart || p[preset.smart]
+  return { fast: s.directorFast || p[preset.fast], smart, editor: s.editorModel || smart }
+}
+
+const FAMS = [
+  { key: 'opus', re: /^anthropic\/claude.*opus/, tag: 'Top', note: 'Máxima qualidade' },
+  { key: 'sonnet', re: /^anthropic\/claude.*sonnet/, tag: 'Top', note: 'Muito bom e equilibrado' },
+  { key: 'haiku', re: /^anthropic\/claude.*haiku/, tag: 'Barato', note: 'Rápido e barato' },
+  { key: 'gem-pro', re: /^google\/gemini.*pro/, not: /image|tts|live|audio/, tag: 'Top', note: 'Muito forte, janela enorme' },
+  { key: 'gem-flash', re: /^google\/gemini.*flash/, not: /image|lite|tts|live|audio|thinking|exp/, tag: 'Barato', note: 'Rápido e barato' },
+  { key: 'gpt', re: /^openai\/gpt-\d+(\.\d+)?$/, tag: 'Top', note: 'Flagship da OpenAI' },
+  { key: 'grok', re: /^x-ai\/grok-\d+(\.\d+)?$/, tag: 'Top', note: 'Flagship da xAI' },
+  { key: 'deepseek', re: /^deepseek\/deepseek-(chat|r1|v)/, tag: 'Barato', note: 'Muito barato' },
+]
+
+/** Seleção curada (o mais novo de cada família) com selos; "all" continua disponível para busca. */
+export function describeText(models) {
+  const now = Date.now() / 1000
+  const chosen = []
+  for (const f of FAMS) {
+    const m = models.filter((x) => f.re.test(x.id) && !(f.not && f.not.test(x.id))).sort((a, b) => b.created - a.created)[0]
+    if (m) chosen.push({ ...m, family: f.key, badges: [f.tag], note: f.note })
+  }
+  const newest = [...chosen].sort((a, b) => b.created - a.created)[0]
+  for (const c of chosen) if ((c.created && now - c.created < 60 * 86400) || c === newest) c.badges.push('Novo')
+  return chosen
 }

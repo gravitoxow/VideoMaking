@@ -19,7 +19,7 @@ function ctx(p) {
 }
 
 // Cada ação usa um papel: "fast" (barato: ideias, rascunhos, textos) ou "smart" (roteiro final, bíblia, shots).
-export const ROLE_OF = { ideas: 'fast', develop: 'fast', script: 'fast', scriptFinal: 'smart', scriptReview: 'fast', bible: 'smart', shots: 'smart', shotsReview: 'smart', publish: 'fast' }
+export const ROLE_OF = { ideas: 'fast', develop: 'fast', script: 'fast', scriptFinal: 'smart', scriptReview: 'fast', bible: 'smart', shots: 'smart', shotsReview: 'smart', publish: 'fast', editPlan: 'editor' }
 const model = (p, s) => s.model || 'openrouter/auto'
 
 export async function ideas(p, s, { seed } = {}) {
@@ -102,6 +102,22 @@ export async function publish(p, s) {
     system: `${CRAFT}\n\nTAREFA: pacote de lançamento no YouTube. Responda SOMENTE JSON: {"youtubeTitle":"≤70 caracteres, chamativo e honesto","description":"PT: gancho nas 2 primeiras linhas, sinopse sem spoiler, aviso de que foi feito com IA, créditos","tags":["..."],"hashtags":"#a #b #c","thumbPrompt":"EN: prompt de thumbnail 16:9 cinematográfico, rosto/objeto grande, alto contraste, SEM texto","thumbRefs":["CODES das refs a usar"],"trailerPlan":[{"shot":1,"from":0,"to":3.5}],"pinnedComment":"PT"}
 trailerPlan: 6–10 cortes curtos (1–4 s) escolhidos entre os blocos (use números de bloco e segundos dentro do bloco, respeitando a duração de cada um), total entre 20 e 35 s, crescendo em tensão e SEM revelar o final.`,
     user: `${ctx(p)}\n\nBLOCOS (duração em s):\n${JSON.stringify(list)}`,
+  })
+  return { data: r.data, cost: r.cost }
+}
+
+/** O "editor": decide ordem, cortes, transições e cartelas. Um plano em JSON que o ffmpeg executa. */
+export async function editPlan(p, s) {
+  const list = p.shots.map((x, i) => ({ shot: i + 1, title: x.title, scene: x.scene, seconds: x.duration, frameMode: x.frameMode, summary: x.summary, dialogue: x.dialogue, postNotes: x.postNotes }))
+  const r = await chatJson({
+    model: model(p, s),
+    system: `${CRAFT}
+
+TAREFA: você agora é o EDITOR do filme. Os blocos já estão gerados; decida a montagem final que o ffmpeg vai executar. Você não vê os vídeos, só a shot list; seja conservador. Responda SOMENTE JSON:
+{"clips":[{"shot":1,"from":0,"to":null,"transition":"cut|fade|dissolve","transitionSec":0.6}],"titleCard":{"text":"","sub":"","seconds":3}|null,"endCard":{"text":"","sub":"","seconds":3}|null,"fade":0.6,"music":{"mood":"descrição curta da trilha ideal em PT","volume":0.25},"notes":"PT: explicação em 2-4 frases"}
+Regras: (1) "clips" na ordem final, cada bloco uma vez; "to": null = até o fim; só apare o final (to = duração - 0.3) se o bloco tende a terminar mal; nunca corte fala. (2) "transition" é como o clipe ENTRA depois do anterior: blocos com frameMode "prev_last" são continuação direta, use SEMPRE "cut"; "dissolve" ou "fade" (0.5-1.2 s) só em mudança de cena, de lugar ou salto de tempo; no máximo 1 transição suave a cada 3 blocos. (3) titleCard curto com o título do filme (sem cartela se for um filme de poucos blocos/Shorts); endCard opcional ("Feito com IA" + créditos). Textos no idioma do filme. (4) "fade" = fade de entrada e saída do filme todo. (5) Sugira o clima da trilha.`,
+    user: `${ctx(p)}\n\nBLOCOS GERADOS:\n${JSON.stringify(list, null, 1)}`,
+    temperature: 0.3,
   })
   return { data: r.data, cost: r.cost }
 }

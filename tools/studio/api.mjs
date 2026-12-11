@@ -1,12 +1,13 @@
 // API HTTP do Estúdio (usada pelo app React). Só aceita conexões do próprio computador.
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { estimateCost, recordSpendFor, writeEnvValue } from '../core.mjs'
+import { recordSpendFor, writeEnvValue } from '../core.mjs'
+import { describeModels, findModel, fit, loadVideoModels, priceFor, cachedModels } from './videoModels.mjs'
 import * as director from './director.mjs'
 import { ROLE_OF } from './director.mjs'
-import { assemble, probe, toThumbnail } from './edit.mjs'
+import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
-import { listTextModels, picks, resolveRoles } from './llm.mjs'
+import { describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
 import { addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
 import { assertBudget, genRefImage, genStartFrame, isActive, newShotId, pause, reconcile, start } from './runner.mjs'
 import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
@@ -42,7 +43,12 @@ function view(p) {
   reconcile(p)
   const s = getSettings()
   const res = p.budget.resolution
-  const videos = p.shots.filter((x) => x.status !== 'done').reduce((a, x) => a + (estimateCost(res, x.duration, s.videoModel) ?? 0), 0)
+  const videos = p.shots
+    .filter((x) => x.status !== 'done')
+    .reduce((sum, x) => {
+      const f = fit(findModel(s.videoModel), { duration: x.duration, resolution: res })
+      return sum + (priceFor(s.videoModel, f.resolution, f.duration) ?? 0)
+    }, 0)
   const imgs = p.refs.filter((r) => !r.image).length + p.shots.filter((x) => x.frameMode === 'start_image' && !x.startFrame).length + (p.outputs.thumb ? 0 : 1)
   const images = imgs * s.imageCostUsd
   return {
@@ -166,6 +172,20 @@ async function directorAction(id, action, body) {
       patchProject(id, (q) => (q.reviewNotes = r.data))
       return {}
     }
+    case 'editPlan': {
+      const r = await director.editPlan(p, st)
+      logLlm(id, 'Editor: plano de montagem', r.cost)
+      patchProject(id, (q) => {
+        const seen = new Set()
+        const clips = (r.data.clips ?? [])
+          .filter((c) => q.shots[Number(c.shot) - 1] && !seen.has(Number(c.shot)) && seen.add(Number(c.shot)))
+          .map((c) => ({ shot: Number(c.shot), from: Number(c.from) || 0, to: c.to == null ? null : Number(c.to), transition: ['fade', 'dissolve'].includes(c.transition) && q.shots[Number(c.shot) - 1].frameMode !== 'prev_last' ? c.transition : 'cut', transitionSec: Math.min(1.5, Math.max(0.2, Number(c.transitionSec) || 0.6)) }))
+        q.shots.forEach((_, i) => !seen.has(i + 1) && clips.push({ shot: i + 1, from: 0, to: null, transition: 'cut', transitionSec: 0.6 }))
+        const card = (x) => (x && x.text ? { text: String(x.text), sub: String(x.sub ?? ''), seconds: Math.min(6, Math.max(1.5, Number(x.seconds) || 3)) } : null)
+        q.editPlan = { clips, titleCard: card(r.data.titleCard), endCard: card(r.data.endCard), fade: Math.min(2, Math.max(0, Number(r.data.fade ?? 0.6))), music: { mood: String(r.data.music?.mood ?? ''), volume: Number(r.data.music?.volume) || 0.25 }, notes: String(r.data.notes ?? '') }
+      })
+      return {}
+    }
     case 'publish': {
       const r = await director.publish(p, st)
       logLlm(id, 'Diretor: pacote YouTube', r.cost)
@@ -198,8 +218,20 @@ async function outputs(id, what, body) {
     const missing = p.shots.map((x, i) => (x.clip && existsSync(join(dirOf(id), x.clip)) ? null : i + 1)).filter(Boolean)
     if (!p.shots.length || missing.length) throw new Error(`Faltam vídeos dos blocos: ${missing.join(', ') || 'nenhum bloco'}.`)
     const music = p.outputs.music && existsSync(join(dirOf(id), p.outputs.music)) ? join(dirOf(id), p.outputs.music) : undefined
+    const plan = p.editPlan ?? { clips: p.shots.map((_, i) => ({ shot: i + 1, from: 0, to: null, transition: 'cut', transitionSec: 0.6 })), fade: 0.6, music: { volume: 0.25 } }
+    const items = []
+    const cardFile = (key, data) => {
+      if (!data) return null
+      const rel = saveDataUrl(id, 'final/cards', key, data)
+      return join(dirOf(id), rel)
+    }
+    const tc = plan.titleCard && body.cards?.title ? cardFile('title', body.cards.title) : null
+    if (tc) items.push({ image: tc, seconds: plan.titleCard.seconds, transition: 'cut' })
+    for (const c of plan.clips) items.push({ file: clip(c.shot), from: c.from || 0, to: c.to ?? undefined, transition: items.length ? c.transition : 'cut', tsec: c.transitionSec })
+    const ec = plan.endCard && body.cards?.end ? cardFile('end', body.cards.end) : null
+    if (ec) items.push({ image: ec, seconds: plan.endCard.seconds, transition: 'dissolve', tsec: 0.8 })
     const out = join(dir, 'filme.mp4')
-    const r = await assemble(p.shots.map((x) => ({ file: join(dirOf(id), x.clip) })), out, { aspect: p.idea.aspect, resolution: body.resolution || '720p', fade: Number(body.fade ?? 0.6), music, musicVolume: Number(body.musicVolume ?? 0.25) })
+    const r = await assemblePlan(items, out, { aspect: p.idea.aspect, resolution: body.resolution || '720p', fade: Number(body.fade ?? plan.fade ?? 0.6), music, musicVolume: Number(body.musicVolume ?? plan.music?.volume ?? 0.25) })
     patchProject(id, (q) => (q.outputs.film = { file: 'final/filme.mp4', duration: r.duration, at: Date.now() }))
   } else if (what === 'trailer') {
     const plan = p.publish.trailerPlan ?? []
@@ -275,8 +307,13 @@ export async function handle(req, res, url) {
     }
     if (path[0] === 'models' && m === 'GET') {
       const models = await listTextModels(true)
-      return json(res, 200, { models: models.sort((a, b) => b.created - a.created), picks: picks(models), roles: resolveRoles(models, getSettings()) })
+      return json(res, 200, { models: models.sort((a, b) => b.created - a.created), featured: describeText(models), picks: picks(models), roles: resolveRoles(models, getSettings()) })
     }
+    if (path[0] === 'video-models' && m === 'GET') {
+      await loadVideoModels(url.searchParams.has('refresh'))
+      return json(res, 200, { models: describeModels(cachedModels(), getSettings().videoModel) })
+    }
+    await loadVideoModels()
     if (path[0] !== 'projects') return json(res, 404, { error: 'rota desconhecida' })
 
     if (path.length === 1) {
@@ -311,6 +348,7 @@ export async function handle(req, res, url) {
         if (body.style) p.style = { ...p.style, ...body.style }
         if (body.approved) p.approved = { ...p.approved, ...body.approved }
         if (body.publish) p.publish = { ...p.publish, ...body.publish }
+        if (body.editPlan) p.editPlan = body.editPlan
       })
     } else if (sub === 'director' && m === 'POST') {
       busy()

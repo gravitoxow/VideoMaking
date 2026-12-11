@@ -5,12 +5,13 @@
 //  - NUNCA reenvia sozinho: se algo falha, para e avisa; reenviar só por clique do Gabriel;
 //  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo).
 import { join } from 'node:path'
-import { OUTPUTS, estimateCost, follow, recordSpendFor, startGeneration } from '../core.mjs'
+import { OUTPUTS, follow, recordSpendFor, startGeneration } from '../core.mjs'
 import { checkBudget } from '../spend.mjs'
 import { extractLastFrame } from './edit.mjs'
 import { generateImage, refPromptFor } from './images.mjs'
 import { addSpend, copyInto, dirOf, fixSpend, loadProject, newId, patchProject, remaining, saveAsset, setRun } from './project.mjs'
 import { getSettings } from './settings.mjs'
+import { findModel, fit, loadVideoModels, priceFor } from './videoModels.mjs'
 
 const active = new Map() // id -> { pause: boolean, task: string }
 
@@ -101,9 +102,10 @@ export async function genStartFrame(id, shotId) {
 
 // ---------------- vídeo ----------------
 
-function resolvePrompt(sh, refs, hasFirst) {
+function resolvePrompt(sh, refs, hasFirst, all = []) {
   const idx = new Map(refs.map((r, i) => [r.code, i + 1]))
-  let t = (sh.prompt || '').replace(/\[\[([A-Z0-9-]+)\]\]/g, (_, c) => (idx.has(c) ? `Image ${idx.get(c)}` : c))
+  const names = new Map(all.map((r) => [r.code, r.name]))
+  let t = (sh.prompt || '').replace(/\[\[([A-Z0-9-]+)\]\]/g, (_, c) => (idx.has(c) ? `Image ${idx.get(c)}` : names.get(c) ?? c))
   if (hasFirst && !/^continue from the first frame/i.test(t)) t = `Continue from the first frame. ${t}`
   return t
 }
@@ -114,14 +116,22 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const sh = p.shots[order]
   if (!sh) throw new Error('Bloco não encontrado.')
   const model = getSettings().videoModel
-  const res = p.budget.resolution
+  await loadVideoModels()
+  const spec = findModel(model)
+  const fitted = fit(spec, { duration: sh.duration, resolution: p.budget.resolution })
+  const res = fitted.resolution
+  if (spec?.aspects?.length && !spec.aspects.includes(p.idea.aspect)) throw new Error(`O modelo ${spec.name} não aceita o formato ${p.idea.aspect} (aceita: ${spec.aspects.join(', ')}). Escolha outro modelo de vídeo ou mude o formato na etapa Ideia.`)
+  const canFirst = !spec || spec.frames.includes('first_frame')
+  const canRefs = !spec || spec.refImages > 0
   const clipRel = `clips/${String(order + 1).padStart(2, '0')}-${sh.id}.mp4`
 
   let jobId = redo ? null : sh.jobId
   if (!jobId) {
     // frame inicial
     let first = null
-    if (sh.frameMode === 'prev_last') {
+    const warnings = [...fitted.warnings]
+    if (sh.frameMode !== 'none' && !canFirst) warnings.push('este modelo não aceita quadro inicial: sem continuidade por quadro')
+    else if (sh.frameMode === 'prev_last') {
       const prev = p.shots[order - 1]
       if (!prev || prev.status !== 'done' || !prev.lastFrame) throw new Error(`O bloco ${order + 1} usa o último quadro do anterior, mas o bloco anterior ainda não foi gerado.`)
       first = abs(id, prev.lastFrame)
@@ -132,19 +142,22 @@ export async function genShot(id, shotId, { redo = false } = {}) {
       }
       first = abs(id, p.shots[order].startFrame)
     }
-    const refs = numbered(sh.refs, p)
-    const missing = sh.refs.filter((c) => !refs.some((r) => r.code === c))
+    const all = numbered(sh.refs, p)
+    const missing = sh.refs.filter((c) => !all.some((r) => r.code === c))
     if (missing.length) throw new Error(`Faltam imagens de referência: ${missing.join(', ')}.`)
-    const est = estimateCost(res, sh.duration, model)
+    if (!canRefs && all.length) warnings.push('este modelo não aceita imagens de referência: o rosto depende só do quadro inicial')
+    const refs = canRefs ? all.slice(0, spec?.refImages || all.length) : []
+    const est = priceFor(model, res, fitted.duration)
     assertBudget(p, est)
     const opts = {
       title: `${p.title} · bloco ${order + 1}`,
-      prompt: resolvePrompt(sh, refs, !!first),
+      prompt: resolvePrompt(sh, refs, !!first, p.refs),
       model,
-      duration: sh.duration,
+      duration: fitted.duration,
       resolution: res,
+      estimate: est,
       aspectRatio: p.idea.aspect,
-      audio: !!sh.audio && p.budget.audio,
+      audio: !!sh.audio && p.budget.audio && (spec?.audio ?? true),
       firstFrame: first,
       references: refs.map((r) => ({ path: abs(id, r.image), kind: 'image' })),
       source: 'studio',
@@ -160,7 +173,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
     jobId = r.job?.id ?? r.duplicateOf
     patchProject(id, (q) => {
       const x = q.shots.find((y) => y.id === shotId)
-      Object.assign(x, { jobId, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est })
+      Object.assign(x, { jobId, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model })
       if (r.job) addSpend(q, 'video', est, `Bloco ${order + 1}: ${sh.title}`, { key: `shot-${shotId}-${jobId}` })
     })
   } else {

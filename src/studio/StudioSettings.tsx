@@ -109,9 +109,9 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
               </select>
             </Field>
           </details>
-          <Field label="Modelo de vídeo">
-            <input value={s.videoModel} onChange={(e) => setS({ ...s, videoModel: e.target.value })} />
-          </Field>
+          <Notice>
+            O <b>modelo de vídeo</b> e o <b>editor</b> se escolhem pelos botões "Vídeo" e "Editor" no topo do Estúdio, com preço e selos.
+          </Notice>
           <Field label="Imagens geradas por">
             <select value={s.imageProvider} onChange={(e) => setS({ ...s, imageProvider: e.target.value as Settings['imageProvider'] })}>
               <option value="openrouter">OpenRouter (usa a mesma chave, sem configurar nada)</option>

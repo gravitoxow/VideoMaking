@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Link2, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Upload, XCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { fileUrl, readFileAsDataUrl, useStudio, type Project, type Ref, type Shot } from './api'
+import { fileUrl, rateOf, readFileAsDataUrl, useStudio, type Project, type Ref, type Shot } from './api'
+import { VideoModelPicker } from './ModelPicker'
 import { Field, Notice, Spin, StageFooter, TextField, usd, useApi } from './ui'
 
 const MODE: Record<Shot['frameMode'], { label: string; tip: string }> = {
@@ -185,7 +186,10 @@ export function BudgetCard({ p }: { p: Project }) {
   const approved = !!p.budget.approvedAt
   const pct = p.budget.limit ? Math.min(100, (p.spent / p.budget.limit) * 100) : 0
   const lim = Number(limit)
-  const price = { '480p': 0.05, '720p': 0.1, '1080p': 0.2 }[res as '480p'] ?? 0.1
+  const vmodels = useStudio((s) => s.videoModels)
+  const vmodel = vmodels.find((m) => m.id === useStudio.getState().settings?.videoModel)
+  const resOptions = vmodel?.resolutions.length ? vmodel.resolutions : ['480p', '720p', '1080p']
+  const price = rateOf(vmodel, res) ?? { '480p': 0.05, '720p': 0.1, '1080p': 0.2 }[res as '480p'] ?? 0.1
   const vids = p.shots.reduce((a, s) => a + s.duration, 0) * price
   async function approveBudget() {
     const ok = await dialog({
@@ -205,9 +209,12 @@ export function BudgetCard({ p }: { p: Project }) {
         </Field>
         <Field label="Qualidade dos vídeos" hint="480p = rascunho barato · 720p = bom · 1080p = final">
           <select value={res} onChange={(e) => setRes(e.target.value)}>
-            <option value="480p">480p · US$ 0,05/s</option>
-            <option value="720p">720p · US$ 0,10/s</option>
-            <option value="1080p">1080p · US$ 0,20/s</option>
+            {resOptions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+                {rateOf(vmodel, r) != null ? ` · US$ ${rateOf(vmodel, r)!.toFixed(2).replace('.', ',')}/s` : ''}
+              </option>
+            ))}
           </select>
         </Field>
       </div>
@@ -332,6 +339,38 @@ export function ImagesStage({ p }: { p: Project }) {
   )
 }
 
+// ---------------- Modelo de vídeo (cartão) ----------------
+export function VideoModelCard({ p }: { p: Project }) {
+  const [open, setOpen] = useState(false)
+  const settings = useStudio((s) => s.settings)
+  const models = useStudio((s) => s.videoModels)
+  const m = models.find((x) => x.id === settings?.videoModel)
+  const total = p.shots.reduce((a, s) => a + s.duration, 0)
+  const r = rateOf(m, p.budget.resolution)
+  return (
+    <div className="st-card st-modelcard">
+      <div>
+        <h3>
+          Modelo de vídeo: {m?.name ?? settings?.videoModel ?? '…'}
+          {m?.badges.map((b) => (
+            <i key={b} className={`mp-badge ${b.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
+              {b === 'Top' ? '★ Top' : b === 'Novo' ? '✦ Novo' : b}
+            </i>
+          ))}
+        </h3>
+        <p className="st-sub">
+          {r != null ? `US$ ${r.toFixed(2).replace('.', ',')}/s a ${p.budget.resolution} · ≈ ${usd(r * total)} para os ${total}s do curta. ` : 'Preço desconhecido: o Estúdio não gera sem estimativa. '}
+          {m && !m.studioCompatible ? 'Este modelo tem menos controle de continuidade e rosto.' : ''}
+        </p>
+      </div>
+      <button className="btn" disabled={p.active} onClick={() => setOpen(true)}>
+        Trocar modelo
+      </button>
+      {open && <VideoModelPicker seconds={total} resolution={p.budget.resolution} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
 // ---------------- 6. Vídeos ----------------
 export function VideosStage({ p }: { p: Project }) {
   const { busy, run } = useApi()
@@ -345,6 +384,7 @@ export function VideosStage({ p }: { p: Project }) {
   }
   return (
     <div className="st-stack">
+      <VideoModelCard p={p} />
       <BudgetCard p={p} />
       <div className="st-card">
         <h3>Geração dos vídeos</h3>
@@ -377,6 +417,11 @@ export function VideosStage({ p }: { p: Project }) {
                 )}
                 {s.status === 'running' && <small>{s.detail || 'enviando…'}</small>}
                 {s.error && <small className="bad">{s.error}</small>}
+                {(s as Shot & { warnings?: string[] }).warnings?.map((w) => (
+                  <small key={w} className="st-warn">
+                    ⚠ {w}
+                  </small>
+                ))}
                 {(s.status === 'error' || s.status === 'done') && (
                   <button className="btn btn--sm" disabled={!!busy || p.active || !p.budget.approvedAt} onClick={() => redo(s, i)}>
                     <RotateCcw size={13} /> Refazer (cobra de novo)

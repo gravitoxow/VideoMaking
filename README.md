@@ -109,6 +109,8 @@ Etapas, cada uma com status visível na barra do topo:
 
 **Modelos do Diretor por etapa.** Ideias, rascunho do roteiro, revisões e texto do YouTube usam o Gemini Flash mais novo (barato); o roteiro final, a bíblia e os shots usam o Claude Sonnet mais novo. Em *Configurações do Estúdio* há três perfis (Barato, Equilibrado, Máxima qualidade com Opus) e, em "Escolher modelos um por um", dá para trocar cada papel vendo o preço aproximado.
 
+**Escolha de modelos (faixa no topo do Estúdio).** *Vídeo*: lista ao vivo de `/api/v1/videos/models` com preço por segundo, preço do curta inteiro, resoluções, duração, o que cada um aceita (quadro inicial, referências, áudio) e selos (**★ Top** = o mais novo das famílias de ponta; **✦ Novo**; **Mais barato**; **Testado no Estúdio** = HappyWan). O Estúdio ajusta duração e resolução aos limites do modelo escolhido, avisa quando faltam recursos e **não gera se o preço for desconhecido**. *Editor*: um modelo de texto lê a shot list e devolve um plano (ordem, cortes, transições, cartelas, clima da trilha) que o ffmpeg executa; ele não "vê" os vídeos, por isso você ajusta na linha do tempo. Os selos de Top/Novo são heurísticas sobre a lista da OpenRouter, não um ranking oficial.
+
 **Autonomia com segurança.** O Estúdio só gera depois que você aprova **um orçamento do projeto** (etapas Imagens/Vídeos). Aí ele
 gera sozinho até o limite. Continuam valendo: limite diário e por vídeo (`tools/spend.mjs`), bloqueio de pedido duplicado (15 min),
 **nunca reenvia sozinho** (se um bloco falha ele para; "Refazer" é clique seu e cobra de novo) e, por padrão, **pausa depois do 1º
@@ -127,6 +129,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | Atualização | Coordenou | Executou |
 |---|---|---|
 | Estúdio de curtas, parte A (projetos, Diretor, imagens, piloto automático, edição, thumb/trailer/YouTube) | Claude Opus 5.5 | Claude Sonnet 5.5 |
+| Modelo de vídeo escolhível (lista ao vivo da OpenRouter com preço e selos), Editor LLM (plano de montagem com transições e cartelas), visual novo do Estúdio | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | Diretor com modelos por etapa (Gemini Flash para ideias/rascunhos; Sonnet para roteiro final, bíblia e shots; perfis Barato/Equilibrado/Máximo) | Claude Opus 5.5 | Claude Sonnet 5.5 |
 
 ## Arquitetura

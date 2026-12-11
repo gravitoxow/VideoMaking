@@ -70,11 +70,57 @@ export interface Project {
   spendLog: { at: number; kind: string; usd: number; what: string }[]
   run: { state: 'idle' | 'running' | 'paused' | 'review' | 'error' | 'done'; detail: string; task?: 'images' | 'videos'; updatedAt: number }
   publish: { youtubeTitle: string; description: string; tags: string[]; hashtags: string; thumbPrompt: string; thumbRefs: string[]; trailerPlan: { shot: number; from: number; to: number }[]; pinnedComment: string }
+  editPlan?: EditPlan
   outputs: { film?: Out; trailer?: Out; thumb?: Out; youtube?: Out; music?: string }
   spent: number
   remaining: number
   active: boolean
   estimate: { videos: number; images: number; total: number }
+}
+export interface EditClip {
+  shot: number
+  from: number
+  to: number | null
+  transition: 'cut' | 'fade' | 'dissolve'
+  transitionSec: number
+}
+export interface EditCard {
+  text: string
+  sub: string
+  seconds: number
+}
+export interface EditPlan {
+  clips: EditClip[]
+  titleCard: EditCard | null
+  endCard: EditCard | null
+  fade: number
+  music: { mood: string; volume: number }
+  notes: string
+}
+export interface VideoModel {
+  id: string
+  name: string
+  vendor: string
+  description: string
+  created: number | null
+  durations: { min: number; max: number; list?: number[] }
+  resolutions: string[]
+  aspects: string[]
+  frames: string[]
+  refImages: number
+  audio: boolean
+  price: Record<string, number>
+  badges: string[]
+  studioCompatible: boolean
+}
+export interface TextModel {
+  id: string
+  name: string
+  created: number
+  promptPrice: number
+  completionPrice: number
+  badges?: string[]
+  note?: string
 }
 interface Out {
   file: string
@@ -83,6 +129,7 @@ interface Out {
 }
 
 export interface Settings {
+  editorModel: string
   directorPreset: 'cheap' | 'balanced' | 'max'
   directorFast: string
   directorSmart: string
@@ -129,7 +176,20 @@ export function readFileAsDataUrl(f: File): Promise<string> {
   })
 }
 
+export interface Roles {
+  fast: string
+  smart: string
+  editor: string
+}
+
 interface StudioState {
+  settings: Settings | null
+  roles: Roles | null
+  models: TextModel[]
+  featured: TextModel[]
+  videoModels: VideoModel[]
+  loadModels: (force?: boolean) => Promise<void>
+  saveSettings: (patch: Partial<Settings> & { geminiKey?: string }) => Promise<void>
   view: 'canvas' | 'studio'
   setView: (v: 'canvas' | 'studio') => void
   projectId: string | null
@@ -144,6 +204,28 @@ interface StudioState {
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
+  settings: null,
+  roles: null,
+  models: [],
+  featured: [],
+  videoModels: [],
+  loadModels: async (force) => {
+    const [st, vm, tm] = await Promise.allSettled([
+      call<{ settings: Settings }>('GET', '/settings'),
+      call<{ models: VideoModel[] }>('GET', `/video-models${force ? '?refresh=1' : ''}`),
+      call<{ models: TextModel[]; featured: TextModel[]; roles: Roles }>('GET', '/models'),
+    ])
+    set({
+      ...(st.status === 'fulfilled' ? { settings: st.value.settings } : {}),
+      ...(vm.status === 'fulfilled' ? { videoModels: vm.value.models } : {}),
+      ...(tm.status === 'fulfilled' ? { models: tm.value.models, featured: tm.value.featured, roles: tm.value.roles } : {}),
+    })
+  },
+  saveSettings: async (patch) => {
+    const r = await call<{ settings: Settings }>('POST', '/settings', patch)
+    set({ settings: r.settings })
+    await get().loadModels()
+  },
   view: (localStorage.getItem('vm-view') as 'canvas' | 'studio') || 'canvas',
   setView: (v) => {
     localStorage.setItem('vm-view', v)
@@ -216,4 +298,9 @@ export function stageState(p: Project, s: Stage): StageState {
     case 'publish':
       return p.outputs.thumb && p.outputs.youtube ? 'done' : p.publish.youtubeTitle ? 'draft' : 'empty'
   }
+}
+
+export const rateOf = (m: VideoModel | undefined, res: string) => {
+  const p = m?.price ?? {}
+  return p[res] ?? p['*'] ?? (Object.keys(p).length ? Math.min(...Object.values(p)) : null)
 }
