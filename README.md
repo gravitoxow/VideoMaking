@@ -75,15 +75,19 @@ Isso evita recusas por engano em conteúdo legítimo; não serve para contornar 
 
 ## Como usar
 
-- **Arraste** nós da paleta à esquerda (ou clique para adicionar). Arraste arquivos do computador direto no canvas.
+- **Adicione nós** pela barra de ferramentas à esquerda (clique, ou arraste para o canvas). Arraste arquivos do computador direto no canvas.
 - **Conecte** as bolinhas coloridas: cada cor é um tipo de dado (roxo = texto, azul = imagem, rosa = vídeo, verde = áudio).
-  Conexões inválidas são recusadas automaticamente.
-- Clique em **Gerar** no nó, ou **Executar tudo** (Ctrl+Enter). Nós que dependem de outros esperam os anteriores terminarem.
-- O custo estimado aparece antes de gerar; o custo real aparece depois.
-- Os vídeos ficam salvos no navegador (IndexedDB) e na **Galeria**, mesmo após recarregar. Jobs em andamento são retomados.
-- **Modelos de fluxo** traz pontos de partida prontos: texto→vídeo, imagem→vídeo, primeiro+último quadro, referências
-  (personagem + voz) e gerar+estender.
-- Exporte/importe o fluxo em JSON pelos botões do topo.
+  Conexões inválidas são recusadas automaticamente. A tecla **?** abre a ajuda com as cores e os atalhos.
+- Clique em **Gerar** no nó, ou em **Gerar pendentes** (Ctrl+Enter) no topo, que já mostra quantos nós faltam e o custo estimado.
+  A janela de confirmação mostra o custo por vídeo e quanto do limite diário será usado.
+- O medidor **Hoje $X / $Y** no topo mostra o gasto do dia (app + CLI + Claude); clique nele para ajustar os limites.
+- Cada nó tem um **selo de estado** (Rascunho, Incompleto, Gerando, Pronto, Erro, Parado) e pode ser **recolhido** (seta no cabeçalho).
+- **Desfazer / refazer** (Ctrl+Z / Ctrl+Y) valem para criar, mover, apagar e ligar nós. Textos e vídeos já gerados nunca são desfeitos.
+- A **Galeria** é um painel grande em grade: busque pelo prompt, ordene por data ou custo, filtre Claude/CLI, clique num vídeo para ver
+  ampliado e use **Baixar** em qualquer cartão.
+- Os vídeos ficam salvos no navegador (IndexedDB) e na Galeria, mesmo após recarregar. Jobs em andamento são retomados.
+- **Fluxo → Começar de um modelo** traz pontos de partida prontos: texto→vídeo, imagem→vídeo, primeiro+último quadro, referências
+  (personagem + voz) e gerar+estender. Ali também ficam Exportar, Importar e Limpar canvas.
 
 ## Arquitetura
 
@@ -95,7 +99,8 @@ src/
   lib/store.ts      estado (zustand, persistido), regras de conexão
   lib/media.ts      arquivos no IndexedDB
   nodes/            nós do canvas (Texto, Imagem, Vídeo, Áudio, Gerar vídeo)
-  components/       paleta, galeria, configurações, toasts
+  components/       barra superior, dock de nós, galeria, configurações, janelas, toasts
+  styles/           tokens (cores, tamanhos), base, componentes, nós, galeria
 tools/
   core.mjs          núcleo Node compartilhado (chave em .env.local, referências locais, job, download)
   mcp.mjs           servidor MCP para o Claude

@@ -109,3 +109,23 @@ a.btn { text-decoration: none; }
 .budget__text b { color: var(--text); }
 .budget__text b.bad { color: var(--bad); }
 .confirm .notice { margin: 0; }
+
+/* ---------------- Configurações ---------------- */
+.modal--settings { width: min(620px, calc(100% - 32px)); min-height: 520px; }
+.modal--settings .tabs button { position: relative; }
+.tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.limits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
+.limits label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-xs); color: var(--muted); }
+.key-input { display: flex; gap: 6px; align-items: center; }
+.key-input .vm-input { font-family: var(--mono); }
+
+/* ---------------- Avisos (toasts) ---------------- */
+.toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 200; max-width: calc(100vw - 32px); }
+.toast { display: flex; align-items: center; gap: 10px; min-width: 280px; max-width: 520px; padding: 10px 10px 10px 14px; border-radius: var(--r-md); background: var(--panel-solid); border: 1px solid var(--line-2); border-left-width: 3px; box-shadow: var(--shadow); animation: pop .2s; font-size: var(--fs-sm); }
+.toast span { flex: 1; line-height: 1.4; }
+.toast--success { border-left-color: var(--ok); }
+.toast--success svg:first-child { color: var(--ok); }
+.toast--error { border-color: rgba(248, 113, 113, .4); border-left-color: var(--bad); }
+.toast--error svg:first-child { color: var(--bad); }
+.toast--info { border-left-color: var(--info); }
+.toast--info svg:first-child { color: #a5b4fc; }

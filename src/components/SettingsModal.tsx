@@ -1,18 +1,28 @@
-import { Bot, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Bot, Boxes, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
-import { formatUsd } from '../lib/hooks'
+import { formatUsd, useEscape } from '../lib/hooks'
 import { BUILTIN_MODELS, specFromApi } from '../lib/models'
 import { DEFAULT_BASE_URL, OpenRouterClient } from '../lib/openrouter'
-import { useStore } from '../lib/store'
+import { useStore, type SettingsTab } from '../lib/store'
 
 export function SettingsModal() {
   const open = useStore((s) => s.settingsOpen)
   return open ? <SettingsInner /> : null
 }
 
+const TABS: { id: SettingsTab; label: string; icon: typeof KeyRound }[] = [
+  { id: 'key', label: 'Chave', icon: KeyRound },
+  { id: 'credits', label: 'Créditos', icon: Coins },
+  { id: 'claude', label: 'Claude', icon: Bot },
+  { id: 'models', label: 'Modelos', icon: Boxes },
+]
+
 function SettingsInner() {
   const setOpen = useStore((s) => s.setSettingsOpen)
+  const tab = useStore((s) => s.settingsTab)
+  const setTab = (t: SettingsTab) => useStore.setState({ settingsTab: t })
+  useEscape(() => setOpen(false))
   const apiKey = useStore((s) => s.apiKey)
   const setApiKey = useStore((s) => s.setApiKey)
   const baseUrl = useStore((s) => s.baseUrl)
@@ -91,16 +101,24 @@ function SettingsInner() {
 
   return (
     <div className="modal-backdrop" onMouseDown={() => setOpen(false)}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal modal--settings" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header>
-          <h2>
-            <KeyRound size={18} /> Configurações
-          </h2>
-          <button className="icon-btn" onClick={() => setOpen(false)}>
+          <h2 id="settings-title">Configurações</h2>
+          <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Fechar">
             <X size={16} />
           </button>
         </header>
+        <div className="tabs" role="tablist">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+              <t.icon size={13} /> {t.label}
+              {t.id === 'key' && !apiKey && <i className="tab-dot" />}
+            </button>
+          ))}
+        </div>
 
+        {tab === 'key' && (
+          <>
         <section>
           <label className="field__label">Chave de API da OpenRouter</label>
           <div className="key-input">
@@ -144,15 +162,35 @@ function SettingsInner() {
           </p>
         </section>
 
+        <details className="advanced">
+          <summary>Avançado</summary>
+          <label className="field__label">URL base da API</label>
+          <input className="vm-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          <p className="hint">
+            Padrão: <code>{DEFAULT_BASE_URL}</code> (proxy local do Vite para https://openrouter.ai/api/v1). Use a URL direta se hospedar o app em outro lugar.
+          </p>
+        </details>
+          </>
+        )}
+        {tab === 'credits' && (
         <section>
           <label className="field__label">
             <Coins size={12} /> Proteção de créditos
           </label>
           {spend ? (
             <>
-              <p className="hint">
-                Gasto estimado hoje: <b>{formatUsd(spend.today)}</b> de {formatUsd(spend.daily)}. Toda geração pede confirmação com o custo antes de enviar.
-              </p>
+              <div className="budget">
+                <div className="budget__bar">
+                  <i className="budget__run" style={{ width: `${spend.daily > 0 ? Math.min(100, (spend.today / spend.daily) * 100) : 0}%` }} />
+                </div>
+                <div className="budget__text">
+                  <span>
+                    Gasto estimado hoje: <b>{formatUsd(spend.today)}</b>
+                  </span>
+                  <span>limite {formatUsd(spend.daily)}</span>
+                </div>
+              </div>
+              <p className="hint">Soma o app, a CLI e o Claude. Toda geração pede confirmação com o custo antes de enviar.</p>
               <div className="limits">
                 <label>
                   Limite por dia (US$)
@@ -163,12 +201,12 @@ function SettingsInner() {
                   <input className="vm-input" type="number" min={0} step={0.5} value={lim.perVideo} onChange={(e) => setLim({ ...lim, perVideo: e.target.value })} />
                 </label>
                 <label>
-                  Claude pergunta acima de (US$)
+                  Claude confirma acima de (US$)
                   <input className="vm-input" type="number" min={0} step={0.5} value={lim.confirmAbove} onChange={(e) => setLim({ ...lim, confirmAbove: e.target.value })} />
                 </label>
               </div>
               <div className="modal-actions">
-                <button className="btn btn--ghost" onClick={saveLim}>
+                <button className="btn btn--soft" onClick={saveLim}>
                   Salvar limites
                 </button>
               </div>
@@ -178,6 +216,8 @@ function SettingsInner() {
           )}
         </section>
 
+        )}
+        {tab === 'claude' && (
         <section>
           <label className="field__label">
             <Bot size={12} /> Conectar ao Claude
@@ -218,6 +258,8 @@ function SettingsInner() {
           </div>
         </section>
 
+        )}
+        {tab === 'models' && (
         <section>
           <label className="field__label">Modelos de vídeo</label>
           <p className="hint">
@@ -236,15 +278,7 @@ function SettingsInner() {
             )}
           </div>
         </section>
-
-        <details className="advanced">
-          <summary>Avançado</summary>
-          <label className="field__label">URL base da API</label>
-          <input className="vm-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-          <p className="hint">
-            Padrão: <code>{DEFAULT_BASE_URL}</code> (proxy local do Vite para https://openrouter.ai/api/v1). Use a URL direta se hospedar o app em outro lugar.
-          </p>
-        </details>
+        )}
       </div>
     </div>
   )

@@ -1,0 +1,27 @@
+
+
+
+/* Efeitos globais: canvas (React Flow), animações e barras de rolagem.
+   ---------------- React Flow overrides ---------------- */
+.react-flow { --xy-background-color: transparent; }
+.react-flow__edge-path { transition: stroke-width .15s; }
+.react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:hover .react-flow__edge-path { stroke-width: 3.5 !important; filter: drop-shadow(0 0 6px currentColor); }
+.react-flow__minimap { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--panel-solid) !important; }
+.react-flow__node { cursor: default; }
+.react-flow__node .vm-node__header { cursor: grab; }
+
+/* ---------------- Animations ---------------- */
+@property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes spin-ang { to { --ang: 360deg; } }
+@keyframes indet { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(6px); } }
+.spin { animation: spinr 1s linear infinite; }
+@keyframes spinr { to { transform: rotate(360deg); } }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+

@@ -12,10 +12,11 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { KeyRound, Redo2, Undo2 } from 'lucide-react'
+import { Redo2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
 import { Dialog } from './components/Dialog'
+import { EmptyState } from './components/EmptyState'
 import { Dock } from './components/Dock'
 import { HelpModal } from './components/HelpModal'
 import { TopBar } from './components/TopBar'
@@ -26,7 +27,7 @@ import { fileUrl, getSpend, type ExternalVideo } from './lib/localApi'
 import { kindOfMime, putMedia } from './lib/media'
 import { requestRun, resumeAll, runAll } from './lib/runner'
 import { defaultGenData, getModel, useStore } from './lib/store'
-import { TEMPLATES, TEMPLATE_ICON, type Template } from './lib/templates'
+import type { Template } from './lib/templates'
 import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/types'
 import { GenerateNode } from './nodes/GenerateNode'
 import { AudioNode, ImageNode, VideoNode } from './nodes/MediaNode'
@@ -49,9 +50,7 @@ function Canvas() {
   const isValidConnection = useStore((s) => s.isValidConnection)
   const addNode = useStore((s) => s.addNode)
   const setGraph = useStore((s) => s.setGraph)
-  const apiKey = useStore((s) => s.apiKey)
   const history = useStore((s) => s.history)
-  const openSettings = useStore((s) => s.openSettings)
   const toast = useStore((s) => s.toast)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
@@ -276,6 +275,7 @@ function Canvas() {
               position="bottom-right"
               pannable
               zoomable
+              style={{ width: 150, height: 100 }}
               nodeColor={(n) => (n.type === 'generate' ? '#f59e0b' : KIND_COLOR[outputKind(n.type) ?? 'text'])}
               maskColor="rgba(8,10,20,.7)"
             />
@@ -285,32 +285,7 @@ function Canvas() {
           </Panel>
         </ReactFlow>
 
-        {nodes.length === 0 && (
-          <div className="empty">
-            <h1>
-              Crie vídeos com <span className="grad">nós</span>
-            </h1>
-            <p>Conecte textos, imagens, vídeos e áudios a um nó de geração. Escolha um ponto de partida:</p>
-            <div className="empty__grid">
-              {TEMPLATES.map((t) => {
-                const Icon = TEMPLATE_ICON[t.id]
-                return (
-                  <button key={t.id} className="empty__card" onClick={() => insertTemplate(t)}>
-                    <span className="empty__icon">{Icon && <Icon size={18} />}</span>
-                    <strong>{t.title}</strong>
-                    <small>{t.description}</small>
-                  </button>
-                )
-              })}
-            </div>
-            {!apiKey && (
-              <button className="btn btn--primary" onClick={() => openSettings('key')}>
-                <KeyRound size={15} /> Primeiro, adicione sua chave da OpenRouter
-              </button>
-            )}
-            <p className="hint">Dica: arraste arquivos do seu computador direto para o canvas.</p>
-          </div>
-        )}
+        {nodes.length === 0 && <EmptyState onTemplate={insertTemplate} />}
         {fileOver && <div className="drop-overlay">Solte para criar nós de mídia</div>}
       </div>
 
