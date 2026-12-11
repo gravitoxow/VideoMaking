@@ -166,6 +166,11 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('vm:install-update', () => updater.install())
     ipcMain.handle('vm:whats-new', () => updater.whatsNew())
     ipcMain.handle('vm:dismiss-whats-new', () => updater.dismissWhatsNew())
+    // A chave salva em .env.local (feita pelo app antigo ou pela CLI) volta para a tela sozinha.
+    ipcMain.handle('vm:get-key', async () => {
+      const { readEnvFile } = await import(pathToFileURL(join(APP_DIR, 'tools', 'core.mjs')).href)
+      return readEnvFile().OPENROUTER_API_KEY ?? null
+    })
     ipcMain.handle('vm:open-data', openData)
     ipcMain.handle('vm:connect-claude', connectClaude)
 

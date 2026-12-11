@@ -1,6 +1,7 @@
 import { Download, RefreshCw, Rocket, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useEscape } from '../lib/hooks'
+import { useStore } from '../lib/store'
 import { desktop, isDesktop, type UpdateState } from './bridge'
 import './desktop.css'
 
@@ -40,6 +41,17 @@ export function UpdateCenter() {
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [showNotes, setShowNotes] = useState(false)
   const [whatsNew, setWhatsNew] = useState<{ version: string; notes: string } | null>(null)
+
+  // Primeira abertura: se o app está sem chave mas existe uma em .env.local, usa essa.
+  useEffect(() => {
+    if (!isDesktop || useStore.getState().apiKey) return
+    desktop.getSavedKey().then((k) => {
+      if (k && !useStore.getState().apiKey) {
+        useStore.getState().setApiKey(k)
+        useStore.getState().toast('Sua chave da OpenRouter foi carregada da pasta de dados.', 'success')
+      }
+    })
+  }, [])
 
   useEffect(() => {
     if (isDesktop) desktop.getWhatsNew().then(setWhatsNew)
