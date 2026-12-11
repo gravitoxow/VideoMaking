@@ -18,7 +18,7 @@ jobs:
       - name: Define a tag (pela tag enviada ou pelo package.json)
         shell: bash
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then T="${TAG}"; else T="v$(node -p "require('./package.json').version")"; fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then T="${GITHUB_REF_NAME}"; else T="v$(node -p "require('./package.json').version")"; fi
           echo "TAG=$T" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
