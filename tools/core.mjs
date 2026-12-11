@@ -1,13 +1,13 @@
 // Núcleo compartilhado pela CLI e pelo servidor MCP: chave, referências locais,
 // envio do job para a OpenRouter, acompanhamento e gravação do vídeo em outputs/.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { basename, extname, join, resolve } from 'node:path'
+import { APP_ROOT, ENV_PATH, OUTPUTS_DIR } from './paths.mjs'
 import { checkBudget, recentDuplicate, recordSpend, requestHash } from './spend.mjs'
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-export const OUTPUTS = join(ROOT, 'outputs')
-export const ENV_FILE = join(ROOT, '.env.local')
+export const ROOT = APP_ROOT
+export const OUTPUTS = OUTPUTS_DIR
+export const ENV_FILE = ENV_PATH
 
 // ---------------- configuração ----------------
 

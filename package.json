@@ -1,7 +1,7 @@
 {
   "name": "videomaking",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,29 +10,89 @@
     "preview": "vite preview",
     "vm": "node tools/cli.mjs",
     "mcp": "node tools/mcp.mjs",
-    "conectar-claude": "node tools/conectar-claude.mjs"
+    "conectar-claude": "node tools/conectar-claude.mjs",
+    "desktop": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win --publish never",
+    "release": "npm run build && electron-builder --win --publish always"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@xyflow/react": "^12.12.1",
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
-    "idb-keyval": "^6.3.0",
-    "lucide-react": "^1.89.0",
-    "nanoid": "^6.0.2",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@xyflow/react": "^12.12.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.89.0",
+    "nanoid": "^6.0.2",
     "oxlint": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "zustand": "^5.1.0"
+  },
+  "main": "electron/main.mjs",
+  "description": "VideoMaking · estúdio de vídeo com IA",
+  "author": "Gabriel",
+  "homepage": "https://github.com/gravitoxow/VideoMaking",
+  "build": {
+    "appId": "com.videomaking.app",
+    "productName": "VideoMaking",
+    "asar": false,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "server/**",
+      "tools/**",
+      "package.json",
+      "!**/*.d.mts",
+      "!**/*.bat"
+    ],
+    "extraMetadata": {
+      "main": "electron/main.mjs"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "gravitoxow",
+        "repo": "VideoMaking",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VideoMaking",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
   }
 }

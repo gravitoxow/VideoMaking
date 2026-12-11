@@ -1,0 +1,18 @@
+// Ponte segura entre a janela (site) e o app desktop.
+const { contextBridge, ipcRenderer } = require('electron')
+
+contextBridge.exposeInMainWorld('vmDesktop', {
+  isDesktop: true,
+  getInfo: () => ipcRenderer.invoke('vm:info'),
+  checkForUpdates: () => ipcRenderer.invoke('vm:check-update'),
+  installUpdate: () => ipcRenderer.invoke('vm:install-update'),
+  getWhatsNew: () => ipcRenderer.invoke('vm:whats-new'),
+  dismissWhatsNew: () => ipcRenderer.invoke('vm:dismiss-whats-new'),
+  openDataFolder: () => ipcRenderer.invoke('vm:open-data'),
+  connectClaude: () => ipcRenderer.invoke('vm:connect-claude'),
+  onUpdate: (cb) => {
+    const fn = (_e, state) => cb(state)
+    ipcRenderer.on('vm:update-state', fn)
+    return () => ipcRenderer.removeListener('vm:update-state', fn)
+  },
+})

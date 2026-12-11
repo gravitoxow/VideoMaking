@@ -1,3 +1,4 @@
+import { UpdateCenter } from './desktop/UpdateCenter'
 import {
   Background,
   BackgroundVariant,
@@ -300,6 +301,7 @@ function Canvas() {
       <Dialog />
       <HelpModal />
       <Toasts />
+      <UpdateCenter />
     </div>
   )
 }

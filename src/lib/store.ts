@@ -43,7 +43,7 @@ export interface DialogRequest {
   resolve: (ok: boolean) => void
 }
 
-export type SettingsTab = 'key' | 'credits' | 'claude' | 'models'
+export type SettingsTab = 'key' | 'credits' | 'claude' | 'models' | 'app'
 
 interface Snapshot {
   nodes: AppNode[]

@@ -28,6 +28,31 @@ Dê dois cliques em **`atualizar.bat`** (baixa o código do GitHub e instala o q
 ### O que fica só no seu computador (não vai para o GitHub)
 `.env.local` (chaves), `outputs/` (vídeos do Claude/CLI), `studio/` (projetos do Estúdio), `referencias/`, `prompts/` e seus `gerar-*.bat`.
 
+## 🖥️ App instalável para Windows (recomendado)
+
+Baixe o `VideoMaking-Setup-x.y.z.exe` na página de [Releases](https://github.com/gravitoxow/VideoMaking/releases/latest) e dê dois cliques.
+Ele instala sem pedir administrador, cria o atalho no Menu Iniciar e na Área de Trabalho e abre o app numa janela própria.
+
+- **Atualização automática:** o app procura versões novas ao abrir e a cada 4 horas, baixa em segundo plano e mostra um aviso
+  "Reiniciar e atualizar". Se você fechar sem reiniciar, ele instala ao sair. Em atualizações grandes aparece a tela **O que há de novo**
+  (o texto vem do `CHANGELOG.md`). Também dá para forçar em *Configurações → App → Procurar atualizações*.
+- **Seus dados** ficam em `Documentos\VideoMaking` (`.env.local`, `outputs/`, `studio/`, `referencias/`, `prompts/`), fora do programa:
+  atualizar, desinstalar e reinstalar não apagam nada. Na primeira abertura, se existir a pasta antiga `Documentos\Claude\VideoMaking`,
+  o app oferece copiar tudo para lá.
+- **Aviso do Windows (SmartScreen):** como o app ainda não tem assinatura digital paga, na primeira instalação o Windows pode mostrar
+  "O Windows protegeu seu computador". Clique em **Mais informações → Executar assim mesmo**. Depois disso não aparece mais para as atualizações
+  automáticas. (Remover o aviso de vez exige um certificado de assinatura, que custa dinheiro por ano.)
+- **Claude Desktop / MCP:** menu *Arquivo → Conectar ao Claude Desktop* (ou *Configurações → App*) registra o servidor apontando para o app instalado.
+- **Fluxos do canvas** ficam no armazenamento do app, separado do navegador: para levar um fluxo do navegador, use *Exportar* lá e *Importar* no app.
+- As travas de gasto (limite por dia/vídeo, confirmação, bloqueio de duplicados) são as mesmas do modo antigo.
+- O app usa a porta fixa 47831 só no seu computador (127.0.0.1).
+
+### Como publicar uma versão nova (para quem mantém o projeto)
+1. Escreva a seção `## X.Y.Z` no `CHANGELOG.md` e ajuste `version` no `package.json` (mude o 2º número para uma atualização "grande").
+2. Depois do merge, crie a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. O GitHub Actions (`.github/workflows/release.yml`) gera o instalador
+   no Windows e publica a release; os apps instalados se atualizam sozinhos.
+3. Para testar localmente sem instalar: `npm run desktop`. Para gerar o instalador no seu PC: `npm run dist` (pasta `release/`).
+
 ## 🤖 Pedir vídeos para o Claude
 
 Você pode simplesmente conversar com o Claude: *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)
@@ -137,6 +162,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | Estúdio de curtas, parte A (projetos, Diretor, imagens, piloto automático, edição, thumb/trailer/YouTube) | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | Modelo de vídeo escolhível (lista ao vivo da OpenRouter com preço e selos), Editor LLM (plano de montagem com transições e cartelas), visual novo do Estúdio | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | Diretor com modelos por etapa (Gemini Flash para ideias/rascunhos; Sonnet para roteiro final, bíblia e shots; perfis Barato/Equilibrado/Máximo) | Claude Opus 5.5 | Claude Sonnet 5.5 |
+| App desktop instalável para Windows com atualização automática (Electron + electron-updater, servidor embutido, GitHub Releases, "O que há de novo") | Claude Opus 5.5 | Claude Sonnet 5.5 |
 
 ## Arquitetura
 
@@ -156,7 +182,13 @@ tools/
   cli.mjs           CLI (npm run vm)
   conectar-claude.mjs  registra o servidor no Claude Desktop
   prompt-guide.md   guia de prompts do HappyWan
-vite.config.ts      proxy da OpenRouter + API local (/local-api) que liga o app aos vídeos da CLI/Claude
+vite.config.ts      proxy da OpenRouter no modo dev
+tools/localApi.mjs  API local (/local-api), usada pelo Vite e pelo app instalado
+tools/paths.mjs     onde ficam o código (APP_ROOT) e os seus dados (DATA_DIR / VM_DATA_DIR)
+server/server.mjs   servidor embutido do app instalado (site + /local-api + proxy)
+electron/           janela, bandeja, menu e atualizador automático do app desktop
+src/desktop/        avisos de atualização e tela "O que há de novo"
+.github/workflows/release.yml  gera e publica o instalador a cada tag vX.Y.Z
 ```
 
 **Adicionar modelos:** em *Configurações → Sincronizar modelos* o app importa todos os modelos de vídeo da OpenRouter
@@ -167,5 +199,7 @@ parâmetros que cada modelo aceita). Para fixar um modelo com valores próprios,
 ## Scripts
 
 - `npm run dev` — modo desenvolvimento
+- `npm run desktop` — abre o app desktop (Electron) a partir do código
+- `npm run dist` — gera o instalador do Windows em `release/`
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (com o mesmo proxy para a OpenRouter)

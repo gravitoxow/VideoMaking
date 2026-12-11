@@ -4,9 +4,15 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ROOT, config } from './core.mjs'
+import { fileURLToPath } from 'node:url'
+import { ROOT } from './core.mjs'
+import { DATA_DIR } from './paths.mjs'
 
-const server = { command: process.execPath, args: [join(ROOT, 'tools', 'mcp.mjs')] }
+// No app instalado, quem executa o MCP é o próprio VideoMaking.exe em modo Node.
+const packaged = !!process.versions.electron
+const server = packaged
+  ? { command: process.execPath, args: [join(ROOT, 'tools', 'mcp.mjs')], env: { ELECTRON_RUN_AS_NODE: '1', VM_DATA_DIR: DATA_DIR } }
+  : { command: process.execPath, args: [join(ROOT, 'tools', 'mcp.mjs')] }
 
 function candidates() {
   const home = homedir()
@@ -31,24 +37,30 @@ function candidates() {
   return existing.length ? existing : list.slice(0, 1)
 }
 
-for (const file of candidates()) {
-  mkdirSync(dirname(file), { recursive: true })
-  let cfg = {}
-  if (existsSync(file)) {
-    copyFileSync(file, `${file}.backup-${Date.now()}`)
-    try {
-      cfg = JSON.parse(readFileSync(file, 'utf8') || '{}')
-    } catch {
-      console.error(`⚠️  Não consegui ler ${file} (JSON inválido). Corrija e rode de novo.`)
-      continue
+export function connect(log = console.log) {
+  let ok = 0
+  for (const file of candidates()) {
+    mkdirSync(dirname(file), { recursive: true })
+    let cfg = {}
+    if (existsSync(file)) {
+      copyFileSync(file, `${file}.backup-${Date.now()}`)
+      try {
+        cfg = JSON.parse(readFileSync(file, 'utf8') || '{}')
+      } catch {
+        log(`⚠️  Não consegui ler ${file} (JSON inválido). Corrija e rode de novo.`)
+        continue
+      }
     }
+    cfg.mcpServers = { ...(cfg.mcpServers ?? {}), videomaking: server }
+    writeFileSync(file, JSON.stringify(cfg, null, 2))
+    ok++
+    log(`✅ Claude Desktop configurado: ${file}`)
   }
-  cfg.mcpServers = { ...(cfg.mcpServers ?? {}), videomaking: server }
-  writeFileSync(file, JSON.stringify(cfg, null, 2))
-  console.log(`✅ Claude Desktop configurado: ${file}`)
+
+  return ok
 }
 
-console.log(`
+export const NEXT_STEPS = `
 Agora:
   1. Feche o Claude Desktop por completo (inclusive na bandeja do sistema) e abra de novo.
   2. Numa conversa, peça por exemplo:
@@ -58,7 +70,9 @@ Agora:
 Claude Code (terminal): ao abrir o Claude Code nesta pasta ele já encontra o servidor (.mcp.json).
 Para usar em qualquer pasta:
   claude mcp add videomaking --scope user -- "${server.command}" "${server.args[0]}"
-`)
-if (!config().apiKey) {
-  console.log('⚠️  Ainda falta a chave: salve-a no app (Configurações) ou rode  npm run vm -- chave sk-or-v1-...')
+`
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  connect()
+  console.log(NEXT_STEPS)
 }
