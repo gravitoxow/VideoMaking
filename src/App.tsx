@@ -2,6 +2,7 @@ import {
   Background,
   BackgroundVariant,
   ConnectionLineType,
+  ControlButton,
   Controls,
   MiniMap,
   Panel,
@@ -11,18 +12,21 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Download, Film, KeyRound, LayoutTemplate, Play, Trash2, Upload } from 'lucide-react'
+import { KeyRound, Redo2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
-import { Palette } from './components/Palette'
+import { Dialog } from './components/Dialog'
+import { Dock } from './components/Dock'
+import { HelpModal } from './components/HelpModal'
+import { TopBar } from './components/TopBar'
 import { SettingsModal } from './components/SettingsModal'
 import { ConfirmModal } from './components/ConfirmModal'
 import { Toasts } from './components/Toasts'
-import { fileUrl, type ExternalVideo } from './lib/localApi'
+import { fileUrl, getSpend, type ExternalVideo } from './lib/localApi'
 import { kindOfMime, putMedia } from './lib/media'
 import { requestRun, resumeAll, runAll } from './lib/runner'
 import { defaultGenData, getModel, useStore } from './lib/store'
-import { TEMPLATES, type Template } from './lib/templates'
+import { TEMPLATES, TEMPLATE_ICON, type Template } from './lib/templates'
 import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/types'
 import { GenerateNode } from './nodes/GenerateNode'
 import { AudioNode, ImageNode, VideoNode } from './nodes/MediaNode'
@@ -47,20 +51,34 @@ function Canvas() {
   const setGraph = useStore((s) => s.setGraph)
   const apiKey = useStore((s) => s.apiKey)
   const history = useStore((s) => s.history)
-  const externalUnseen = useStore((s) => s.externalUnseen)
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen)
-  const galleryOpen = useStore((s) => s.galleryOpen)
-  const setGalleryOpen = useStore((s) => s.setGalleryOpen)
+  const openSettings = useStore((s) => s.openSettings)
   const toast = useStore((s) => s.toast)
+  const canUndo = useStore((s) => s.past.length > 0)
+  const canRedo = useStore((s) => s.future.length > 0)
+  const undo = useStore((s) => s.undo)
+  const redo = useStore((s) => s.redo)
   const rf = useReactFlow()
   const wrapper = useRef<HTMLDivElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
-  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [fileOver, setFileOver] = useState(false)
 
   useEffect(() => {
     resumeAll()
   }, [])
+
+  // gasto do dia: busca ao abrir, a cada 20 s e quando um vídeo termina ou a confirmação fecha
+  const confirmOpen = useStore((s) => !!s.confirmReq)
+  const setSpend = useStore((s) => s.setSpend)
+  useEffect(() => {
+    let alive = true
+    const load = () => getSpend().then((r) => alive && setSpend(r))
+    load()
+    const t = setInterval(load, 20000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [history.length, confirmOpen, setSpend])
 
   const center = useCallback(() => {
     const r = wrapper.current?.getBoundingClientRect()
@@ -74,22 +92,41 @@ function Canvas() {
       const g = t.build(origin)
       const s = useStore.getState()
       setGraph([...s.nodes.map((n) => ({ ...n, selected: false })), ...g.nodes], [...s.edges, ...g.edges])
-      setTemplatesOpen(false)
       setTimeout(() => rf.fitView({ nodes: g.nodes.map((n) => ({ id: n.id })), padding: 0.25, duration: 500 }), 50)
     },
     [nodes.length, center, setGraph, rf],
   )
 
-  // atalhos: Ctrl/Cmd+Enter roda o nó de geração selecionado (ou todos)
+  // atalhos de teclado
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      const t = e.target as HTMLElement | null
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+      const mod = e.ctrlKey || e.metaKey
+      const st = useStore.getState()
+      if (mod && e.key === 'Enter') {
         e.preventDefault()
         // tecla segurada ou confirmação já aberta: ignora (evita pedidos repetidos)
-        if (e.repeat || useStore.getState().confirmReq) return
-        const sel = useStore.getState().nodes.filter((n) => n.selected && n.type === 'generate')
+        if (e.repeat || st.confirmReq) return
+        const sel = st.nodes.filter((n) => n.selected && n.type === 'generate')
         if (sel.length) requestRun(sel.map((n) => n.id))
         else runAll()
+        return
+      }
+      if (typing) return
+      const k = e.key.toLowerCase()
+      if (mod && k === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) st.redo()
+        else st.undo()
+      } else if (mod && k === 'y') {
+        e.preventDefault()
+        st.redo()
+      } else if (mod && k === 'd') {
+        e.preventDefault()
+        st.nodes.filter((n) => n.selected).forEach((n) => st.duplicateNode(n.id))
+      } else if (!mod && e.key === '?') {
+        st.setHelpOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -175,67 +212,24 @@ function Canvas() {
     }
   }
 
-  const genCount = nodes.filter((n) => n.type === 'generate').length
-
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <img src="/favicon.svg" alt="" />
-          <span>
-            Video<b>Making</b>
-          </span>
-        </div>
-        <div className="topbar__center">
-          <div className="menu">
-            <button className="btn btn--ghost" onClick={() => setTemplatesOpen(!templatesOpen)}>
-              <LayoutTemplate size={15} /> Modelos de fluxo
-            </button>
-            {templatesOpen && (
-              <div className="menu__pop" onMouseLeave={() => setTemplatesOpen(false)}>
-                {TEMPLATES.map((t) => (
-                  <button key={t.id} onClick={() => insertTemplate(t)}>
-                    <span className="emoji">{t.emoji}</span>
-                    <span>
-                      <strong>{t.title}</strong>
-                      <small>{t.description}</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button className="btn btn--ghost" onClick={exportFlow} title="Exportar fluxo (JSON)">
-            <Download size={15} />
-          </button>
-          <button className="btn btn--ghost" onClick={() => importRef.current?.click()} title="Importar fluxo (JSON)">
-            <Upload size={15} />
-          </button>
-          <button
-            className="btn btn--ghost"
-            title="Limpar canvas"
-            disabled={!nodes.length}
-            onClick={() => {
-              if (confirm('Limpar o canvas? Os vídeos da galeria continuam salvos.')) setGraph([], [])
-            }}
-          >
-            <Trash2 size={15} />
-          </button>
-          <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
-        </div>
-        <div className="topbar__right">
-          <button className="btn btn--primary" disabled={!genCount} onClick={() => runAll()} title="Gera só os nós que ainda não têm vídeo (Ctrl+Enter)">
-            <Play size={15} /> Gerar pendentes
-          </button>
-          <button className={`btn btn--ghost ${galleryOpen ? 'active' : ''}`} onClick={() => setGalleryOpen(!galleryOpen)}>
-            <Film size={15} /> Galeria {externalUnseen > 0 ? <span className="badge">+{externalUnseen}</span> : history.length > 0 && <span className="badge">{history.length}</span>}
-          </button>
-          <button className={`btn btn--ghost key-btn ${apiKey ? 'ok' : 'missing'}`} onClick={() => setSettingsOpen(true)}>
-            <KeyRound size={15} /> {apiKey ? 'OpenRouter' : 'Adicionar chave'}
-            <i className="dot" />
-          </button>
-        </div>
-      </header>
+      <TopBar
+        onTemplate={insertTemplate}
+        onExport={exportFlow}
+        onImport={() => importRef.current?.click()}
+        onClear={async () => {
+          const ok = await useStore.getState().dialog({
+            title: 'Limpar o canvas?',
+            message: 'Todos os nós e ligações saem da tela. Os vídeos da galeria continuam salvos, e dá para desfazer com Ctrl+Z.',
+            confirmLabel: 'Limpar canvas',
+            danger: true,
+          })
+          if (ok) setGraph([], [])
+        }}
+      />
+      <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
+
 
       <div
         className={`canvas ${fileOver ? 'file-over' : ''}`}
@@ -269,16 +263,25 @@ function Canvas() {
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#2a2f45" />
-          <Controls position="bottom-left" showInteractive={false} />
-          <MiniMap
-            position="bottom-right"
-            pannable
-            zoomable
-            nodeColor={(n) => (n.type === 'generate' ? '#f59e0b' : KIND_COLOR[outputKind(n.type) ?? 'text'])}
-            maskColor="rgba(8,10,20,.7)"
-          />
+          <Controls position="bottom-left" showInteractive={false} aria-label="Zoom e histórico">
+            <ControlButton onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
+              <Undo2 />
+            </ControlButton>
+            <ControlButton onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Y)" aria-label="Refazer">
+              <Redo2 />
+            </ControlButton>
+          </Controls>
+          {nodes.length > 0 && (
+            <MiniMap
+              position="bottom-right"
+              pannable
+              zoomable
+              nodeColor={(n) => (n.type === 'generate' ? '#f59e0b' : KIND_COLOR[outputKind(n.type) ?? 'text'])}
+              maskColor="rgba(8,10,20,.7)"
+            />
+          )}
           <Panel position="top-left">
-            <Palette onAdd={(t) => addNode(t, center())} />
+            <Dock onAdd={(t) => addNode(t, center())} />
           </Panel>
         </ReactFlow>
 
@@ -289,16 +292,19 @@ function Canvas() {
             </h1>
             <p>Conecte textos, imagens, vídeos e áudios a um nó de geração. Escolha um ponto de partida:</p>
             <div className="empty__grid">
-              {TEMPLATES.map((t) => (
-                <button key={t.id} className="empty__card" onClick={() => insertTemplate(t)}>
-                  <span className="emoji">{t.emoji}</span>
-                  <strong>{t.title}</strong>
-                  <small>{t.description}</small>
-                </button>
-              ))}
+              {TEMPLATES.map((t) => {
+                const Icon = TEMPLATE_ICON[t.id]
+                return (
+                  <button key={t.id} className="empty__card" onClick={() => insertTemplate(t)}>
+                    <span className="empty__icon">{Icon && <Icon size={18} />}</span>
+                    <strong>{t.title}</strong>
+                    <small>{t.description}</small>
+                  </button>
+                )
+              })}
             </div>
             {!apiKey && (
-              <button className="btn btn--primary" onClick={() => setSettingsOpen(true)}>
+              <button className="btn btn--primary" onClick={() => openSettings('key')}>
                 <KeyRound size={15} /> Primeiro, adicione sua chave da OpenRouter
               </button>
             )}
@@ -311,6 +317,8 @@ function Canvas() {
       <Gallery onAddToCanvas={addFromHistory} onOpenExternal={openExternal} />
       <SettingsModal />
       <ConfirmModal />
+      <Dialog />
+      <HelpModal />
       <Toasts />
     </div>
   )

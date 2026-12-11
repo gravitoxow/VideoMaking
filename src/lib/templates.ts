@@ -1,3 +1,4 @@
+import { FastForward, Film, Image as ImageIcon, Layers, Type, type LucideIcon } from 'lucide-react'
 import { nanoid } from 'nanoid'
 import { defaultGenData, edgeStyle } from './store'
 import type { AppEdge, AppNode, DataKind } from './types'
@@ -16,6 +17,8 @@ function edge(source: string, target: string, targetHandle: string, kind: DataKi
 
 const n = (type: AppNode['type'], x: number, y: number, data: Record<string, unknown>): AppNode =>
   ({ id: `${type}-${nanoid(6)}`, type, position: { x, y }, data }) as AppNode
+
+export const TEMPLATE_ICON: Record<string, LucideIcon> = { t2v: Type, i2v: ImageIcon, flf: Film, r2v: Layers, extend: FastForward }
 
 export const TEMPLATES: Template[] = [
   {

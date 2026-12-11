@@ -12,6 +12,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { BUILTIN_MODELS, DEFAULT_MODEL_ID, type VideoModelSpec } from './models'
 import { DEFAULT_BASE_URL } from './openrouter'
+import type { SpendSummary } from './localApi'
 import {
   GEN_INPUTS,
   KIND_COLOR,
@@ -29,6 +30,22 @@ export interface ConfirmRequest {
   notes: string[]
   confirmLabel: string
   resolve: (ok: boolean) => void
+}
+
+export interface DialogRequest {
+  title: string
+  message: string
+  confirmLabel: string
+  cancelLabel?: string
+  danger?: boolean
+  resolve: (ok: boolean) => void
+}
+
+export type SettingsTab = 'key' | 'credits' | 'claude' | 'models'
+
+interface Snapshot {
+  nodes: AppNode[]
+  edges: AppEdge[]
 }
 
 export interface Toast {
@@ -51,6 +68,20 @@ interface State {
   externalUnseen: number
   setExternalUnseen: (n: number) => void
   settingsOpen: boolean
+  settingsTab: SettingsTab
+  openSettings: (tab?: SettingsTab) => void
+  helpOpen: boolean
+  setHelpOpen: (v: boolean) => void
+  spend: SpendSummary | null
+  setSpend: (s: SpendSummary | null) => void
+  dialogReq: DialogRequest | null
+  dialog: (r: Omit<DialogRequest, 'resolve'>) => Promise<boolean>
+  past: Snapshot[]
+  future: Snapshot[]
+  undo: () => void
+  redo: () => void
+  /** guarda o estado atual como ponto de desfazer */
+  mark: () => void
   toasts: Toast[]
   confirmReq: ConfirmRequest | null
   ask: (r: Omit<ConfirmRequest, 'resolve'>) => Promise<boolean>
@@ -76,6 +107,41 @@ interface State {
   setSettingsOpen: (v: boolean) => void
   toast: (text: string, kind?: Toast['kind']) => void
   dismissToast: (id: string) => void
+}
+
+const HISTORY_LIMIT = 60
+
+function snap(nodes: AppNode[], edges: AppEdge[]): Snapshot {
+  return { nodes: nodes.map((n) => ({ ...n, selected: false, dragging: false })), edges }
+}
+
+/** Um nó restaurado não pode voltar "gerando": sem processo acompanhando ele, ficaria preso. */
+function calmRun(n: AppNode): AppNode {
+  if (n.type !== 'generate') return n
+  const d = n.data as GenData
+  if (d.run.status !== 'running') return n
+  return { ...n, data: { ...d, run: { ...d.run, status: d.run.jobId ? 'detached' : 'idle', detail: undefined, progress: undefined } } } as AppNode
+}
+
+/**
+ * Desfazer/refazer só mexe na estrutura (quais nós existem, onde estão, como se ligam).
+ * Textos, parâmetros e vídeos gerados dos nós que continuam existindo nunca são revertidos,
+ * e um nó que está gerando agora nunca é removido (para não perder um vídeo já pago).
+ */
+function restore(target: Snapshot, current: AppNode[]): Snapshot {
+  const byId = new Map(current.map((n) => [n.id, n]))
+  const nodes = target.nodes.map((t) => {
+    const c = byId.get(t.id)
+    return c ? ({ ...t, data: c.data, selected: false } as AppNode) : calmRun({ ...t, selected: false } as AppNode)
+  })
+  const ids = new Set(nodes.map((n) => n.id))
+  for (const c of current) {
+    if (!ids.has(c.id) && c.type === 'generate' && (c.data as GenData).run.status === 'running') {
+      nodes.push(c)
+      ids.add(c.id)
+    }
+  }
+  return { nodes, edges: target.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) }
 }
 
 export function defaultGenData(modelId = DEFAULT_MODEL_ID): GenData {
@@ -131,6 +197,41 @@ export const useStore = create<State>()(
       externalUnseen: 0,
       setExternalUnseen: (externalUnseen) => set({ externalUnseen }),
       settingsOpen: false,
+      settingsTab: 'key',
+      openSettings: (tab) => set({ settingsOpen: true, settingsTab: tab ?? get().settingsTab }),
+      helpOpen: false,
+      setHelpOpen: (helpOpen) => set({ helpOpen }),
+      spend: null,
+      setSpend: (spend) => set({ spend }),
+      dialogReq: null,
+      dialog: (r) =>
+        new Promise<boolean>((resolve) => {
+          set({
+            dialogReq: {
+              ...r,
+              resolve: (ok) => {
+                set({ dialogReq: null })
+                resolve(ok)
+              },
+            },
+          })
+        }),
+      past: [],
+      future: [],
+      undo: () => {
+        const { past, future, nodes, edges } = get()
+        const target = past[past.length - 1]
+        if (!target) return
+        const r = restore(target, nodes)
+        set({ past: past.slice(0, -1), future: [...future, snap(nodes, edges)].slice(-HISTORY_LIMIT), nodes: r.nodes, edges: r.edges })
+      },
+      redo: () => {
+        const { past, future, nodes, edges } = get()
+        const target = future[future.length - 1]
+        if (!target) return
+        const r = restore(target, nodes)
+        set({ future: future.slice(0, -1), past: [...past, snap(nodes, edges)].slice(-HISTORY_LIMIT), nodes: r.nodes, edges: r.edges })
+      },
       toasts: [],
       confirmReq: null,
       ask: (r) =>
@@ -146,8 +247,19 @@ export const useStore = create<State>()(
           })
         }),
 
-      onNodesChange: (changes) => set({ nodes: applyNodeChanges(changes, get().nodes) }),
-      onEdgesChange: (changes) => set({ edges: applyEdgeChanges(changes, get().edges) }),
+      onNodesChange: (changes) => {
+        const cur = get()
+        // guarda um ponto de desfazer ao começar a arrastar e ao remover nós
+        const startsDrag = changes.some((c) => c.type === 'position' && c.dragging && !cur.nodes.find((n) => n.id === c.id)?.dragging)
+        const removes = changes.some((c) => c.type === 'remove')
+        if (startsDrag || removes) set({ past: [...cur.past, snap(cur.nodes, cur.edges)].slice(-HISTORY_LIMIT), future: [] })
+        set({ nodes: applyNodeChanges(changes, get().nodes) })
+      },
+      onEdgesChange: (changes) => {
+        const cur = get()
+        if (changes.some((c) => c.type === 'remove')) set({ past: [...cur.past, snap(cur.nodes, cur.edges)].slice(-HISTORY_LIMIT), future: [] })
+        set({ edges: applyEdgeChanges(changes, get().edges) })
+      },
 
       isValidConnection: (c) => {
         const { nodes } = get()
@@ -172,6 +284,7 @@ export const useStore = create<State>()(
         }
         const src = get().nodes.find((n) => n.id === c.source)
         const kind = outputKind(src?.type)
+        get().mark()
         set({
           edges: addEdge({ ...c, id: `e-${nanoid(6)}`, animated: false, style: edgeStyle(kind), data: { kind } }, edges),
         })
@@ -180,6 +293,7 @@ export const useStore = create<State>()(
       addNode: (type, position, data) => {
         const id = `${type}-${nanoid(6)}`
         const node = { id, type, position, data: { ...defaultData(type), ...(data ?? {}) } } as AppNode
+        get().mark()
         set({ nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), { ...node, selected: true }] })
         return id
       },
@@ -194,11 +308,13 @@ export const useStore = create<State>()(
           }),
         }),
 
-      removeNode: (id) =>
+      removeNode: (id) => {
+        get().mark()
         set({
           nodes: get().nodes.filter((n) => n.id !== id),
           edges: get().edges.filter((e) => e.source !== id && e.target !== id),
-        }),
+        })
+      },
 
       duplicateNode: (id) => {
         const n = get().nodes.find((x) => x.id === id)
@@ -211,7 +327,14 @@ export const useStore = create<State>()(
         get().addNode(n.type, { x: n.position.x + 40, y: n.position.y + 40 }, data)
       },
 
-      setGraph: (nodes, edges) => set({ nodes, edges }),
+      setGraph: (nodes, edges) => {
+        get().mark()
+        set({ nodes, edges })
+      },
+      mark: () => {
+        const cur = get()
+        set({ past: [...cur.past, snap(cur.nodes, cur.edges)].slice(-HISTORY_LIMIT), future: [] })
+      },
       setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
       setBaseUrl: (baseUrl) => set({ baseUrl: baseUrl.trim() || DEFAULT_BASE_URL }),
       setSyncedModels: (syncedModels) => set({ syncedModels }),

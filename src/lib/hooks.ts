@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { mediaObjectUrl } from './media'
 
 export function useMediaUrl(mediaId?: string, fallback?: string) {
@@ -36,4 +36,33 @@ export function formatElapsed(ms: number) {
 export function formatUsd(v?: number | null) {
   if (v == null) return '—'
   return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`
+}
+
+/** Chama `fn` quando a tecla Esc é apertada (enquanto `active`). */
+export function useEscape(fn: () => void, active = true) {
+  useEffect(() => {
+    if (!active) return
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') fn()
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [fn, active])
+}
+
+/** Chama `fn` ao clicar fora do elemento (enquanto `active`). */
+export function useOutsideClick(ref: RefObject<HTMLElement | null>, fn: () => void, active = true) {
+  useEffect(() => {
+    if (!active) return
+    const h = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) fn()
+    }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [ref, fn, active])
+}
+
+/** Data e hora no formato brasileiro curto. */
+export function formatDate(ts: number | string) {
+  return new Date(ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 }
