@@ -5,6 +5,15 @@ const RES = ['480p', '720p', '1080p', '2k', '4k']
 const FAMILIES = /happywan|wan|veo|sora|kling|seedance|hailuo|minimax|runway|gen-?\d|luma|ray|vidu|pika|hunyuan|ltx|pixverse|cogvideo|mochi|grok/i
 let cache = { at: 0, list: [] }
 
+/** Tira markdown cru ([texto](url), **negrito**, `código`) das descrições da API. */
+export function cleanText(t) {
+  return String(t)
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function specFromApi(raw) {
   const out = (raw.output_modalities ?? []).find((o) => o?.type === 'video')?.supported_parameters ?? {}
   const inputs = raw.input_modalities ?? []
@@ -19,7 +28,12 @@ export function specFromApi(raw) {
   const frames = raw.supported_frame_images ?? (inputs.some((i) => i?.type === 'image') ? ['first_frame'] : [])
   const imgEntry = inputs.find((i) => i?.type === 'image')
   const roles = imgEntry?.supported_inputs?.role?.values
-  const refImages = imgEntry && !(roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) ? imgEntry.max_count ?? imgEntry.max ?? 8 : 0
+  // null = a API não deixa claro (o Estúdio tenta enviar; se o modelo recusar, o erro vem antes de cobrar)
+  let refImages = null
+  if (!imgEntry) refImages = 0
+  else if (roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) refImages = 0
+  else if (imgEntry.max_count ?? imgEntry.max) refImages = imgEntry.max_count ?? imgEntry.max
+  const known = builtin().find((b) => b.id === raw.id) // fatos já conhecidos/testados têm prioridade
   const price = {}
   for (const [k, v] of Object.entries(raw.pricing_skus ?? {})) {
     const n = parseFloat(String(v))
@@ -32,13 +46,13 @@ export function specFromApi(raw) {
     id: raw.id,
     name: String(raw.name ?? raw.id).replace(/^[^:]+:\s*/, ''),
     vendor: String(raw.name ?? '').includes(':') ? raw.name.split(':')[0] : raw.id.split('/')[0],
-    description: raw.description ?? '',
+    description: cleanText(raw.description ?? ''),
     created: raw.created ?? null,
     durations,
     resolutions,
     aspects,
-    frames,
-    refImages,
+    frames: known?.frames ?? frames,
+    refImages: known?.refImages ?? refImages,
     audio: !!(raw.generate_audio ?? out.generate_audio),
     price,
   }
@@ -126,7 +140,7 @@ export function describeModels(list, selected) {
     if (!cur || score > cur.score) topPerFamily.set(key, { id: m.id, score })
   }
   const tops = new Set([...topPerFamily.values()].map((x) => x.id))
-  const compat = list.filter((m) => m.frames.includes('first_frame') && m.refImages > 0)
+  const compat = list.filter((m) => m.frames.includes('first_frame') && m.refImages !== 0)
   const cheapest = compat.map((m) => ({ id: m.id, r: rate(m, '480p') ?? rate(m) ?? 1e9 })).sort((a, b) => a.r - b.r)[0]?.id
   const newest = [...list].filter((m) => m.created).sort((a, b) => b.created - a.created)[0]?.id
   return list.map((m) => {
@@ -136,7 +150,7 @@ export function describeModels(list, selected) {
     else if (m.id === newest) badges.push('Novo')
     if (tops.has(m.id) && FAMILIES.test(m.id)) badges.push('Top')
     if (m.id === cheapest) badges.push('Mais barato')
-    const full = m.frames.includes('first_frame') && m.refImages > 0
+    const full = m.frames.includes('first_frame') && m.refImages !== 0
     return { ...m, badges, studioCompatible: full, selected: m.id === selected }
   })
 }

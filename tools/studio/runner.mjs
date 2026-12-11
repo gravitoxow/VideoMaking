@@ -122,7 +122,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const res = fitted.resolution
   if (spec?.aspects?.length && !spec.aspects.includes(p.idea.aspect)) throw new Error(`O modelo ${spec.name} não aceita o formato ${p.idea.aspect} (aceita: ${spec.aspects.join(', ')}). Escolha outro modelo de vídeo ou mude o formato na etapa Ideia.`)
   const canFirst = !spec || spec.frames.includes('first_frame')
-  const canRefs = !spec || spec.refImages > 0
+  const canRefs = !spec || spec.refImages !== 0
   const clipRel = `clips/${String(order + 1).padStart(2, '0')}-${sh.id}.mp4`
 
   let jobId = redo ? null : sh.jobId

@@ -107,7 +107,7 @@ export interface VideoModel {
   resolutions: string[]
   aspects: string[]
   frames: string[]
-  refImages: number
+  refImages: number | null
   audio: boolean
   price: Record<string, number>
   badges: string[]
@@ -303,4 +303,13 @@ export function stageState(p: Project, s: Stage): StageState {
 export const rateOf = (m: VideoModel | undefined, res: string) => {
   const p = m?.price ?? {}
   return p[res] ?? p['*'] ?? (Object.keys(p).length ? Math.min(...Object.values(p)) : null)
+}
+
+/** "2–45s por bloco" ou "5, 10 ou 15s por bloco". */
+export function durationLabel(d: { min: number; max: number; list?: number[] }) {
+  const l = d.list
+  if (!l || l.length === 0) return d.min === d.max ? `${d.max}s por bloco` : `${d.min}–${d.max}s por bloco`
+  if (l.length <= 4) return `${l.join(', ')}s por bloco`
+  const consecutive = l.every((x, i) => i === 0 || x - l[i - 1] <= 1)
+  return consecutive ? `${l[0]}–${l[l.length - 1]}s por bloco` : `${l[0]}–${l[l.length - 1]}s (${l.length} opções)`
 }

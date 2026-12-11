@@ -196,6 +196,6 @@ const localApiPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [react(), localApiPlugin],
-  server: { port: 5173, open: true, proxy, watch: { ignored: ['**/outputs/**', '**/studio/**'] } },
+  server: { port: 5173, open: true, proxy, watch: { ignored: [`${OUTPUTS}/**`, `${join(ROOT, 'studio')}/**`] } },
   preview: { port: 4173, proxy },
 })

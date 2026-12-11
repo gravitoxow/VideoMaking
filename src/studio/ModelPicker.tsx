@@ -1,6 +1,6 @@
 import { Check, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { rateOf, useStudio, type TextModel, type VideoModel } from './api'
+import { durationLabel, rateOf, useStudio, type TextModel, type VideoModel } from './api'
 
 const money = (n: number | null | undefined, d = 2) => (n == null ? '—' : n < 0.01 && n > 0 ? '< US$ 0,01' : `US$ ${n.toFixed(d).replace('.', ',')}`)
 
@@ -78,7 +78,7 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
                   </div>
                   <Badges list={m.badges} />
                 </div>
-                {m.description && <p className="mp-desc">{m.description.slice(0, 140)}</p>}
+                {m.description && <p className="mp-desc">{m.description}</p>}
                 <div className="mp-price">
                   <b>{money(total)}</b>
                   <span>
@@ -86,12 +86,12 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
                   </span>
                 </div>
                 <div className="mp-facts">
-                  <span>{m.durations.list ? `blocos de ${m.durations.list.join('/')}s` : `até ${m.durations.max}s por bloco`}</span>
+                  <span>{durationLabel(m.durations)}</span>
                   <span>{m.resolutions.join(' · ') || '—'}</span>
                 </div>
                 <div className="mp-caps">
                   <span className={m.frames.includes('first_frame') ? 'yes' : 'no'}>{m.frames.includes('first_frame') ? '✓' : '✕'} Quadro inicial (continuidade)</span>
-                  <span className={m.refImages > 0 ? 'yes' : 'no'}>{m.refImages > 0 ? `✓ Referências (até ${m.refImages})` : '✕ Sem referências de rosto'}</span>
+                  <span className={m.refImages === 0 ? 'no' : 'yes'}>{m.refImages === 0 ? '✕ Sem referências de rosto' : m.refImages == null ? '✓ Referências (limite não informado)' : `✓ Referências (até ${m.refImages})`}</span>
                   <span className={m.audio ? 'yes' : 'no'}>{m.audio ? '✓' : '✕'} Áudio</span>
                 </div>
                 {!m.studioCompatible && <small className="mp-warn">Funciona, mas com menos controle de continuidade e rosto.</small>}
