@@ -147,6 +147,20 @@ export function priceFor(modelId, res, seconds) {
   return r == null ? null : Math.round(r * seconds * 100) / 100
 }
 
+/**
+ * Estimativa para a CLI e o Claude (MCP): usa a tabela de preços AO VIVO da OpenRouter (com cache de 10 min).
+ * Antes só HappyWan e HappyWan Prime tinham preço; qualquer outro modelo passava sem limite diário/por vídeo.
+ * null = preço desconhecido (o Claude pede confirmação e o custo real entra no registro quando o vídeo termina).
+ */
+export async function estimateLive(modelId, resolution, seconds) {
+  try {
+    await loadVideoModels()
+  } catch {
+    /* usa o que tiver em cache */
+  }
+  return priceFor(modelId, resolution, seconds)
+}
+
 /** Ajusta pedido do bloco aos limites do modelo escolhido. */
 export function fit(m, { duration, resolution }) {
   if (!m) return { duration, resolution, warnings: [] }

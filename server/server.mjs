@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { localApi } from '../tools/localApi.mjs'
+import { denyIfForeign } from '../tools/security.mjs'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -24,6 +25,7 @@ const MIME = {
 const TARGET = process.env.VM_OPENROUTER_ORIGIN || 'https://openrouter.ai'
 
 async function proxyOpenRouter(req, res, url) {
+  if (denyIfForeign(req, res)) return // só o próprio app usa o proxy
   const upstream = new URL(url.pathname.replace(/^\/openrouter/, '') + url.search, TARGET)
   const headers = {}
   for (const [k, v] of Object.entries(req.headers)) {

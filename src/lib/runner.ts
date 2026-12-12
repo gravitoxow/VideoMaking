@@ -2,15 +2,25 @@
 // OpenRouter, acompanha o job e salva o vídeo final.
 import { nanoid } from 'nanoid'
 import { formatUsd } from './hooks'
-import { checkSpend, getSpend, recordSpend } from './localApi'
+import { checkSpend, commitSpend, getSpend, releaseSpend, reserveSpend, settleSpend, uncertainSpend } from './localApi'
 import { blobToDataUrl, getMedia, putMedia } from './media'
 import { durationBounds, estimateCost, type MediaKind } from './models'
-import { OpenRouterClient, sleep, type ContentPart, type VideoRequest } from './openrouter'
+import { OpenRouterClient, OpenRouterError, sleep, type ContentPart, type VideoRequest } from './openrouter'
 import { getModel, useStore } from './store'
 import type { AppNode, GenData, GenRun, MediaData, PromptData } from './types'
 
 const running = new Map<string, Promise<void>>()
-const cancelled = new Set<string>()
+/**
+ * Cada acompanhamento (follow) recebe um número. "Parar" e "Retomar" trocam o número, e um acompanhamento antigo
+ * que ainda estava esperando desiste sozinho. Antes, Parar + Retomar rápido deixava dois laços vivos, que baixavam
+ * o mesmo vídeo duas vezes (duas cópias no armazenamento e na galeria).
+ */
+const followToken = new Map<string, number>()
+const nextToken = (id: string) => {
+  const t = (followToken.get(id) ?? 0) + 1
+  followToken.set(id, t)
+  return t
+}
 
 /** Falha definitiva do job na OpenRouter (não adianta retomar). */
 class JobFailed extends Error {}
@@ -198,13 +208,19 @@ export async function buildRequest(nodeId: string): Promise<VideoRequest> {
 export function runNode(nodeId: string): Promise<void> {
   const existing = running.get(nodeId)
   if (existing) return existing
-  const p = doRun(nodeId).finally(() => running.delete(nodeId))
-  running.set(nodeId, p)
-  return p
+  return track(nodeId, doRun(nodeId))
+}
+
+/** Registra a execução do nó; ao terminar, só limpa se ainda for a execução atual (não apaga a de um Retomar mais novo). */
+function track(nodeId: string, p: Promise<void>): Promise<void> {
+  const wrapped: Promise<void> = p.finally(() => {
+    if (running.get(nodeId) === wrapped) running.delete(nodeId)
+  })
+  running.set(nodeId, wrapped)
+  return wrapped
 }
 
 async function doRun(nodeId: string) {
-  cancelled.delete(nodeId)
   try {
     // dependências
     const inputs = gatherInputs(nodeId)
@@ -224,13 +240,22 @@ async function doRun(nodeId: string) {
     setRun(nodeId, { status: 'running', detail: 'preparando arquivos', error: undefined, progress: undefined, startedAt: Date.now(), finishedAt: undefined, jobId: undefined, cost: undefined, recoverable: false })
     const body = await buildRequest(nodeId)
     const est = estimateNode(nodeId)
-    const blocked = await checkSpend(est)
-    if (blocked) throw new Error(blocked)
+    // o valor entra no controle de gastos ANTES do envio (mesma trava da CLI, do Claude e do Estúdio)
+    const res = await reserveSpend(est, body.model)
+    if (!res.ok) throw new Error(res.error)
     setRun(nodeId, { detail: 'enviando' })
     // ponto único de cobrança: um clique = um envio. Nunca é repetido automaticamente.
-    const job = await api.submit(body)
+    let job
+    try {
+      job = await api.submit(body)
+    } catch (e) {
+      // erro da OpenRouter = nada foi criado (devolve a reserva); conexão caiu = pode ter sido criado (continua contando)
+      if (e instanceof OpenRouterError) void releaseSpend(res.id)
+      else void uncertainSpend(res.id, e instanceof Error ? e.message : String(e))
+      throw e
+    }
     setRun(nodeId, { jobId: job.id, detail: 'na fila' })
-    recordSpend(est, job.id, body.model)
+    void commitSpend(res.id, job.id)
     await follow(nodeId, job.id)
   } catch (e) {
     failRun(nodeId, e)
@@ -268,12 +293,11 @@ export function estimateNode(nodeId: string): number | null {
 export function resumeNode(nodeId: string) {
   const jobId = (node(nodeId)?.data as GenData | undefined)?.run.jobId
   if (!jobId || running.has(nodeId)) return
-  cancelled.delete(nodeId)
   setRun(nodeId, { status: 'running', detail: 'verificando', error: undefined, recoverable: false })
-  const p = follow(nodeId, jobId)
-    .catch((e) => failRun(nodeId, e))
-    .finally(() => running.delete(nodeId))
-  running.set(nodeId, p)
+  track(
+    nodeId,
+    follow(nodeId, jobId).catch((e) => failRun(nodeId, e)),
+  )
 }
 
 /**
@@ -304,7 +328,7 @@ export async function requestRun(ids: string[]) {
   for (const id of plan) {
     const errs = validate(id)
     if (errs.length) {
-      const label = (node(id)?.data as GenData).label || 'Gerar vídeo'
+      const label = (node(id)?.data as GenData | undefined)?.label || 'Gerar vídeo'
       st.toast(`${label}: ${errs[0]}`, 'error')
       return
     }
@@ -321,13 +345,13 @@ export async function requestRun(ids: string[]) {
   const spend = await getSpend()
   const notes: string[] = []
   if (plan.length > ids.length) notes.push('Inclui nós anteriores que ainda não têm vídeo (eles alimentam o que você pediu).')
-  if (plan.some((id) => (node(id)?.data as GenData).result)) notes.push('Alguns nós já têm vídeo: gerar de novo cobra outra vez.')
+  if (plan.some((id) => (node(id)?.data as GenData | undefined)?.result)) notes.push('Alguns nós já têm vídeo: gerar de novo cobra outra vez.')
   if (unknown) notes.push('Preço desconhecido para algum modelo; o total pode ser maior.')
 
   const ok = await st.ask({
     title: plan.length > 1 ? `Gerar ${plan.length} vídeos?` : 'Gerar este vídeo?',
     lines: plan.map((id, i) => {
-      const d = node(id)!.data as GenData
+      const d = (node(id)?.data ?? defaultLineData) as GenData
       const m = getModel(d.modelId)
       return {
         label: d.label || 'Gerar vídeo',
@@ -346,6 +370,8 @@ export async function requestRun(ids: string[]) {
   await Promise.all(plan.map((id) => runNode(id)))
 }
 
+const defaultLineData = { label: 'Gerar vídeo', modelId: '', params: { duration: 0, task: 'generate' } }
+
 const DETAIL_PT: Record<string, string> = {
   submitting: 'enviando',
   queued_at_provider: 'na fila do provedor',
@@ -354,11 +380,25 @@ const DETAIL_PT: Record<string, string> = {
 }
 
 async function follow(nodeId: string, jobId: string) {
+  const token = nextToken(nodeId)
+  try {
+    await followLoop(nodeId, jobId, token)
+  } catch (e) {
+    if (followToken.get(nodeId) !== token) return // alguém clicou Parar/Retomar: este erro não vale mais
+    throw e
+  }
+}
+
+async function followLoop(nodeId: string, jobId: string, token: number) {
   const api = client()
+  const stale = () => followToken.get(nodeId) !== token
+  // guarda o que precisamos para salvar o vídeo mesmo se o nó for apagado enquanto ele é gerado (o vídeo já foi pago)
+  const d0 = node(nodeId)?.data as GenData | undefined
+  const meta = { modelId: d0?.modelId ?? '', prompt: buildPromptText(nodeId), params: d0?.params }
   const started = Date.now()
   let failures = 0
   while (true) {
-    if (cancelled.has(nodeId)) return
+    if (stale()) return
     if (Date.now() - started > MAX_WAIT_MS) throw new Error('Tempo esgotado esperando o vídeo')
     let job
     try {
@@ -369,33 +409,40 @@ async function follow(nodeId: string, jobId: string) {
       await sleep(POLL_MS * failures)
       continue
     }
+    if (stale()) return
     if (job.status === 'completed') {
       setRun(nodeId, { detail: 'baixando vídeo', progress: 100 })
       const blob = await api.download(jobId, 0)
+      if (stale()) return
       const mediaId = await putMedia(blob, `${jobId}.mp4`)
       const d = node(nodeId)?.data as GenData | undefined
       const signedUrl = job.urls?.[0]
       const result = { mediaId, jobId, signedUrl, expiresAt: job.expires_at }
-      useStore.getState().updateData<GenData>(nodeId, (dd) => ({
-        result,
-        run: { ...dd.run, status: 'done', detail: undefined, progress: undefined, finishedAt: Date.now(), cost: job.usage?.cost },
-      }))
+      const cost = job.usage?.cost
+      void settleSpend(jobId, cost)
       if (d) {
+        useStore.getState().updateData<GenData>(nodeId, (dd) => ({
+          result,
+          run: { ...dd.run, status: 'done', detail: undefined, progress: undefined, finishedAt: Date.now(), cost },
+        }))
+      }
+      const params = d?.params ?? meta.params
+      if (params) {
         useStore.getState().addHistory({
           id: nanoid(8),
           nodeId,
           jobId,
           mediaId,
-          modelId: d.modelId,
-          prompt: buildPromptText(nodeId),
-          params: d.params,
-          cost: job.usage?.cost,
+          modelId: d?.modelId ?? meta.modelId,
+          prompt: d ? buildPromptText(nodeId) : meta.prompt,
+          params,
+          cost,
           createdAt: Date.now(),
           signedUrl,
           expiresAt: job.expires_at,
         })
       }
-      useStore.getState().toast('Vídeo pronto! 🎬', 'success')
+      useStore.getState().toast(d ? 'Vídeo pronto! 🎬' : 'Vídeo pronto! O nó tinha sido apagado, então ele foi salvo só na Galeria. 🎬', 'success')
       return
     }
     if (job.status === 'failed' || job.status === 'cancelled' || job.status === 'expired') {
@@ -414,7 +461,7 @@ async function follow(nodeId: string, jobId: string) {
  * Por isso guardamos o job_id e o nó oferece "Retomar" (sem custo) em vez de gerar outro.
  */
 export function stopNode(nodeId: string) {
-  cancelled.add(nodeId)
+  nextToken(nodeId) // o acompanhamento atual desiste na próxima checagem
   running.delete(nodeId)
   const jobId = (node(nodeId)?.data as GenData | undefined)?.run.jobId
   setRun(nodeId, { status: jobId ? 'detached' : 'idle', detail: undefined, progress: undefined })
@@ -427,8 +474,10 @@ export function resumeAll() {
     const d = n.data as GenData
     if (d.run.status === 'running') {
       if (d.run.jobId) {
-        const p = follow(n.id, d.run.jobId).catch((e) => failRun(n.id, e))
-        running.set(n.id, p.finally(() => running.delete(n.id)))
+        track(
+          n.id,
+          follow(n.id, d.run.jobId).catch((e) => failRun(n.id, e)),
+        )
       } else if (d.run.detail === 'enviando') {
         setRun(n.id, {
           status: 'error',

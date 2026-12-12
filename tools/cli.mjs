@@ -6,7 +6,6 @@ import {
   config,
   describeRequest,
   enhancePrompt,
-  estimateCost,
   follow,
   listModels,
   listOutputs,
@@ -15,6 +14,7 @@ import {
   writeEnvValue,
 } from './core.mjs'
 import { summary } from './spend.mjs'
+import { estimateLive } from './studio/videoModels.mjs'
 
 const HELP = `
 VideoMaking CLI — gere vídeos com IA pelo terminal
@@ -113,12 +113,15 @@ async function gerar() {
     o.prompt = await enhancePrompt(request, { ...o, refsSummary: refsSummary(o.references) })
     console.log(`\n${o.prompt}\n`)
   }
-  const cost = estimateCost(o.resolution, o.duration, o.model ?? config().defaultModel)
+  if (!Number.isFinite(o.duration) || o.duration <= 0) throw new Error(`Duração inválida: "${values.duracao}". Use um número de segundos, ex.: -d 8`)
+  if (o.seed != null && !Number.isInteger(o.seed)) throw new Error(`Seed inválida: "${values.seed}". Use um número inteiro.`)
+  const cost = await estimateLive(o.model ?? config().defaultModel, o.resolution, o.duration)
+  o.estimate = cost
   const sp = summary()
   console.log(`🎬 ${o.model ?? config().defaultModel} · ${o.duration}s · ${o.resolution}${o.aspectRatio ? ' · ' + o.aspectRatio : ''}${o.audio ? ' · com áudio' : ''}${cost != null ? ` · ≈ $${cost.toFixed(2)}` : ''}`)
   if (o.references.length) console.log(`   Referências: ${refsSummary(o.references)}`)
   console.log(`   Gasto hoje: $${sp.today.toFixed(2)} de $${sp.daily.toFixed(2)} · limite por vídeo $${sp.perVideo.toFixed(2)}`)
-  if (cost == null) console.log('   ⚠️  Preço desconhecido para este modelo: o limite diário não consegue barrar este envio.')
+  if (cost == null) console.log('   ⚠️  Preço desconhecido para este modelo: o limite por vídeo não consegue barrar este envio (o custo real entra no gasto do dia quando terminar).')
   if (!(await confirm('Gerar? [S/n] '))) return
   const started = await startGeneration(o, { force: values.novo })
   if (started.duplicateOf) {

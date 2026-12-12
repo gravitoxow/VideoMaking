@@ -14,9 +14,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Redo2, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
-import { StudioView } from './studio/StudioView'
 import { useStudio } from './studio/api'
 import { Dialog } from './components/Dialog'
 import { EmptyState } from './components/EmptyState'
@@ -27,7 +26,7 @@ import { SettingsModal } from './components/SettingsModal'
 import { ConfirmModal } from './components/ConfirmModal'
 import { Toasts } from './components/Toasts'
 import { fileUrl, getSpend, type ExternalVideo } from './lib/localApi'
-import { kindOfMime, putMedia } from './lib/media'
+import { kindOfMime, putMedia, requestPersistentStorage } from './lib/media'
 import { requestRun, resumeAll, runAll } from './lib/runner'
 import { defaultGenData, getModel, useStore } from './lib/store'
 import type { Template } from './lib/templates'
@@ -35,6 +34,9 @@ import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/ty
 import { GenerateNode } from './nodes/GenerateNode'
 import { AudioNode, ImageNode, VideoNode } from './nodes/MediaNode'
 import { PromptNode } from './nodes/PromptNode'
+
+// O Estúdio só é baixado quando você abre a aba (o app abre mais rápido).
+const StudioView = lazy(() => import('./studio/StudioView').then((m) => ({ default: m.StudioView })))
 
 const nodeTypes: NodeTypes = {
   prompt: PromptNode,
@@ -67,6 +69,8 @@ function Canvas() {
 
   useEffect(() => {
     resumeAll()
+    // pede ao navegador para não apagar sozinho os vídeos guardados no app quando o disco enche
+    void requestPersistentStorage()
   }, [])
 
   // gasto do dia: busca ao abrir, a cada 20 s e quando um vídeo termina ou a confirmação fecha
@@ -234,7 +238,11 @@ function Canvas() {
       <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
 
 
-      {view === 'studio' && <StudioView />}
+      {view === 'studio' && (
+        <Suspense fallback={<div className="studio-loading">Abrindo o Estúdio…</div>}>
+          <StudioView />
+        </Suspense>
+      )}
       <div
         hidden={view === 'studio'}
         className={`canvas ${fileOver ? 'file-over' : ''}`}

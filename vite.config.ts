@@ -5,9 +5,10 @@ import { OUTPUTS_DIR, STUDIO_DIR } from './tools/paths.mjs'
 
 // Todas as chamadas à API passam por /openrouter -> https://openrouter.ai
 // (evita problemas de CORS e mantém a chave só entre seu navegador e a OpenRouter).
+// VM_OPENROUTER_ORIGIN=http://localhost:4010 aponta o canvas para a OpenRouter de mentira (tools/studio/mock-openrouter.mjs).
 const proxy = {
   '/openrouter': {
-    target: 'https://openrouter.ai',
+    target: process.env.VM_OPENROUTER_ORIGIN || 'https://openrouter.ai',
     changeOrigin: true,
     secure: true,
     rewrite: (p: string) => p.replace(/^\/openrouter/, ''),

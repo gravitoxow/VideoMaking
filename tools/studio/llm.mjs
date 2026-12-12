@@ -1,5 +1,6 @@
 // Chamadas de texto (o "Diretor") pela OpenRouter, com a mesma chave do app.
 import { config } from '../core.mjs'
+import { checkBudget } from '../spend.mjs'
 
 export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 12000 }) {
   const c = config()
@@ -8,6 +9,8 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
     { role: 'system', content: system },
     { role: 'user', content: user },
   ]
+  // O Diretor também respeita o limite diário: confere com o custo MÁXIMO possível desta chamada.
+  checkBudget(chatCostCeiling(model, msgs, maxTokens))
   const res = await fetch(`${c.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
@@ -27,6 +30,17 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
   const text = j.choices?.[0]?.message?.content
   if (!text) throw new Error('O Diretor não devolveu texto. Tente de novo ou troque o modelo nas configurações do Estúdio.')
   return { text: String(text).trim(), cost: j.usage?.cost ?? null }
+}
+
+/**
+ * Teto do custo de uma chamada (US$): texto enviado (~3,5 caracteres por token) + todos os tokens de resposta permitidos,
+ * pelo preço da lista de modelos. null quando o preço não é conhecido (aí só barra se o dia já estourou).
+ */
+export function chatCostCeiling(model, messages, maxTokens) {
+  const m = cache.data.find((x) => x.id === model)
+  if (!m || !(m.promptPrice || m.completionPrice)) return null
+  const chars = messages.reduce((a, x) => a + (typeof x.content === 'string' ? x.content.length : JSON.stringify(x.content ?? '').length), 0)
+  return Math.round(((chars / 3.5) * m.promptPrice + maxTokens * m.completionPrice) / 1e4) / 100
 }
 
 /** Extrai o primeiro objeto/array JSON de uma resposta (aceita ```json ... ``` e texto em volta). */

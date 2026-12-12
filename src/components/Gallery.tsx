@@ -144,7 +144,15 @@ function HistoryCard({ h, onOpen, onAddToCanvas }: { h: HistoryItem; onOpen: (c:
     downloadHref: url,
     downloadName: `${h.jobId}.mp4`,
     onCanvas: () => onAddToCanvas(h),
-    onRemove: () => remove(h.id),
+    onRemove: async () => {
+      const ok = await useStore.getState().dialog({
+        title: 'Remover este vídeo da galeria?',
+        message: 'O arquivo é apagado do app para liberar espaço (a não ser que algum nó do canvas ainda use). Baixe antes se quiser guardar uma cópia.',
+        confirmLabel: 'Remover',
+        danger: true,
+      })
+      if (ok) remove(h.id)
+    },
   }
   return <VideoCard c={c} onOpen={onOpen} />
 }

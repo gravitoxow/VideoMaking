@@ -10,7 +10,6 @@ import {
   buildRequest,
   config,
   describeRequest,
-  estimateCost,
   follow,
   listModels,
   listOutputs,
@@ -18,6 +17,16 @@ import {
   startGeneration,
 } from './core.mjs'
 import { limits, summary } from './spend.mjs'
+import { estimateLive } from './studio/videoModels.mjs'
+import { readFileSync } from 'node:fs'
+
+const VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  } catch {
+    return '0.0.0'
+  }
+})()
 
 const jobs = new Map() // job_id -> { promise, result?, error?, progress? }
 
@@ -77,7 +86,7 @@ function report(jobId, entry, extra = {}) {
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] })
 
 const server = new McpServer(
-  { name: 'videomaking', version: '0.2.0' },
+  { name: 'videomaking', version: VERSION },
   {
     instructions: `VideoMaking gera vídeos com IA (modelo padrão: ${HAPPYWAN.id}) usando a chave OpenRouter do usuário.
 Fluxo esperado:
@@ -157,7 +166,8 @@ server.registerTool(
     }
     try {
       buildRequest(o) // valida antes de qualquer gasto
-      const estimate = estimateCost(o.resolution, o.duration, o.model || config().defaultModel)
+      const estimate = await estimateLive(o.model || config().defaultModel, o.resolution, o.duration)
+      o.estimate = estimate
       const l = limits()
       if (!a.user_confirmed && (estimate == null || estimate > l.confirmAbove)) {
         return text({

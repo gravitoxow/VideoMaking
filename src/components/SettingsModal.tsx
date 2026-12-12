@@ -1,6 +1,7 @@
 import { AppTab } from '../desktop/AppTab'
 import { isDesktop } from '../desktop/bridge'
-import { Bot, Boxes, Coins, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Rocket, ShieldCheck, X } from 'lucide-react'
+import { Bot, Boxes, Coins, Copy, Eye, EyeOff, HardDrive, KeyRound, Loader2, RefreshCw, Rocket, ShieldCheck, X } from 'lucide-react'
+import { StorageTab } from './StorageTab'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
 import { formatUsd, useEscape } from '../lib/hooks'
@@ -18,6 +19,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof KeyRound }[] = [
   { id: 'credits', label: 'Créditos', icon: Coins },
   { id: 'claude', label: 'Claude', icon: Bot },
   { id: 'models', label: 'Modelos', icon: Boxes },
+  { id: 'storage', label: 'Arquivos', icon: HardDrive },
   ...(isDesktop ? [{ id: 'app' as SettingsTab, label: 'App', icon: Rocket }] : []),
 ]
 
@@ -53,7 +55,13 @@ function SettingsInner() {
   }, [])
 
   async function saveLim() {
-    const r = await saveLimits({ daily: Number(lim.daily), perVideo: Number(lim.perVideo), confirmAbove: Number(lim.confirmAbove) })
+    const vals = { daily: Number(lim.daily), perVideo: Number(lim.perVideo), confirmAbove: Number(lim.confirmAbove) }
+    if (Object.values(vals).some((v) => !Number.isFinite(v) || v < 0) || [lim.daily, lim.perVideo, lim.confirmAbove].some((v) => v.trim() === '')) {
+      toast('Preencha os três limites com números (0 ou mais).', 'error')
+      return
+    }
+    if (vals.perVideo > vals.daily) toast('Atenção: o limite por vídeo está maior que o limite do dia; o do dia é que vai valer.', 'info')
+    const r = await saveLimits(vals)
     if (r) {
       setSpend(r)
       toast('Limites salvos (valem para o app, a CLI e o Claude).', 'success')
@@ -121,6 +129,7 @@ function SettingsInner() {
         </div>
 
         {tab === 'app' && <AppTab />}
+        {tab === 'storage' && <StorageTab />}
         {tab === 'key' && (
           <>
         <section>
@@ -194,7 +203,11 @@ function SettingsInner() {
                   <span>limite {formatUsd(spend.daily)}</span>
                 </div>
               </div>
-              <p className="hint">Soma o app, a CLI e o Claude. Toda geração pede confirmação com o custo antes de enviar.</p>
+              <p className="hint">
+                Soma o app, a CLI, o Claude e o Estúdio. Toda geração pede confirmação com o custo antes de enviar, e quando o vídeo termina a
+                estimativa é trocada pelo custo real cobrado.
+                {spend.unknownToday ? ` Hoje ${spend.unknownToday} envio(s) com preço desconhecido ainda não entraram na conta.` : ''}
+              </p>
               <div className="limits">
                 <label>
                   Limite por dia (US$)

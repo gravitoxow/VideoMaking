@@ -1,70 +1,85 @@
 // API local (/local-api/*): vídeos da CLI/Claude, chave compartilhada, gastos e Estúdio.
 // Usada tanto pelo servidor de desenvolvimento (Vite) quanto pelo app instalado (Electron).
-import { existsSync, createReadStream, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { OUTPUTS_DIR, ENV_PATH } from './paths.mjs'
-import { checkBudget, limits, recordSpend, summary } from './spend.mjs'
+import { readEnvFile, writeEnv } from './env.mjs'
+import { readJsonBody, sendFile, sendJson as json } from './http.mjs'
+import { OUTPUTS_DIR } from './paths.mjs'
+import { denyIfForeign } from './security.mjs'
+import { checkBudget, commitReservation, limits, markReservationUncertain, recordSpend, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
 import { handle as studioHandle } from './studio/api.mjs'
 
 const OUTPUTS = OUTPUTS_DIR
-const ENV_FILE = ENV_PATH
 
-function readEnv() {
-  if (!existsSync(ENV_FILE)) return {}
-  const out = {}
-  for (const line of readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
-    if (m) out[m[1]] = m[2]
-  }
-  return out
+const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '')
+const usdOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** Rotas POST com corpo JSON pequeno: (body) => resposta. Erro com .status vira esse código. */
+const POST = {
+  '/local-api/key': ({ apiKey }) => {
+    writeEnv({ OPENROUTER_API_KEY: typeof apiKey === 'string' ? apiKey : undefined })
+    return { ok: true }
+  },
+  '/local-api/spend/check': ({ usd, count }) => {
+    checkBudget(usdOrNull(usd), typeof count === 'number' ? count : 1)
+    return { ok: true, ...summary() }
+  },
+  // Antigo (até 0.3.x): registra depois de enviar. Mantido para compatibilidade.
+  '/local-api/spend/record': (b) => {
+    recordSpend({ usd: usdOrNull(b.usd), job_id: str(b.job_id), source: 'app', model: str(b.model) })
+    return summary()
+  },
+  // Novo fluxo do app: reserva -> envia -> confirma (ou devolve se a OpenRouter recusou).
+  '/local-api/spend/reserve': (b) => {
+    const id = reserve({ usd: usdOrNull(b.usd), count: typeof b.count === 'number' ? b.count : 1, model: str(b.model), source: 'app' })
+    return { ok: true, reservation: id, ...summary() }
+  },
+  '/local-api/spend/commit': (b) => ({ ok: commitReservation(str(b.reservation), str(b.job_id)), ...summary() }),
+  '/local-api/spend/release': (b) => ({ ok: releaseReservation(str(b.reservation)), ...summary() }),
+  '/local-api/spend/uncertain': (b) => ({ ok: markReservationUncertain(str(b.reservation), str(b.reason)), ...summary() }),
+  '/local-api/spend/settle': (b) => ({ ok: settleSpend(str(b.job_id), usdOrNull(b.usd)), ...summary() }),
+  '/local-api/settings': (b) => {
+    const cur = limits()
+    const val = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? String(v) : String(d))
+    writeEnv({
+      VM_DAILY_LIMIT_USD: val(b.daily, cur.daily),
+      VM_MAX_PER_VIDEO_USD: val(b.perVideo, cur.perVideo),
+      VM_CONFIRM_ABOVE_USD: val(b.confirmAbove, cur.confirmAbove),
+    })
+    return summary()
+  },
 }
 
-function writeEnv(patch) {
-  const env = readEnv()
-  for (const [k, v] of Object.entries(patch)) {
-    if (v) env[k] = v
-    else delete env[k]
-  }
-  const body = Object.entries(env)
-    .map(([k, v]) => `${k}=${v}`)
-    .join('\n')
-  writeFileSync(ENV_FILE, `# Gerado pelo VideoMaking. Não comite este arquivo.\n${body}\n`)
-}
-
-function readBody(req) {
-  return new Promise((resolveBody, reject) => {
-    let raw = ''
-    req.on('data', (c) => (raw += c))
-    req.on('end', () => {
+function listOutputs() {
+  if (!existsSync(OUTPUTS)) return []
+  return readdirSync(OUTPUTS)
+    .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
+    .sort()
+    .reverse()
+    .slice(0, 200)
+    .map((f) => {
       try {
-        resolveBody(JSON.parse(raw || '{}'))
-      } catch (e) {
-        reject(e)
+        const r = JSON.parse(readFileSync(join(OUTPUTS, f), 'utf8'))
+        delete r.path
+        return r
+      } catch {
+        return null
       }
     })
-  })
-}
-
-function json(res, status, body) {
-  res.statusCode = status
-  res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(body))
-}
-
-function isLocal(req) {
-  const a = req.socket.remoteAddress ?? ''
-  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1'
+    .filter(Boolean)
 }
 
 /**
  * API local usada pelo app para:
  *  - listar/servir os vídeos que a CLI e o Claude (MCP) salvam em outputs/
  *  - salvar a chave da OpenRouter em .env.local para a CLI e o Claude usarem
+ *  - controle de gastos compartilhado e o Estúdio de curtas
+ * Só atende o próprio app (ver tools/security.mjs).
  */
 export const localApi = (req, res, next) => {
   const url = new URL(req.url ?? '/', 'http://x')
   if (!url.pathname.startsWith('/local-api/')) return next()
-  if (!isLocal(req)) return json(res, 403, { error: 'somente localhost' })
+  if (denyIfForeign(req, res)) return
 
   if (url.pathname.startsWith('/local-api/studio')) {
     void studioHandle(req, res, url)
@@ -72,107 +87,34 @@ export const localApi = (req, res, next) => {
   }
 
   if (url.pathname === '/local-api/status' && req.method === 'GET') {
-    return json(res, 200, { hasKey: !!readEnv().OPENROUTER_API_KEY })
+    return json(res, 200, { hasKey: !!readEnvFile().OPENROUTER_API_KEY })
   }
 
-  if (url.pathname === '/local-api/outputs' && req.method === 'GET') {
-    if (!existsSync(OUTPUTS)) return json(res, 200, [])
-    const items = readdirSync(OUTPUTS)
-      .filter((f) => f.endsWith('.json') && !f.startsWith('.'))
-      .sort()
-      .reverse()
-      .slice(0, 200)
-      .map((f) => {
-        try {
-          const r = JSON.parse(readFileSync(join(OUTPUTS, f), 'utf8'))
-          delete r.path
-          return r
-        } catch {
-          return null
-        }
-      })
-      .filter(Boolean)
-    return json(res, 200, items)
-  }
+  if (url.pathname === '/local-api/outputs' && req.method === 'GET') return json(res, 200, listOutputs())
 
-  if (url.pathname.startsWith('/local-api/outputs/file/') && req.method === 'GET') {
-    const name = basename(decodeURIComponent(url.pathname.slice('/local-api/outputs/file/'.length)))
+  if (url.pathname.startsWith('/local-api/outputs/file/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    let name
+    try {
+      name = basename(decodeURIComponent(url.pathname.slice('/local-api/outputs/file/'.length)))
+    } catch {
+      return json(res, 400, { error: 'nome inválido' })
+    }
     const file = join(OUTPUTS, name)
     if (!name.endsWith('.mp4') || !existsSync(file)) return json(res, 404, { error: 'não encontrado' })
-    const size = statSync(file).size
-    const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/)
-    res.setHeader('Content-Type', 'video/mp4')
-    res.setHeader('Accept-Ranges', 'bytes')
-    if (url.searchParams.has('download')) res.setHeader('Content-Disposition', `attachment; filename="${name}"`)
-    if (range) {
-      const start = range[1] ? Number(range[1]) : 0
-      const end = range[2] ? Number(range[2]) : size - 1
-      res.statusCode = 206
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
-      res.setHeader('Content-Length', end - start + 1)
-      return createReadStream(file, { start, end }).pipe(res)
-    }
-    res.setHeader('Content-Length', size)
-    return createReadStream(file).pipe(res)
+    return sendFile(req, res, file, { contentType: 'video/mp4', download: url.searchParams.has('download') })
   }
 
-  if (url.pathname === '/local-api/key' && req.method === 'POST') {
-    readBody(req)
-      .then(({ apiKey }) => {
-        writeEnv({ OPENROUTER_API_KEY: typeof apiKey === 'string' ? apiKey.trim() : undefined })
-        json(res, 200, { ok: true })
-      })
-      .catch((e) => json(res, 400, { error: String(e) }))
-    return
-  }
-
-  // ---- controle de gastos (compartilhado com CLI e Claude) ----
   if (url.pathname === '/local-api/spend' && req.method === 'GET') return json(res, 200, summary())
 
-  if (url.pathname === '/local-api/spend/check' && req.method === 'POST') {
-    readBody(req)
-      .then(({ usd, count }) => {
-        try {
-          checkBudget(typeof usd === 'number' ? usd : null, typeof count === 'number' ? count : 1)
-          json(res, 200, { ok: true, ...summary() })
-        } catch (e) {
-          json(res, 409, { error: e instanceof Error ? e.message : String(e), ...summary() })
-        }
+  const handler = req.method === 'POST' ? POST[url.pathname] : undefined
+  if (handler) {
+    readJsonBody(req)
+      .then((b) => json(res, 200, handler(b && typeof b === 'object' ? b : {})))
+      .catch((e) => {
+        const status = e?.status ?? (url.pathname.startsWith('/local-api/spend/') ? 409 : 400)
+        json(res, status, { error: e instanceof Error ? e.message : String(e), ...(status === 409 ? summary() : {}) })
       })
-      .catch((e) => json(res, 400, { error: String(e) }))
-    return
-  }
-
-  if (url.pathname === '/local-api/spend/record' && req.method === 'POST') {
-    readBody(req)
-      .then((b) => {
-        recordSpend({
-          usd: typeof b.usd === 'number' ? b.usd : null,
-          job_id: String(b.job_id ?? ''),
-          source: 'app',
-          model: String(b.model ?? ''),
-        })
-        json(res, 200, summary())
-      })
-      .catch((e) => json(res, 400, { error: String(e) }))
-    return
-  }
-
-  if (url.pathname === '/local-api/settings' && req.method === 'POST') {
-    readBody(req)
-      .then((b) => {
-        const cur = limits()
-        const val = (v, d) => (typeof v === 'number' && v >= 0 ? String(v) : String(d))
-        writeEnv({
-          VM_DAILY_LIMIT_USD: val(b.daily, cur.daily),
-          VM_MAX_PER_VIDEO_USD: val(b.perVideo, cur.perVideo),
-          VM_CONFIRM_ABOVE_USD: val(b.confirmAbove, cur.confirmAbove),
-        })
-        json(res, 200, summary())
-      })
-      .catch((e) => json(res, 400, { error: String(e) }))
     return
   }
   next()
 }
-
