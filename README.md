@@ -49,6 +49,7 @@ Ele instala sem pedir administrador, cria o atalho no Menu Iniciar e na Área de
 
 ### Como publicar uma versão nova (para quem mantém o projeto)
 1. Escreva a seção `## X.Y.Z` no `CHANGELOG.md` e ajuste `version` no `package.json` (mude o 2º número para uma atualização "grande").
+   Confira com `npm run check` (o GitHub também roda isso em cada pull request).
 2. Depois do merge, crie a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. O GitHub Actions (`.github/workflows/release.yml`) gera o instalador
    no Windows e publica a release; os apps instalados se atualizam sozinhos.
 3. Para testar localmente sem instalar: `npm run desktop`. Para gerar o instalador no seu PC: `npm run dist` (pasta `release/`).
@@ -95,7 +96,26 @@ npm run vm -- listar | status <job_id> | modelos | chave sk-or-v1-...
 - **Pedido repetido é bloqueado**: se o Claude ou a CLI enviarem exatamente o mesmo pedido em menos de 15 min, eles
   acompanham o job original em vez de pagar outro (use `--novo` / `force_new` para forçar uma variação).
 - **Gerar pendentes** só gera os nós que ainda não têm vídeo; refazer um vídeo pronto é sempre uma ação explícita no nó.
-- Os valores são **estimativas** pela tabela de preço do HappyWan; o custo real aparece depois de cada geração.
+- **O valor é reservado antes de enviar** (app, CLI, Claude e Estúdio usam a mesma trava, mesmo em processos diferentes):
+  dois envios ao mesmo tempo não furam o limite. Se a OpenRouter recusar o pedido, a reserva é devolvida.
+- **Custo real:** quando o vídeo termina, a estimativa é trocada pelo valor que a OpenRouter cobrou, e o medidor do dia mostra o real.
+- **Todos os modelos têm preço:** o Claude e a CLI usam a tabela ao vivo da OpenRouter (antes só o HappyWan tinha preço).
+  O Diretor do Estúdio também confere o limite diário antes de cada chamada.
+- Se o app não conseguir conferir os limites, **ele não envia** (antes liberava).
+
+## 🔒 Segurança
+
+- A API local (`/local-api`) e o proxy só atendem o próprio app: pedidos de outros sites abertos no navegador são recusados
+  (proteção contra CSRF e DNS rebinding, em `tools/security.mjs`).
+- O app desktop só navega nas próprias páginas, a ponte com o Windows só responde ao próprio app e as permissões do navegador
+  interno (câmera, microfone, notificações) ficam negadas.
+- O `.env.local` é gravado sem quebras de linha nos valores (uma chave colada errada não cria outras variáveis).
+
+## 💾 Arquivos e espaço
+
+Imagens, vídeos e áudios do canvas ficam no armazenamento do app (IndexedDB). Em *Configurações → Arquivos* você vê quanto
+ocupam, libera os que nenhum nó/galeria usa mais e protege tudo contra limpeza automática do navegador. Remover um vídeo da
+Galeria pede confirmação e apaga o arquivo.
 
 ## Evitar recusas da moderação
 
@@ -152,7 +172,8 @@ fica em `.env.local`. **Como pegar a chave do Gemini:** aistudio.google.com/apik
 *Configurações do Estúdio*. Sem ela, as imagens saem pela OpenRouter com a chave que você já tem.
 
 **Testar sem gastar nada:** `node tools/studio/mock-openrouter.mjs` e, em outro terminal,
-`OPENROUTER_BASE_URL=http://localhost:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev` (OpenRouter de mentira).
+`VM_OPENROUTER_ORIGIN=http://localhost:4010 OPENROUTER_BASE_URL=http://localhost:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev`
+(OpenRouter de mentira para o Estúdio, o Claude/CLI e, desde a 0.4.0, também o canvas). Os testes automáticos: `npm test`.
 
 Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, project, settings) e `src/studio/` (interface).
 
@@ -163,6 +184,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | Modelo de vídeo escolhível (lista ao vivo da OpenRouter com preço e selos), Editor LLM (plano de montagem com transições e cartelas), visual novo do Estúdio | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | Diretor com modelos por etapa (Gemini Flash para ideias/rascunhos; Sonnet para roteiro final, bíblia e shots; perfis Barato/Equilibrado/Máximo) | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | App desktop instalável para Windows com atualização automática (Electron + electron-updater, servidor embutido, GitHub Releases, "O que há de novo") | Claude Opus 5.5 | Claude Sonnet 5.5 |
+| 0.4.0 · Análise completa e melhorias: segurança da API local e do app desktop, reserva de gastos com trava entre processos, custo real, preço ao vivo para CLI/Claude, vídeo pago nunca se perde, aba Arquivos, Estúdio sob demanda, 37 testes + CI ([detalhes](docs/analise-e-melhorias-0.4.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 
 ## Arquitetura
 
@@ -184,11 +206,18 @@ tools/
   prompt-guide.md   guia de prompts do HappyWan
 vite.config.ts      proxy da OpenRouter no modo dev
 tools/localApi.mjs  API local (/local-api), usada pelo Vite e pelo app instalado
+tools/spend.mjs     controle de gastos (limites, reserva antes de enviar, custo real, trava entre processos)
+tools/security.mjs  só deixa o próprio app usar a API local e o proxy
+tools/env.mjs       leitura/gravação segura do .env.local
+tools/http.mjs      JSON com limite de tamanho e envio de arquivos com Range
+tests/              testes automáticos (npm test), com OpenRouter de mentira
 tools/paths.mjs     onde ficam o código (APP_ROOT) e os seus dados (DATA_DIR / VM_DATA_DIR)
 server/server.mjs   servidor embutido do app instalado (site + /local-api + proxy)
 electron/           janela, bandeja, menu e atualizador automático do app desktop
 src/desktop/        avisos de atualização e tela "O que há de novo"
 .github/workflows/release.yml  gera e publica o instalador a cada tag vX.Y.Z
+.github/workflows/ci.yml       lint + build + testes em cada pull request
+docs/               análises e registros de mudanças grandes
 ```
 
 **Adicionar modelos:** em *Configurações → Sincronizar modelos* o app importa todos os modelos de vídeo da OpenRouter
@@ -203,3 +232,5 @@ parâmetros que cada modelo aceita). Para fixar um modelo com valores próprios,
 - `npm run dist` — gera o instalador do Windows em `release/`
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (com o mesmo proxy para a OpenRouter)
+- `npm test` — testes automáticos (não gastam nada)
+- `npm run check` — lint + build + testes (o mesmo que o GitHub confere em cada pull request)

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Registra o servidor MCP do VideoMaking no Claude Desktop (Windows/macOS/Linux)
 // e mostra o comando para o Claude Code. Faz backup do arquivo de configuração antes.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ROOT } from './core.mjs'
 import { DATA_DIR } from './paths.mjs'
@@ -37,6 +37,20 @@ function candidates() {
   return existing.length ? existing : list.slice(0, 1)
 }
 
+/** Guarda só os 3 backups mais novos (antes cada clique em "Conectar" deixava mais um arquivo para sempre). */
+function pruneBackups(file, keep = 3) {
+  try {
+    const prefix = `${basename(file)}.backup-`
+    const old = readdirSync(dirname(file))
+      .filter((f) => f.startsWith(prefix))
+      .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)))
+      .slice(keep)
+    for (const f of old) rmSync(join(dirname(file), f), { force: true })
+  } catch {
+    /* não é importante */
+  }
+}
+
 export function connect(log = console.log) {
   let ok = 0
   for (const file of candidates()) {
@@ -44,6 +58,7 @@ export function connect(log = console.log) {
     let cfg = {}
     if (existsSync(file)) {
       copyFileSync(file, `${file}.backup-${Date.now()}`)
+      pruneBackups(file)
       try {
         cfg = JSON.parse(readFileSync(file, 'utf8') || '{}')
       } catch {

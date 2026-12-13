@@ -83,3 +83,6 @@
 .viewtabs button:hover { color: var(--text); }
 .viewtabs button.on { background: var(--grad); color: #fff; }
 .canvas[hidden] { display: none; }
+
+/* enquanto o Estúdio (carregado sob demanda) chega */
+.studio-loading { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: var(--fs-sm); }

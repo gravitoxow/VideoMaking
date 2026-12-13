@@ -12,6 +12,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { BUILTIN_MODELS, DEFAULT_MODEL_ID, type VideoModelSpec } from './models'
 import { DEFAULT_BASE_URL } from './openrouter'
+import { deleteMedia } from './media'
 import type { SpendSummary } from './localApi'
 import {
   GEN_INPUTS,
@@ -43,7 +44,7 @@ export interface DialogRequest {
   resolve: (ok: boolean) => void
 }
 
-export type SettingsTab = 'key' | 'credits' | 'claude' | 'models' | 'app'
+export type SettingsTab = 'key' | 'credits' | 'claude' | 'models' | 'storage' | 'app'
 
 interface Snapshot {
   nodes: AppNode[]
@@ -208,6 +209,7 @@ export const useStore = create<State>()(
       dialogReq: null,
       dialog: (r) =>
         new Promise<boolean>((resolve) => {
+          get().dialogReq?.resolve(false)
           set({
             dialogReq: {
               ...r,
@@ -238,6 +240,8 @@ export const useStore = create<State>()(
       confirmReq: null,
       ask: (r) =>
         new Promise<boolean>((resolve) => {
+          // um pedido novo substitui o anterior: o anterior conta como "Cancelar" (antes ficava pendurado para sempre)
+          get().confirmReq?.resolve(false)
           set({
             confirmReq: {
               ...r,
@@ -341,7 +345,12 @@ export const useStore = create<State>()(
       setBaseUrl: (baseUrl) => set({ baseUrl: baseUrl.trim() || DEFAULT_BASE_URL }),
       setSyncedModels: (syncedModels) => set({ syncedModels }),
       addHistory: (h) => set({ history: [h, ...get().history] }),
-      removeHistory: (id) => set({ history: get().history.filter((h) => h.id !== id) }),
+      removeHistory: (id) => {
+        const item = get().history.find((h) => h.id === id)
+        set({ history: get().history.filter((h) => h.id !== id) })
+        // apaga o arquivo também, se nada mais usa (antes o vídeo ficava ocupando espaço para sempre)
+        if (item && !referencedMedia().has(item.mediaId)) void deleteMedia(item.mediaId)
+      },
       setGalleryOpen: (galleryOpen) => set({ galleryOpen }),
       setGalleryTab: (galleryTab) => set({ galleryTab }),
       setShareKeyWithTools: (shareKeyWithTools) => set({ shareKeyWithTools }),
@@ -370,6 +379,23 @@ export const useStore = create<State>()(
     },
   ),
 )
+
+/** Todos os arquivos ainda em uso: nós do canvas, galeria e passos do desfazer/refazer. */
+export function referencedMedia(): Set<string> {
+  const { nodes, history, past, future } = useStore.getState()
+  const ids = new Set<string>()
+  const fromNodes = (list: AppNode[]) => {
+    for (const n of list) {
+      const d = n.data as Record<string, unknown> & { mediaId?: string; result?: { mediaId?: string } }
+      if (typeof d.mediaId === 'string') ids.add(d.mediaId)
+      if (typeof d.result?.mediaId === 'string') ids.add(d.result.mediaId)
+    }
+  }
+  fromNodes(nodes)
+  for (const s of [...past, ...future]) fromNodes(s.nodes)
+  for (const h of history) ids.add(h.mediaId)
+  return ids
+}
 
 function createsCycle(edges: AppEdge[], source: string, target: string) {
   // ligar source -> target cria ciclo se target já alcança source

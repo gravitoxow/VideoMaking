@@ -1,4 +1,4 @@
-// Ponte com a API local do Vite (vite.config.ts): vídeos gerados pela CLI/Claude e a chave compartilhada.
+// Ponte com a API local (tools/localApi.mjs): vídeos gerados pela CLI/Claude, chave compartilhada e controle de gastos.
 
 export interface ExternalVideo {
   id: string
@@ -64,6 +64,8 @@ export interface SpendSummary {
   perVideo: number
   confirmAbove: number
   remaining: number
+  /** envios de hoje com preço desconhecido (ainda sem custo real) */
+  unknownToday?: number
 }
 
 export async function getSpend(): Promise<SpendSummary | null> {
@@ -75,31 +77,69 @@ export async function getSpend(): Promise<SpendSummary | null> {
   }
 }
 
-/** Confere limites antes de gastar. Retorna mensagem de erro, ou null se pode seguir (ou se a API local não existe). */
+async function post(path: string, body: unknown): Promise<Response> {
+  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+}
+
+/** true quando a resposta NÃO é da API local (site hospedado sem o servidor do app: volta o index.html ou 404). */
+async function noLocalApi(r: Response) {
+  if (r.status === 404) return true
+  return !(r.headers.get('content-type') ?? '').includes('application/json')
+}
+
+/**
+ * Confere limites antes de gastar. Retorna mensagem de erro, ou null se pode seguir.
+ * Desde a 0.4.0 "falha fechado": se a API local existe mas não respondeu direito, NÃO libera o envio
+ * (antes qualquer erro liberava, e o limite diário deixava de valer). Sem API local (site hospedado) segue
+ * só com a confirmação de custo, como antes.
+ */
 export async function checkSpend(usd: number | null, count = 1): Promise<string | null> {
   try {
-    const r = await fetch('/local-api/spend/check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usd, count }),
-    })
+    const r = await post('/local-api/spend/check', { usd, count })
+    if (r.ok) return null
     if (r.status === 409) return ((await r.json()) as { error: string }).error
-    return null
+    if (await noLocalApi(r)) return null
+    return `Não consegui conferir os limites de gasto (erro ${r.status}). Por segurança nada foi enviado; tente de novo.`
   } catch {
-    return null
+    return 'Não consegui falar com o servidor do app para conferir os limites de gasto. Por segurança nada foi enviado.'
   }
 }
 
-export async function recordSpend(usd: number | null, job_id: string, model: string) {
+export type Reservation = { ok: true; id: string | null } | { ok: false; error: string }
+
+/** Reserva o valor no registro de gastos ANTES de enviar (mesma trava do Claude e da CLI). */
+export async function reserveSpend(usd: number | null, model: string): Promise<Reservation> {
   try {
-    await fetch('/local-api/spend/record', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usd, job_id, model }),
-    })
+    const r = await post('/local-api/spend/reserve', { usd, model })
+    if (r.ok) return { ok: true, id: ((await r.json()) as { reservation: string }).reservation }
+    if (r.status === 409) return { ok: false, error: ((await r.json()) as { error: string }).error }
+    if (await noLocalApi(r)) return { ok: true, id: null }
+    return { ok: false, error: `Não consegui reservar o valor no controle de gastos (erro ${r.status}). Nada foi enviado.` }
+  } catch {
+    return { ok: false, error: 'Não consegui falar com o servidor do app para reservar o valor. Por segurança nada foi enviado.' }
+  }
+}
+
+async function quiet(path: string, body: unknown) {
+  try {
+    await post(path, body)
   } catch {
     /* sem API local */
   }
+}
+
+/** Envio aceito: a reserva vira o gasto deste job. */
+export const commitSpend = (reservation: string | null, job_id: string) => reservation && quiet('/local-api/spend/commit', { reservation, job_id })
+/** A OpenRouter recusou o pedido (nada foi criado): devolve a reserva. */
+export const releaseSpend = (reservation: string | null) => reservation && quiet('/local-api/spend/release', { reservation })
+/** A conexão caiu no envio: o vídeo pode existir, a reserva continua contando. */
+export const uncertainSpend = (reservation: string | null, reason: string) => reservation && quiet('/local-api/spend/uncertain', { reservation, reason })
+/** Troca a estimativa pelo custo real cobrado. */
+export const settleSpend = (job_id: string, usd: number | undefined) => usd != null && Number.isFinite(usd) && quiet('/local-api/spend/settle', { job_id, usd })
+
+/** Antigo (0.3.x): registrar depois de enviar. Mantido para compatibilidade. */
+export async function recordSpend(usd: number | null, job_id: string, model: string) {
+  await quiet('/local-api/spend/record', { usd, job_id, model })
 }
 
 export async function saveLimits(l: { daily: number; perVideo: number; confirmAbove: number }): Promise<SpendSummary | null> {

@@ -1,7 +1,8 @@
 // API HTTP do Estúdio (usada pelo app React). Só aceita conexões do próprio computador.
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { recordSpendFor, writeEnvValue } from '../core.mjs'
+import { readJsonBody, sendFile, sendJson } from '../http.mjs'
 import { describeModels, findModel, fit, loadVideoModels, priceFor, cachedModels } from './videoModels.mjs'
 import * as director from './director.mjs'
 import { ROLE_OF } from './director.mjs'
@@ -12,30 +13,8 @@ import { addSpend, createProject, deleteProject, dirOf, listProjects, loadProjec
 import { assertBudget, genRefImage, genStartFrame, isActive, newShotId, pause, reconcile, start } from './runner.mjs'
 import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
 
-const json = (res, status, body) => {
-  res.statusCode = status
-  res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify(body))
-}
-
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []
-    let n = 0
-    req.on('data', (c) => {
-      n += c.length
-      if (n > 40e6) reject(new Error('arquivo grande demais'))
-      else chunks.push(c)
-    })
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
-      } catch (e) {
-        reject(e)
-      }
-    })
-  })
-}
+const json = sendJson
+const readBody = (req) => readJsonBody(req, 40e6)
 
 const FRAME_MODES = ['start_image', 'prev_last', 'none']
 
@@ -203,6 +182,34 @@ async function directorAction(id, action, body) {
 }
 
 const EDITABLE_REF = ['name', 'kind', 'description', 'lock', 'imagePrompt']
+
+/** Acha um item ou explica o que faltou (antes dava "Cannot set properties of undefined"). */
+function must(list, pred, what) {
+  const it = list.find(pred)
+  if (!it) throw new Error(`${what} não existe mais (a página pode estar desatualizada: recarregue).`)
+  return it
+}
+const refOf = (p, code) => must(p.refs, (x) => x.code === code, `A referência ${code}`)
+const shotOf = (p, sid) => must(p.shots, (x) => x.id === sid, 'Este bloco')
+
+/** Valida a edição de um bloco com as mesmas regras de um bloco novo (≤15 s, modo de quadro conhecido, refs existentes). */
+function cleanShotPatch(body, p) {
+  const codes = new Set(p.refs.map((r) => r.code))
+  const out = {}
+  for (const k of EDITABLE_SHOT) {
+    if (body[k] === undefined) continue
+    const v = body[k]
+    if (k === 'duration') out.duration = Math.max(2, Math.min(15, Math.round(Number(v) || 10)))
+    else if (k === 'frameMode') {
+      if (!FRAME_MODES.includes(v)) throw new Error(`Modo de quadro inicial desconhecido: ${v}`)
+      out.frameMode = v
+    } else if (k === 'refs') out.refs = (Array.isArray(v) ? v : []).map(String).filter((c) => codes.has(c))
+    else if (k === 'startImage') out.startImage = v && typeof v === 'object' ? { prompt: String(v.prompt ?? ''), refs: (Array.isArray(v.refs) ? v.refs : []).map(String).filter((c) => codes.has(c)) } : undefined
+    else if (k === 'audio') out.audio = !!v
+    else out[k] = String(v ?? '')
+  }
+  return out
+}
 const EDITABLE_SHOT = ['title', 'summary', 'scene', 'duration', 'refs', 'frameMode', 'startImage', 'continuityNote', 'prompt', 'audio', 'dialogue', 'postNotes']
 
 function saveDataUrl(id, folder, name, dataUrl) {
@@ -277,22 +284,7 @@ const MIME = { '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '
 function serveFile(req, res, id, rel, download) {
   const file = safePath(id, rel)
   if (!existsSync(file) || !statSync(file).isFile()) return json(res, 404, { error: 'arquivo não encontrado' })
-  const size = statSync(file).size
-  res.setHeader('Content-Type', MIME[extname(file).toLowerCase()] || 'application/octet-stream')
-  res.setHeader('Accept-Ranges', 'bytes')
-  res.setHeader('Cache-Control', 'no-cache')
-  if (download) res.setHeader('Content-Disposition', `attachment; filename="${file.split(/[\\/]/).pop()}"`)
-  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/)
-  if (range) {
-    const a = range[1] ? Number(range[1]) : 0
-    const b = range[2] ? Number(range[2]) : size - 1
-    res.statusCode = 206
-    res.setHeader('Content-Range', `bytes ${a}-${b}/${size}`)
-    res.setHeader('Content-Length', b - a + 1)
-    return createReadStream(file, { start: a, end: b }).pipe(res)
-  }
-  res.setHeader('Content-Length', size)
-  createReadStream(file).pipe(res)
+  return sendFile(req, res, file, { contentType: MIME[extname(file).toLowerCase()] || 'application/octet-stream', download })
 }
 
 /** Devolve true se tratou a requisição. */
@@ -362,14 +354,14 @@ export async function handle(req, res, url) {
       const act = path[4]
       if (!code && m === 'POST') {
         patchProject(id, (p) => {
-          const c = String(body.code || 'NOVO').toUpperCase().replace(/[^A-Z0-9-]/g, '')
+          const c = String(body.code || 'NOVO').toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'NOVO'
           if (p.refs.some((r) => r.code === c)) throw new Error(`Já existe uma referência ${c}.`)
           p.refs.push({ code: c, kind: body.kind || 'character', name: body.name || c, description: '', lock: '', imagePrompt: '' })
         })
       } else if (code && !act && m === 'PUT') {
         patchProject(id, (p) => {
-          const r = p.refs.find((x) => x.code === code)
-          for (const k of EDITABLE_REF) if (body[k] !== undefined) r[k] = body[k]
+          const r = refOf(p, code)
+          for (const k of EDITABLE_REF) if (body[k] !== undefined) r[k] = k === 'kind' ? (['character', 'location', 'prop'].includes(body.kind) ? body.kind : r.kind) : String(body[k] ?? '')
         })
       } else if (code && !act && m === 'DELETE') {
         busy()
@@ -379,13 +371,14 @@ export async function handle(req, res, url) {
         })
       } else if (code && act === 'upload' && m === 'POST') {
         const as = body.as === 'base' ? 'baseImage' : 'image'
+        refOf(loadProject(id), code)
         const rel = saveDataUrl(id, 'assets', `${code}-${as}-${Date.now().toString(36)}`, body.dataUrl)
-        patchProject(id, (p) => (p.refs.find((x) => x.code === code)[as] = rel))
+        patchProject(id, (p) => (refOf(p, code)[as] = rel))
       } else if (code && act === 'generate' && m === 'POST') {
         busy()
         await genRefImage(id, code)
       } else if (code && act === 'clear' && m === 'POST') {
-        patchProject(id, (p) => delete p.refs.find((x) => x.code === code).image)
+        patchProject(id, (p) => delete refOf(p, code).image)
       } else return json(res, 404, { error: 'rota desconhecida' })
     } else if (sub === 'shots') {
       const sid = path[3]
@@ -396,12 +389,15 @@ export async function handle(req, res, url) {
         busy()
         patchProject(id, (p) => {
           const by = new Map(p.shots.map((s) => [s.id, s]))
-          p.shots = body.ids.map((x) => by.get(x)).filter(Boolean)
+          const ids = Array.isArray(body.ids) ? body.ids : []
+          const next = ids.map((x) => by.get(x)).filter(Boolean)
+          // blocos que não vieram na lista vão para o fim (nunca some um bloco já pago por um pedido incompleto)
+          p.shots = [...next, ...p.shots.filter((x) => !next.includes(x))]
         })
       } else if (sid && !act && m === 'PUT') {
         patchProject(id, (p) => {
-          const s = p.shots.find((x) => x.id === sid)
-          for (const k of EDITABLE_SHOT) if (body[k] !== undefined) s[k] = body[k]
+          const s = shotOf(p, sid)
+          Object.assign(s, cleanShotPatch(body, p))
           if (body.frameMode && body.frameMode !== 'start_image') delete s.startFrame
         })
       } else if (sid && !act && m === 'DELETE') {
@@ -411,8 +407,9 @@ export async function handle(req, res, url) {
         busy()
         await genStartFrame(id, sid)
       } else if (sid && act === 'upload-start' && m === 'POST') {
+        shotOf(loadProject(id), sid)
         const rel = saveDataUrl(id, 'frames', `${sid}-start-up-${Date.now().toString(36)}`, body.dataUrl)
-        patchProject(id, (p) => Object.assign(p.shots.find((x) => x.id === sid), { startFrame: rel, startStatus: 'done' }))
+        patchProject(id, (p) => Object.assign(shotOf(p, sid), { startFrame: rel, startStatus: 'done' }))
       } else return json(res, 404, { error: 'rota desconhecida' })
     } else if (sub === 'budget' && m === 'POST') {
       busy()

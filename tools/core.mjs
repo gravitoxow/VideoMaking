@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 import { APP_ROOT, ENV_PATH, OUTPUTS_DIR } from './paths.mjs'
-import { checkBudget, recentDuplicate, recordSpend, requestHash } from './spend.mjs'
+import { readEnvFile, writeEnvValue } from './env.mjs'
+import { commitReservation, markReservationUncertain, recentDuplicate, recordSpend, releaseReservation, requestHash, reserve, settleSpend } from './spend.mjs'
 
 export const ROOT = APP_ROOT
 export const OUTPUTS = OUTPUTS_DIR
@@ -11,25 +12,8 @@ export const ENV_FILE = ENV_PATH
 
 // ---------------- configuração ----------------
 
-export function readEnvFile() {
-  if (!existsSync(ENV_FILE)) return {}
-  const out = {}
-  for (const line of readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
-    if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, '')
-  }
-  return out
-}
-
-export function writeEnvValue(key, value) {
-  const env = readEnvFile()
-  if (value) env[key] = value
-  else delete env[key]
-  const body = Object.entries(env)
-    .map(([k, v]) => `${k}=${v}`)
-    .join('\n')
-  writeFileSync(ENV_FILE, `# Gerado pelo VideoMaking. Não comite este arquivo.\n${body}\n`)
-}
+// Leitura/gravação do .env.local ficam em env.mjs (uma cópia só, com proteção contra quebra de linha).
+export { readEnvFile, writeEnvValue }
 
 export function config() {
   const env = { ...readEnvFile(), ...process.env }
@@ -122,20 +106,34 @@ export function estimateCost(resolution, seconds, modelId = HAPPYWAN.id) {
 }
 
 /**
- * Único ponto que envia um job pago. Aplica: limite por vídeo, limite diário e bloqueio de
+ * Único ponto que envia um job pago (CLI, Claude e Estúdio). Aplica: limite por vídeo, limite diário e bloqueio de
  * pedido duplicado (mesmo pedido nos últimos 15 min). Nunca tenta reenviar sozinho.
+ * Desde a 0.4.0 o valor é RESERVADO no registro antes do envio (dois envios em paralelo não furam o limite)
+ * e só é devolvido se a OpenRouter recusar o pedido (nada foi criado).
  */
 export async function startGeneration(o, { force = false } = {}) {
   const body = buildRequest(o)
-  const estimate = o.estimate ?? estimateCost(body.resolution, body.duration, body.model)
+  const estimate = o.estimate !== undefined ? o.estimate : estimateCost(body.resolution, body.duration, body.model)
   const hash = requestHash(body)
   if (!force) {
     const dup = recentDuplicate(hash)
     if (dup?.job_id) return { duplicateOf: dup.job_id, body, estimate }
   }
-  checkBudget(estimate)
-  const job = await submit(body)
-  recordSpend({ usd: estimate, job_id: job.id, source: o.source ?? 'cli', hash, model: body.model })
+  const reservation = reserve({ usd: estimate, hash, model: body.model, source: o.source ?? 'cli' })
+  let job
+  try {
+    job = await submit(body)
+  } catch (e) {
+    // Resposta de erro da OpenRouter = o job não foi criado. Sem resposta (rede caiu) = pode ter sido criado.
+    if (e?.status) releaseReservation(reservation)
+    else markReservationUncertain(reservation, e?.message)
+    throw e
+  }
+  if (!job?.id) {
+    markReservationUncertain(reservation, 'resposta sem id de job')
+    throw new Error('A OpenRouter respondeu sem o id do job. Confira em openrouter.ai/activity antes de tentar de novo.')
+  }
+  commitReservation(reservation, job.id)
   return { job, body, estimate }
 }
 
@@ -281,6 +279,8 @@ export async function follow(jobId, meta, { onProgress, intervalMs = Number(proc
       continue
     }
     if (job.status === 'completed') {
+      // troca a estimativa pelo custo real no registro de gastos do dia
+      if (Number.isFinite(job.usage?.cost)) settleSpend(jobId, job.usage.cost)
       const already = listOutputs(500).find((r) => r.job_id === jobId)
       if (already) return already
       onProgress?.({ status: 'downloading', progress: 100 })

@@ -1,6 +1,6 @@
 // VideoMaking · app desktop (Electron). Abre uma janela própria, sobe o servidor embutido
 // (site + API local + proxy da OpenRouter) e cuida das atualizações automáticas.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -9,6 +9,33 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const APP_DIR = join(HERE, '..')
 const PORT = Number(process.env.VM_PORT) || 47831 // fixa: o endereço guarda seus fluxos e a chave dentro do app
 const ICON = join(APP_DIR, 'build', 'icon.png')
+const ORIGIN = `http://127.0.0.1:${PORT}`
+
+/**
+ * true só para páginas do próprio app. Antes era `url.startsWith('http://127.0.0.1:47831')`, que também aceitava
+ * endereços como http://127.0.0.1:47831@site-qualquer.com (o "127.0.0.1:47831" vira usuário:senha e o site é outro),
+ * e esse site teria acesso à ponte do app (inclusive à chave salva).
+ */
+function isAppUrl(url) {
+  try {
+    return new URL(url).origin === ORIGIN
+  } catch {
+    return false
+  }
+}
+
+const isWebUrl = (url) => /^https?:\/\//i.test(String(url))
+
+// Permissões do navegador interno: só o que o app usa (copiar texto e tela cheia do vídeo).
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen'])
+
+/** IPC só responde a páginas do próprio app. */
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isAppUrl(event.senderFrame?.url ?? '')) throw new Error('origem não permitida')
+    return fn(...args)
+  })
+}
 
 app.setAppUserModelId('com.videomaking.app')
 
@@ -80,17 +107,21 @@ if (!app.requestSingleInstanceLock()) {
     })
     if (b.maximized) win.maximize()
     win.once('ready-to-show', () => win.show())
-    win.loadURL(`http://127.0.0.1:${PORT}/`)
+    win.loadURL(`${ORIGIN}/`)
     win.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/.test(url)) shell.openExternal(url)
+      if (isWebUrl(url) && !isAppUrl(url)) shell.openExternal(url)
       return { action: 'deny' }
     })
     win.webContents.on('will-navigate', (e, url) => {
-      if (!url.startsWith(`http://127.0.0.1:${PORT}`)) {
+      if (!isAppUrl(url)) {
         e.preventDefault()
-        if (/^https?:/.test(url)) shell.openExternal(url)
+        if (isWebUrl(url)) shell.openExternal(url)
       }
     })
+    win.webContents.on('will-redirect', (e, url) => {
+      if (!isAppUrl(url)) e.preventDefault()
+    })
+    win.webContents.on('will-attach-webview', (e) => e.preventDefault())
     win.on('close', () => {
       try {
         writeFileSync(boundsFile(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }))
@@ -153,6 +184,11 @@ if (!app.requestSingleInstanceLock()) {
       return
     }
 
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      callback(ALLOWED_PERMISSIONS.has(permission) && isAppUrl(wc.getURL()))
+    })
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED_PERMISSIONS.has(permission) && isAppUrl(origin ?? ''))
+
     const { createUpdater } = await import('./updates.mjs')
     updater = createUpdater({
       onState: (s) => win?.webContents.send('vm:update-state', s),
@@ -161,18 +197,18 @@ if (!app.requestSingleInstanceLock()) {
         server?.close()
       },
     })
-    ipcMain.handle('vm:info', () => ({ version: app.getVersion(), dataDir, update: updater.state }))
-    ipcMain.handle('vm:check-update', () => updater.check())
-    ipcMain.handle('vm:install-update', () => updater.install())
-    ipcMain.handle('vm:whats-new', () => updater.whatsNew())
-    ipcMain.handle('vm:dismiss-whats-new', () => updater.dismissWhatsNew())
+    handle('vm:info', () => ({ version: app.getVersion(), dataDir, update: updater.state }))
+    handle('vm:check-update', () => updater.check())
+    handle('vm:install-update', () => updater.install())
+    handle('vm:whats-new', () => updater.whatsNew())
+    handle('vm:dismiss-whats-new', () => updater.dismissWhatsNew())
     // A chave salva em .env.local (feita pelo app antigo ou pela CLI) volta para a tela sozinha.
-    ipcMain.handle('vm:get-key', async () => {
+    handle('vm:get-key', async () => {
       const { readEnvFile } = await import(pathToFileURL(join(APP_DIR, 'tools', 'core.mjs')).href)
       return readEnvFile().OPENROUTER_API_KEY ?? null
     })
-    ipcMain.handle('vm:open-data', openData)
-    ipcMain.handle('vm:connect-claude', connectClaude)
+    handle('vm:open-data', openData)
+    handle('vm:connect-claude', connectClaude)
 
     buildMenus()
     createWindow()
