@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../lib/store'
-import { call, useStudio, type Project } from './api'
+import { call, useStudio, type LintIssue, type Project } from './api'
 
 /** Roda uma ação do Estúdio mostrando "ocupado" e avisando erros em português. */
 export function useAct() {
@@ -25,7 +25,9 @@ export function useAct() {
 export function useApi() {
   const project = useStudio((s) => s.project)
   const set = useStudio((s) => s.set)
-  const { busy, act } = useAct()
+  const { busy: local, act } = useAct()
+  // ocupado aqui OU no servidor (outra janela, piloto automático, o app reabriu no meio do Diretor)
+  const busy = local ?? project?.busy ?? null
   const id = project?.id
   const run = (label: string, method: string, path: string, body?: unknown) =>
     act(label, async () => {
@@ -65,6 +67,49 @@ export function TextField({ value, onSave, area, rows = 4, placeholder, mono }: 
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'bad' | 'ok'; children: ReactNode }) {
   return <div className={`st-notice ${tone}`}>{children}</div>
+}
+
+const SEV = { alta: 'Grave', media: 'Atenção', baixa: 'Dica' } as const
+
+/** Lista de problemas da checagem automática (grátis, sem IA). */
+export function LintList({ issues, onOpen, empty }: { issues: LintIssue[]; onOpen?: (id: string) => void; empty?: ReactNode }) {
+  if (!issues.length) return empty ? <div className="st-lint ok">{empty}</div> : null
+  return (
+    <div className="st-lint">
+      {issues.map((x, k) => (
+        <div key={`${x.code}-${x.id}-${k}`} className={`st-issue ${x.severity}`}>
+          <span className={`st-sev ${x.severity}`}>{SEV[x.severity]}</span>
+          <div>
+            {x.shot > 0 ? (
+              <button className="st-linkbtn" onClick={() => x.id && onOpen?.(x.id)}>
+                Bloco {x.shot}
+              </button>
+            ) : (
+              <b>Projeto</b>
+            )}{' '}
+            · {x.problem} <em>→ {x.fix}</em>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Aviso de etapa desatualizada (ex.: o roteiro mudou depois da bíblia), com botão para dispensar. */
+export function StaleNotice({ p, which }: { p: Project; which: 'bible' | 'shots' }) {
+  const { run } = useApi()
+  const msg = p.stale?.[which]
+  if (!msg) return null
+  return (
+    <Notice tone="warn">
+      <div className="st-banner">
+        <span>{msg}</span>
+        <button className="btn btn--sm" onClick={() => run('Salvando', 'PUT', '/fields', { dismissStale: which })}>
+          Já conferi
+        </button>
+      </div>
+    </Notice>
+  )
 }
 
 export const usd = (n: number | null | undefined) => (n == null ? '—' : `$${n.toFixed(2)}`)

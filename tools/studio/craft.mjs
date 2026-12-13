@@ -49,6 +49,19 @@ Cada bloco tem um frameMode:
   porque ele pode virar o primeiro quadro do próximo. Se o próximo bloco é "prev_last", escreva o final do bloco pensando nisso.
 - Mudou o plano de câmera na história (campo/contracampo)? Isso é corte: use start_image ou none, não prev_last.
 
+# Linguagem de cinema (o que faz o curta parecer profissional, não "vídeo de IA")
+- Gancho nos primeiros 3–5 s (uma imagem estranha, uma pergunta, um perigo). Final com uma IMAGEM marcante; não explique.
+- Uma ideia por cena. Personagem com um desejo claro e um obstáculo visível; a virada acontece em ação, não em fala.
+- Gramática de cena: plano de situação (onde estamos) → plano médio (a ação) → close (a emoção). Varie o tamanho do
+  plano entre blocos seguidos; dois blocos iguais em sequência parecem erro.
+- Eixo (regra dos 180°) e direção de tela: quem anda para a direita continua para a direita no bloco seguinte; olhares
+  se cruzam (um olha para a esquerda, o outro para a direita).
+- Corte na ação: termine um bloco no meio de um gesto claro e comece o próximo completando o gesto ("prev_last").
+- Luz, hora do dia e clima são da CENA: mudou a luz, é outra cena ("start_image").
+- O campo "scene" é o nome EXATO da cena (copie igual em todos os blocos da mesma cena): o app usa isso para checar
+  a continuidade.
+- Som conta metade da história: anote em "postNotes" os sons, silêncios e a música de cada momento.
+
 # Como escrever o prompt de um bloco (HappyWan)
 Formato: linha geral (gênero/olhar/clima) → referências com papel → planos com tempo "Shot 1 [0-4s] ..." cobrindo o bloco inteiro
 sem buracos (2–4 planos de 2–6 s) → fala ("The man says: \\"...\\"" + "Lip sync") ou "No dialogue." → som/música só se o áudio estiver ligado

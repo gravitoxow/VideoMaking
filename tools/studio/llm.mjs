@@ -28,8 +28,9 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
   }
   const j = await res.json()
   const text = j.choices?.[0]?.message?.content
+  const finish = j.choices?.[0]?.finish_reason ?? j.choices?.[0]?.native_finish_reason ?? null
   if (!text) throw new Error('O Diretor não devolveu texto. Tente de novo ou troque o modelo nas configurações do Estúdio.')
-  return { text: String(text).trim(), cost: j.usage?.cost ?? null }
+  return { text: String(text).trim(), cost: j.usage?.cost ?? null, truncated: finish === 'length' || finish === 'max_tokens' }
 }
 
 /**
@@ -61,6 +62,8 @@ export async function chatJson(opts) {
   try {
     return { data: parseJson(first.text), cost: first.cost }
   } catch {
+    // resposta cortada no limite de tamanho: pedir "conserte o JSON" não adianta (e cobraria de novo)
+    if (first.truncated) throw Object.assign(new Error('A resposta do Diretor foi cortada por ser longa demais. Tente de novo; se repetir, peça um filme mais curto ou troque o modelo do Diretor.'), { cost: first.cost })
     const base = opts.messages ?? [
       { role: 'system', content: opts.system },
       { role: 'user', content: opts.user },

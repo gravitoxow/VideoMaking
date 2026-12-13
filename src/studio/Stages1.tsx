@@ -1,7 +1,7 @@
 import { Lightbulb, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { call, fileUrl, readFileAsDataUrl, useStudio, type Project, type Ref } from './api'
-import { Field, Notice, Spin, StageFooter, TextField, useApi } from './ui'
+import { Field, Notice, Spin, StageFooter, StaleNotice, TextField, useApi } from './ui'
 
 const approve = (run: ReturnType<typeof useApi>['run'], stage: string, next: string) => async () => {
   await run('Salvando', 'PUT', '/fields', { approved: { [stage]: true } })
@@ -31,15 +31,23 @@ export function IdeaStage({ p }: { p: Project }) {
           </Field>
           <Field label="Duração alvo">
             <select value={p.idea.targetSeconds} onChange={(e) => save({ targetSeconds: Number(e.target.value) })}>
-              {[30, 45, 60, 90, 120, 180, 300, 600].map((s) => (
+              {[...new Set([30, 45, 60, 90, 120, 180, 300, 600, p.idea.targetSeconds])].sort((a, b) => a - b).map((s) => (
                 <option key={s} value={s}>
-                  {s < 60 ? `${s} segundos` : `${s / 60} min`}
+                  {s < 60 ? `${s} segundos` : `${Math.round(s / 6) / 10} min`.replace('.', ',')}
                 </option>
               ))}
             </select>
           </Field>
           <Field label="Tom / gênero" hint="ex.: suspense, fofo, ficção científica">
             <TextField value={p.idea.tone} onSave={(v) => save({ tone: v })} />
+          </Field>
+          <Field label="Falas" hint="Idioma do que os personagens dizem">
+            <select value={p.idea.language || 'pt-BR'} onChange={(e) => save({ language: e.target.value })}>
+              <option value="pt-BR">Português</option>
+              <option value="en">Inglês</option>
+              <option value="es">Espanhol</option>
+              <option value="none">Sem falas (só imagem e som)</option>
+            </select>
           </Field>
         </div>
         <Field label="Sua ideia" wide>
@@ -80,6 +88,18 @@ export function IdeaStage({ p }: { p: Project }) {
             <b>{p.idea.logline}</b>
             {p.idea.premise && <p>{p.idea.premise}</p>}
           </div>
+        )}
+        {!!p.idea.suggestedSeconds && p.idea.suggestedSeconds !== p.idea.targetSeconds && (
+          <Notice>
+            <div className="st-banner">
+              <span>
+                O Diretor acha que esta história funciona melhor com ~{p.idea.suggestedSeconds < 60 ? `${p.idea.suggestedSeconds} s` : `${Math.round(p.idea.suggestedSeconds / 6) / 10} min`} (agora: {p.idea.targetSeconds < 60 ? `${p.idea.targetSeconds} s` : `${p.idea.targetSeconds / 60} min`}).
+              </span>
+              <button className="btn btn--sm" onClick={() => save({ targetSeconds: p.idea.suggestedSeconds ?? p.idea.targetSeconds })}>
+                Usar a sugestão
+              </button>
+            </div>
+          </Notice>
         )}
         {p.idea.warnings?.map((w) => (
           <Notice key={w} tone="warn">
@@ -145,6 +165,11 @@ function RefCard({ p, r }: { p: Project; r: Ref }) {
     <div className="st-ref">
       <div className="st-ref__head">
         <span className="st-code">{r.code}</span>
+        {r.imageOutdated && (
+          <span className="st-chip warn" data-tip="A descrição mudou depois que a imagem foi feita. Refaça a imagem na etapa Imagens.">
+            imagem desatualizada
+          </span>
+        )}
         <select value={r.kind} onChange={(e) => put({ kind: e.target.value as Ref['kind'] })}>
           <option value="character">Personagem</option>
           <option value="location">Cenário</option>
@@ -183,6 +208,7 @@ export function BibleStage({ p }: { p: Project }) {
   const [code, setCode] = useState('')
   return (
     <div className="st-stack">
+      <StaleNotice p={p} which="bible" />
       <div className="st-card">
         <h3>Estilo do filme</h3>
         <p className="st-sub">Uma linha de visual que vale para tudo (lente, luz, paleta). Entra em todas as imagens.</p>

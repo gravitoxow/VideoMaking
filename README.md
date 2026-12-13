@@ -152,11 +152,15 @@ Etapas, cada uma com status visível na barra do topo:
 2. **Roteiro**: escrito para blocos de ≤15 s; revisão "script doctor"; reescrita com notas.
 3. **Personagens e cenários**: bíblia com códigos (TEO, QUARTO...), descrição fixa em inglês e foto-base opcional para manter o rosto.
 4. **Shots**: blocos de ≤15 s com o *modo de primeiro quadro* de cada um: **último quadro do bloco anterior** (continuação direta),
-   **imagem de partida** (quadro composto com as referências) ou **só referências**. O supervisor de continuidade audita a lista.
+   **imagem de partida** (quadro composto com as referências) ou **só referências**. A **checagem automática** (grátis, a cada
+   mudança) aponta erros de continuidade antes de gastar; a revisão do Diretor (IA) cuida do que é subjetivo. Cada bloco tem a
+   **prévia do prompt final** (o app garante descrição fixa, estilo e "Avoid:" em todos).
 5. **Imagens**: referências e quadros de partida gerados por API (OpenRouter ou Google AI Studio/Gemini) ou enviados por você.
-6. **Vídeos**: piloto automático em ordem, extrai o último quadro de cada bloco (ffmpeg) e encadeia sozinho.
-7. **Edição**: junta os blocos (padroniza tamanho e som, fade, trilha opcional).
-8. **Thumb e YouTube**: título, descrição, tags, thumbnail 1280x720, trailer (cortes escolhidos pelo Diretor).
+6. **Vídeos**: piloto automático em ordem; extrai o quadro mais nítido do fim de cada bloco (ffmpeg) e encadeia sozinho.
+7. **Edição**: junta os blocos emendando no quadro exato, com corte/fusão/fade para preto, cartelas, trilha com ducking,
+   volume padrão do YouTube (-14 LUFS) e legendas `.srt` das falas.
+8. **Thumb e YouTube**: título, descrição, tags, thumbnail 1280x720 (IA ou grátis a partir de um quadro do filme, com título
+   escrito), trailer editável e checklist de publicação (inclui o aviso de conteúdo sintético do YouTube).
 
 **Modelos do Diretor por etapa.** Ideias, rascunho do roteiro, revisões e texto do YouTube usam o Gemini Flash mais novo (barato); o roteiro final, a bíblia e os shots usam o Claude Sonnet mais novo. Em *Configurações do Estúdio* há três perfis (Barato, Equilibrado, Máxima qualidade com Opus) e, em "Escolher modelos um por um", dá para trocar cada papel vendo o preço aproximado.
 
@@ -164,8 +168,11 @@ Etapas, cada uma com status visível na barra do topo:
 
 **Autonomia com segurança.** O Estúdio só gera depois que você aprova **um orçamento do projeto** (etapas Imagens/Vídeos). Aí ele
 gera sozinho até o limite. Continuam valendo: limite diário e por vídeo (`tools/spend.mjs`), bloqueio de pedido duplicado (15 min),
-**nunca reenvia sozinho** (se um bloco falha ele para; "Refazer" é clique seu e cobra de novo) e, por padrão, **pausa depois do 1º
-bloco** para você aprovar o visual. Se o app fechar no meio de um vídeo, ao continuar ele acompanha o MESMO job (não paga de novo).
+**nunca reenvia sozinho** (se um bloco falha ele para; "Refazer" é clique seu e cobra de novo; "Tentar de novo" é grátis quando
+nada foi cobrado) e, por padrão, **pausa depois do 1º bloco** para você aprovar o visual. Se o app fechar no meio de um vídeo, ao
+continuar ele acompanha o MESMO job (não paga de novo); se fechar bem no envio, o bloco fica como "envio incerto" para você
+conferir em openrouter.ai/activity antes de refazer. Só uma ação paga roda por vez em cada projeto. Detalhes em
+[docs/estudio-0.5.md](docs/estudio-0.5.md).
 
 **Onde ficam os arquivos:** `studio/<projeto>/` (roteiro, imagens, clipes, `final/`), ignorado pelo git. A chave do Gemini (opcional)
 fica em `.env.local`. **Como pegar a chave do Gemini:** aistudio.google.com/apikey → *Criar chave de API* → colar em
@@ -185,6 +192,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | Diretor com modelos por etapa (Gemini Flash para ideias/rascunhos; Sonnet para roteiro final, bíblia e shots; perfis Barato/Equilibrado/Máximo) | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | App desktop instalável para Windows com atualização automática (Electron + electron-updater, servidor embutido, GitHub Releases, "O que há de novo") | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | 0.4.0 · Análise completa e melhorias: segurança da API local e do app desktop, reserva de gastos com trava entre processos, custo real, preço ao vivo para CLI/Claude, vídeo pago nunca se perde, aba Arquivos, Estúdio sob demanda, 37 testes + CI ([detalhes](docs/analise-e-melhorias-0.4.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
+| 0.5.0 · Estúdio de curtas caprichado: continuidade no quadro exato, prompt final com descrição fixa e estilo, checagem grátis antes de gastar, edição com ducking e -14 LUFS, legendas, thumbnail grátis, trailer editável, nenhum caminho de cobrança dupla, 57 testes ([detalhes](docs/estudio-0.5.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 
 ## Arquitetura
 
