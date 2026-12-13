@@ -3,23 +3,46 @@
 //  - nada é gerado sem orçamento aprovado pelo Gabriel; o total do projeto nunca passa do limite;
 //  - continuam valendo o limite diário e por vídeo (tools/spend.mjs) e o bloqueio de pedido duplicado;
 //  - NUNCA reenvia sozinho: se algo falha, para e avisa; reenviar só por clique do Gabriel;
-//  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo).
+//  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo);
+//  - (0.5.0) uma operação por projeto por vez: dois cliques, duas janelas ou o piloto + um clique manual não
+//    geram (nem cobram) a mesma coisa duas vezes.
+import { copyFileSync, existsSync, linkSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OUTPUTS, follow, recordSpendFor, startGeneration } from '../core.mjs'
 import { checkBudget } from '../spend.mjs'
-import { extractLastFrame } from './edit.mjs'
+import { buildVideoPrompt } from './continuity.mjs'
+import { extractBestLastFrame } from './edit.mjs'
 import { generateImage, refPromptFor } from './images.mjs'
-import { addSpend, copyInto, dirOf, fixSpend, loadProject, newId, patchProject, remaining, saveAsset, setRun } from './project.mjs'
+import { addSpend, dirOf, fixSpend, loadProject, newId, patchProject, remaining, saveAsset, setRun } from './project.mjs'
 import { getSettings } from './settings.mjs'
 import { findModel, fit, loadVideoModels, priceFor } from './videoModels.mjs'
 
-const active = new Map() // id -> { pause: boolean, task: string }
+// id -> { kind: 'auto' | 'op', label, pause, task, startedAt }
+const active = new Map()
 
-export const isActive = (id) => active.has(id)
+/** O piloto automático está rodando neste projeto? */
+export const isActive = (id) => active.get(id)?.kind === 'auto'
+/** Qualquer operação (piloto, Diretor, imagem avulsa, montagem) em andamento: devolve o rótulo ou null. */
+export const busyLabel = (id) => active.get(id)?.label ?? null
 
 export function pause(id) {
   const a = active.get(id)
-  if (a) a.pause = true
+  if (a?.kind === 'auto') a.pause = true
+}
+
+/**
+ * Roda uma operação avulsa (Diretor, imagem, thumbnail, montagem) com a trava do projeto.
+ * Recusa se já houver outra: é isso que impede pagar duas vezes por um clique duplo ou duas janelas abertas.
+ */
+export async function runOp(id, label, fn) {
+  const cur = active.get(id)
+  if (cur) throw new Error(cur.kind === 'auto' ? 'Há uma geração em andamento neste projeto. Pause primeiro.' : `Espere terminar: ${cur.label}.`)
+  active.set(id, { kind: 'op', label, startedAt: Date.now() })
+  try {
+    return await fn()
+  } finally {
+    active.delete(id)
+  }
 }
 
 class Stop extends Error {}
@@ -43,6 +66,16 @@ function setItem(id, kind, key, patch) {
   })
 }
 
+/** Liga (hard link) em vez de copiar: o clipe aparece na Galeria e no projeto sem ocupar o dobro do disco. */
+function linkInto(src, dst) {
+  rmSync(dst, { force: true })
+  try {
+    linkSync(src, dst)
+  } catch {
+    copyFileSync(src, dst)
+  }
+}
+
 // ---------------- imagens ----------------
 
 export async function genRefImage(id, code) {
@@ -58,7 +91,7 @@ export async function genRefImage(id, code) {
     const rel = saveAsset(id, 'assets', `${code}-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       const x = q.refs.find((y) => y.code === code)
-      Object.assign(x, { image: rel, status: 'done', error: '' })
+      Object.assign(x, { image: rel, status: 'done', error: '', imageOutdated: false })
       const usd = img.cost ?? s.imageCostUsd
       addSpend(q, 'image', usd, `Imagem ${code}`)
       recordSpendFor(usd, `studio-img-${id}-${code}-${Date.now()}`, s.imageProvider)
@@ -73,9 +106,25 @@ function numbered(codes, p) {
   return codes.map((c) => p.refs.find((r) => r.code === c)).filter((r) => r?.image)
 }
 
+/** Prompt da imagem de partida: o quadro pedido + quem é cada referência (com a descrição fixa) + o look do filme. */
+export function startFramePrompt(sh, refs, p) {
+  const legend = refs.map((r, i) => `Reference image ${i + 1} is ${r.name} (${r.kind})${r.lock ? `: ${r.lock.trim().replace(/\.$/, '')}` : ''}.`).join(' ')
+  return [
+    sh.startImage?.prompt || sh.summary,
+    legend,
+    "Keep each character's face, hair, age and clothing exactly identical to their reference image and keep the location identical to its reference.",
+    `Single cinematic still frame, aspect ratio ${p.idea.aspect}, faces clearly visible, natural poses, sharp focus.`,
+    p.style.look ? `Style: ${p.style.look.trim().replace(/\.$/, '')}.` : '',
+    'No text, no subtitles, no watermark, no logos.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export async function genStartFrame(id, shotId) {
-  let p = loadProject(id)
+  const p = loadProject(id)
   const sh = p.shots.find((x) => x.id === shotId)
+  if (!sh) throw new Error('Bloco não encontrado (recarregue a página).')
   const s = getSettings()
   assertBudget(p, s.imageCostUsd)
   const wanted = sh.startImage?.refs?.length ? sh.startImage.refs : sh.refs
@@ -84,12 +133,10 @@ export async function genStartFrame(id, shotId) {
   if (missing.length) throw new Error(`Faltam as imagens de referência: ${missing.join(', ')}. Gere as imagens antes.`)
   setItem(id, 'shot', shotId, { startStatus: 'running', error: '' })
   try {
-    const legend = refs.map((r, i) => `Reference image ${i + 1} is ${r.name} (${r.kind}).`).join(' ')
-    const prompt = `${sh.startImage?.prompt || sh.summary}\n${legend} Keep each character's face, hair and clothing exactly identical to their reference image and keep the location identical to its reference. Single cinematic still frame, aspect ratio ${p.idea.aspect}. ${p.style.look}. No text, no subtitles, no watermark.`
-    const img = await generateImage({ prompt, refPaths: refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
+    const img = await generateImage({ prompt: startFramePrompt(sh, refs, p), refPaths: refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
     const rel = saveAsset(id, 'frames', `${shotId}-start-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
-      Object.assign(q.shots.find((x) => x.id === shotId), { startFrame: rel, startStatus: 'done' })
+      Object.assign(q.shots.find((x) => x.id === shotId), { startFrame: rel, startStatus: 'done', error: '' })
       const usd = img.cost ?? s.imageCostUsd
       addSpend(q, 'image', usd, `Quadro inicial: ${sh.title}`)
       recordSpendFor(usd, `studio-start-${id}-${shotId}-${Date.now()}`, s.imageProvider)
@@ -102,12 +149,20 @@ export async function genStartFrame(id, shotId) {
 
 // ---------------- vídeo ----------------
 
-function resolvePrompt(sh, refs, hasFirst, all = []) {
-  const idx = new Map(refs.map((r, i) => [r.code, i + 1]))
-  const names = new Map(all.map((r) => [r.code, r.name]))
-  let t = (sh.prompt || '').replace(/\[\[([A-Z0-9-]+)\]\]/g, (_, c) => (idx.has(c) ? `Image ${idx.get(c)}` : names.get(c) ?? c))
-  if (hasFirst && !/^continue from the first frame/i.test(t)) t = `Continue from the first frame. ${t}`
-  return t
+/** O que vai ser enviado para um bloco (prompt final, referências, primeiro quadro). Usado também na pré-visualização. */
+export function planShot(p, sh, spec) {
+  const order = p.shots.indexOf(sh)
+  const canFirst = !spec || spec.frames.includes('first_frame')
+  const canRefs = !spec || spec.refImages !== 0
+  let first = null
+  if (sh.frameMode !== 'none' && canFirst) {
+    if (sh.frameMode === 'prev_last') first = { kind: 'prev_last', rel: p.shots[order - 1]?.lastFrame ?? null }
+    else if (sh.frameMode === 'start_image') first = { kind: 'start_image', rel: sh.startFrame ?? null }
+  }
+  const all = numbered(sh.refs, p)
+  const sent = canRefs ? all.slice(0, spec?.refImages || all.length) : []
+  const prompt = buildVideoPrompt(sh, { sent, all: p.refs, style: p.style, hasFirst: !!first })
+  return { order, first, sent, prompt, canFirst, canRefs, all }
 }
 
 export async function genShot(id, shotId, { redo = false } = {}) {
@@ -120,60 +175,60 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const spec = findModel(model)
   const fitted = fit(spec, { duration: sh.duration, resolution: p.budget.resolution })
   const res = fitted.resolution
-  if (spec?.aspects?.length && !spec.aspects.includes(p.idea.aspect)) throw new Error(`O modelo ${spec.name} não aceita o formato ${p.idea.aspect} (aceita: ${spec.aspects.join(', ')}). Escolha outro modelo de vídeo ou mude o formato na etapa Ideia.`)
-  const canFirst = !spec || spec.frames.includes('first_frame')
-  const canRefs = !spec || spec.refImages !== 0
-  const clipRel = `clips/${String(order + 1).padStart(2, '0')}-${sh.id}.mp4`
+  const fail = (msg, extra = {}) => {
+    setItem(id, 'shot', shotId, { status: 'error', error: msg, errorAt: Date.now(), uncertain: false, ...extra })
+    return new Error(msg)
+  }
+  if (spec?.aspects?.length && !spec.aspects.includes(p.idea.aspect)) throw fail(`O modelo ${spec.name} não aceita o formato ${p.idea.aspect} (aceita: ${spec.aspects.join(', ')}). Escolha outro modelo de vídeo ou mude o formato na etapa Ideia.`)
 
-  let jobId = redo ? null : sh.jobId
+  let jobId = redo || sh.jobFailed ? null : sh.jobId
   if (!jobId) {
-    // frame inicial
-    let first = null
     const warnings = [...fitted.warnings]
-    if (sh.frameMode !== 'none' && !canFirst) warnings.push('este modelo não aceita quadro inicial: sem continuidade por quadro')
-    else if (sh.frameMode === 'prev_last') {
+    if (sh.frameMode === 'prev_last') {
       const prev = p.shots[order - 1]
-      if (!prev || prev.status !== 'done' || !prev.lastFrame) throw new Error(`O bloco ${order + 1} usa o último quadro do anterior, mas o bloco anterior ainda não foi gerado.`)
-      first = abs(id, prev.lastFrame)
-    } else if (sh.frameMode === 'start_image') {
-      if (!sh.startFrame) {
-        await genStartFrame(id, shotId)
-        p = loadProject(id)
-      }
-      first = abs(id, p.shots[order].startFrame)
+      if (!prev || prev.status !== 'done' || !prev.lastFrame) throw fail(`O bloco ${order + 1} usa o último quadro do anterior, mas o bloco anterior ainda não foi gerado.`)
+    } else if (sh.frameMode === 'start_image' && !sh.startFrame) {
+      await genStartFrame(id, shotId)
+      p = loadProject(id)
     }
-    const all = numbered(sh.refs, p)
-    const missing = sh.refs.filter((c) => !all.some((r) => r.code === c))
-    if (missing.length) throw new Error(`Faltam imagens de referência: ${missing.join(', ')}.`)
-    if (!canRefs && all.length) warnings.push('este modelo não aceita imagens de referência: o rosto depende só do quadro inicial')
-    const refs = canRefs ? all.slice(0, spec?.refImages || all.length) : []
+    const cur = p.shots[order]
+    const plan = planShot(p, cur, spec)
+    if (cur.frameMode !== 'none' && !plan.canFirst) warnings.push('este modelo não aceita quadro inicial: sem continuidade por quadro')
+    const missing = cur.refs.filter((c) => !plan.all.some((r) => r.code === c))
+    if (missing.length) throw fail(`Faltam imagens de referência: ${missing.join(', ')}.`)
+    if (!plan.canRefs && plan.all.length) warnings.push('este modelo não aceita imagens de referência: o rosto depende só do quadro inicial')
     const est = priceFor(model, res, fitted.duration)
-    assertBudget(p, est)
+    try {
+      assertBudget(p, est)
+    } catch (e) {
+      throw fail(e.message)
+    }
     const opts = {
       title: `${p.title} · bloco ${order + 1}`,
-      prompt: resolvePrompt(sh, refs, !!first, p.refs),
+      prompt: plan.prompt,
       model,
       duration: fitted.duration,
       resolution: res,
       estimate: est,
       aspectRatio: p.idea.aspect,
-      audio: !!sh.audio && p.budget.audio && (spec?.audio ?? true),
-      firstFrame: first,
-      references: refs.map((r) => ({ path: abs(id, r.image), kind: 'image' })),
+      audio: !!cur.audio && p.budget.audio && (spec?.audio ?? true),
+      firstFrame: plan.first?.rel ? abs(id, plan.first.rel) : null,
+      references: plan.sent.map((r) => ({ path: abs(id, r.image), kind: 'image' })),
       source: 'studio',
     }
-    setItem(id, 'shot', shotId, { status: 'running', error: '', progress: 0, detail: 'enviando', cost: null })
+    setItem(id, 'shot', shotId, { status: 'running', error: '', progress: 0, detail: 'enviando', cost: null, uncertain: false, jobFailed: false })
     let r
     try {
       r = await startGeneration(opts, { force: redo })
     } catch (e) {
-      setItem(id, 'shot', shotId, { status: 'error', error: e.message })
-      throw e
+      // e.status = a OpenRouter respondeu com erro: nada foi criado nem cobrado.
+      // Sem status (a conexão caiu no envio): o job PODE ter sido criado. Nunca tentamos de novo sozinhos.
+      throw fail(e.status ? e.message : `A conexão caiu durante o envio do bloco ${order + 1}. O vídeo pode ter sido criado e cobrado: confira em openrouter.ai/activity antes de tentar de novo.`, { uncertain: !e.status })
     }
     jobId = r.job?.id ?? r.duplicateOf
     patchProject(id, (q) => {
       const x = q.shots.find((y) => y.id === shotId)
-      Object.assign(x, { jobId, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model })
+      Object.assign(x, { jobId, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model, resolution: res })
       if (r.job) addSpend(q, 'video', est, `Bloco ${order + 1}: ${sh.title}`, { key: `shot-${shotId}-${jobId}` })
     })
   } else {
@@ -185,43 +240,71 @@ export async function genShot(id, shotId, { redo = false } = {}) {
       onProgress: (pr) => setItem(id, 'shot', shotId, { progress: pr.progress ?? 0, detail: String(pr.status ?? '') }),
     })
     const src = rec.path || join(OUTPUTS, rec.file)
-    copyInto(id, 'clips', clipRel.split('/')[1], src)
-    const lastRel = `frames/${sh.id}-last.png`
-    await extractLastFrame(abs(id, clipRel), abs(id, lastRel))
+    const tag = String(jobId).replace(/[^A-Za-z0-9]/g, '').slice(-10) || Date.now().toString(36)
+    const clipRel = `clips/${String(order + 1).padStart(2, '0')}-${sh.id}-${tag}.mp4`
+    linkInto(src, abs(id, clipRel))
+    const lastRel = `frames/${sh.id}-last-${tag}.png`
+    const last = await extractBestLastFrame(abs(id, clipRel), abs(id, lastRel))
+    let oldClip = null
     patchProject(id, (q) => {
-      Object.assign(q.shots.find((y) => y.id === shotId), { status: 'done', clip: clipRel, lastFrame: lastRel, cost: rec.cost ?? null, error: '', progress: 100, detail: '' })
+      const x = q.shots.find((y) => y.id === shotId)
+      if (!x) return
+      oldClip = x.clip && x.clip !== clipRel ? x.clip : null
+      const prevLast = x.lastFrame
+      Object.assign(x, { status: 'done', clip: clipRel, clipAt: Date.now(), lastFrame: lastRel, lastFrameAt: last.at, clipDuration: last.duration, cost: rec.cost ?? null, error: '', progress: 100, detail: '', stale: false, edited: false, uncertain: false, jobFailed: false })
       if (rec.cost != null) fixSpend(q, `shot-${shotId}-${jobId}`, rec.cost)
+      // refazer um bloco muda o último quadro dele: os blocos seguintes encadeados (já gerados) não casam mais
+      if (prevLast && prevLast !== lastRel) {
+        const i = q.shots.indexOf(x)
+        for (let k = i + 1; k < q.shots.length && q.shots[k].frameMode === 'prev_last'; k++) {
+          if (q.shots[k].status === 'done') q.shots[k].stale = true
+          break // só o vizinho direto usa este quadro; os de depois dependem do vizinho
+        }
+      }
     })
+    if (oldClip) rmSync(abs(id, oldClip), { force: true }) // a versão anterior continua na Galeria (outputs/)
   } catch (e) {
-    setItem(id, 'shot', shotId, { status: 'error', error: e.message })
+    // terminal = o provedor encerrou o job (falhou, cancelou, expirou): "Continuar" não adianta, só "Refazer".
+    setItem(id, 'shot', shotId, { status: 'error', error: e.message, errorAt: Date.now(), jobFailed: !!e.terminal })
     throw e
   }
 }
 
 // ---------------- laço do piloto automático ----------------
 
-function nextStep(p, task) {
+function nextStep(p, task, startedAt) {
   if (task === 'images') {
-    const r = p.refs.find((x) => !x.image && x.status !== 'error')
+    const r = p.refs.find((x) => !x.image && (x.status !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (r) return { kind: 'ref', code: r.code, label: `Imagem ${r.code}` }
-    const s = p.shots.find((x) => x.frameMode === 'start_image' && !x.startFrame && x.startStatus !== 'error')
+    const s = p.shots.find((x) => x.frameMode === 'start_image' && !x.startFrame && (x.startStatus !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (s) return { kind: 'start', shotId: s.id, label: `Quadro inicial: ${s.title}` }
     return null
   }
   const i = p.shots.findIndex((x) => x.status !== 'done')
   if (i < 0) return null
-  if (p.shots[i].status === 'error' && !p.shots[i].jobId) return { kind: 'blocked', label: `Bloco ${i + 1} falhou` }
-  return { kind: 'shot', shotId: p.shots[i].id, n: i + 1, label: `Bloco ${i + 1}: ${p.shots[i].title}` }
+  const s = p.shots[i]
+  if (s.status === 'error') {
+    if (s.uncertain) return { kind: 'blocked', label: `Bloco ${i + 1}: a conexão caiu no envio. Confira em openrouter.ai/activity e use "Refazer" só se o vídeo não estiver lá` }
+    if (s.jobFailed) return { kind: 'blocked', label: `Bloco ${i + 1}: o provedor não conseguiu gerar (${s.error}). Ajuste o prompt e clique em "Refazer"` }
+    // erro antes de enviar (orçamento, imagem faltando…): só tenta de novo se você clicou depois do erro
+    if (!s.jobId && (s.errorAt ?? 0) >= startedAt) return { kind: 'blocked', label: `Bloco ${i + 1} falhou: ${s.error}` }
+  }
+  return { kind: 'shot', shotId: s.id, n: i + 1, label: `Bloco ${i + 1}: ${s.title}` }
 }
 
 export function start(id, task, { redoShot } = {}) {
-  if (active.has(id)) throw new Error('Já existe uma geração em andamento neste projeto.')
-  const st = { pause: false, task }
+  const cur = active.get(id)
+  if (cur) throw new Error(cur.kind === 'auto' ? 'Já existe uma geração em andamento neste projeto.' : `Espere terminar: ${cur.label}.`)
+  // sem orçamento aprovado nem começa (antes o piloto ligava e só parava no primeiro item)
+  const p0 = loadProject(id)
+  if (!p0.budget.approvedAt || !(p0.budget.limit > 0)) throw new Error('Aprove o orçamento do projeto antes de gerar (etapas Imagens ou Vídeos).')
+  const st = { kind: 'auto', pause: false, task, label: task === 'images' ? 'Gerando imagens' : 'Gerando vídeos', startedAt: Date.now() }
   active.set(id, st)
-  patchProject(id, (p) => setRun(p, 'running', task === 'images' ? 'Gerando imagens' : 'Gerando vídeos', task))
+  patchProject(id, (p) => setRun(p, 'running', st.label, task))
   ;(async () => {
     try {
       if (redoShot) {
+        st.label = 'Refazendo bloco'
         patchProject(id, (p) => setRun(p, 'running', 'Refazendo bloco', task))
         await genShot(id, redoShot, { redo: true })
         patchProject(id, (p) => setRun(p, 'idle', 'Bloco refeito', task))
@@ -230,12 +313,13 @@ export function start(id, task, { redoShot } = {}) {
       for (;;) {
         if (st.pause) throw new Stop('Pausado por você')
         const p = loadProject(id)
-        const step = nextStep(p, task)
+        const step = nextStep(p, task, st.startedAt)
         if (!step) {
           patchProject(id, (q) => setRun(q, 'done', task === 'images' ? 'Imagens prontas' : 'Todos os blocos prontos', task))
           return
         }
-        if (step.kind === 'blocked') throw new Error(`${step.label}. Corrija e use "Refazer bloco" (isso gera de novo e cobra de novo).`)
+        if (step.kind === 'blocked') throw new Error(`${step.label}.`)
+        st.label = step.label
         patchProject(id, (q) => setRun(q, 'running', step.label, task))
         if (step.kind === 'ref') await genRefImage(id, step.code)
         else if (step.kind === 'start') await genStartFrame(id, step.shotId)
@@ -261,12 +345,37 @@ export function start(id, task, { redoShot } = {}) {
   })()
 }
 
-/** Ao abrir um projeto cujo piloto "estava rodando" mas o servidor reiniciou, mostra como interrompido. */
+/**
+ * Ao abrir um projeto cujo piloto "estava rodando" mas o servidor reiniciou, mostra como interrompido.
+ * (0.5.0) Também tira o "Gerando…" eterno dos blocos e imagens que estavam em andamento, e marca como "incerto"
+ * um bloco que caiu durante o envio (o job pode ter sido criado): ele não é reenviado sozinho no Continuar.
+ * Devolve true se mudou algo (quem chama grava).
+ */
 export function reconcile(p) {
-  if (p.run.state === 'running' && !active.has(p.id)) {
-    p.run = { state: 'paused', detail: 'Interrompido (o app foi fechado). Clique em Continuar: o bloco em andamento é retomado sem pagar de novo.', updatedAt: Date.now() }
+  if (active.has(p.id)) return false
+  let changed = false
+  if (p.run.state === 'running') {
+    p.run = { state: 'paused', detail: 'Interrompido (o app foi fechado). Clique em Continuar: o bloco em andamento é retomado sem pagar de novo.', task: p.run.task, updatedAt: Date.now() }
+    changed = true
   }
-  return p
+  for (const s of p.shots) {
+    if (s.status === 'running') {
+      changed = true
+      if (s.jobId) Object.assign(s, { status: 'todo', detail: 'interrompido: será retomado sem pagar de novo' })
+      else Object.assign(s, { status: 'error', uncertain: true, errorAt: Date.now(), detail: '', error: 'O app fechou durante o envio deste bloco. Confira em openrouter.ai/activity se o vídeo foi criado antes de usar "Refazer".' })
+    }
+    if (s.startStatus === 'running') {
+      s.startStatus = 'error'
+      changed = true
+    }
+  }
+  for (const r of p.refs)
+    if (r.status === 'running') {
+      Object.assign(r, { status: 'error', error: 'Interrompido (o app foi fechado).', errorAt: Date.now() })
+      changed = true
+    }
+  return changed
 }
 
 export const newShotId = () => `s${newId()}`
+export const hasFile = (id, rel) => !!rel && existsSync(abs(id, rel))

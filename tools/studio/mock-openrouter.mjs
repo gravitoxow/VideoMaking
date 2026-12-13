@@ -15,9 +15,14 @@ const colors = ['red', 'blue', 'green', 'orange', 'purple', 'teal']
 let jobN = 0
 const jobs = new Map()
 
-async function makeClip(n) {
-  const f = join(dir, `clip${n}.mp4`)
-  await run(['-f', 'lavfi', '-i', `color=c=${colors[n % colors.length]}:s=640x360:d=3:r=24`, '-f', 'lavfi', '-i', 'sine=frequency=440:d=3', '-vf', `drawbox=x=${20 + n * 40}:y=100:w=80:h=80:color=white:t=fill`, '-shortest', '-pix_fmt', 'yuv420p', f])
+// MOCK_FAIL_JOB=2 faz o 2º vídeo falhar no provedor (para testar o "Refazer").
+const FAIL_JOB = Number(process.env.MOCK_FAIL_JOB) || 0
+
+/** Clipe com a duração pedida, movimento e som (para a montagem, o último quadro e as emendas serem testáveis). */
+async function makeClip(n, seconds = 3) {
+  const d = Math.max(1, Math.min(45, Number(seconds) || 3))
+  const f = join(dir, `clip${n}-${d}.mp4`)
+  await run(['-f', 'lavfi', '-i', `color=c=${colors[n % colors.length]}:s=640x360:d=${d}:r=24`, '-f', 'lavfi', '-i', `sine=frequency=${220 + n * 110}:d=${d}`, '-vf', `drawbox=x='mod(t*120+${n * 40},560)':y=140:w=80:h=80:color=white:t=fill`, '-shortest', '-pix_fmt', 'yuv420p', f])
   return readFileSync(f)
 }
 
@@ -25,9 +30,9 @@ const IDEAS = { ideas: [{ title: 'A Última Luz', logline: 'Um robô guarda a ú
 const BIBLE = { style: { look: 'Cinematic 35mm, warm tungsten light, soft grain, muted teal-orange palette', negative: 'Avoid: subtitles, text, watermarks, extra fingers' }, refs: [
   { code: 'BOLT', kind: 'character', name: 'Bolt', description: 'Robô zelador, gentil.', lock: 'A small rusty maintenance robot with round glass eyes and a yellow antenna', imagePrompt: 'A small rusty maintenance robot with round glass eyes, yellow antenna' },
   { code: 'RUA', kind: 'location', name: 'Rua vazia', description: 'Rua deserta à noite.', lock: 'An empty rainy street at night with one working street lamp', imagePrompt: 'Empty rainy street at night, one working street lamp' } ] }
-const shot = (t, mode, dur) => ({ title: t, summary: `Resumo de ${t}`, scene: 'Rua', duration: dur, refs: ['BOLT', 'RUA'], frameMode: mode, startImage: mode === 'start_image' ? { prompt: 'Bolt under the lamp, wide', refs: ['BOLT', 'RUA'] } : undefined, continuityNote: 'Mesma cena.', prompt: `Cinematic night short. The robot [[BOLT]] in the street [[RUA]]. Shot 1 [0-6s] Close on the robot. Shot 2 [6-${dur}s] It looks up. No dialogue. Avoid: text.`, audio: false, dialogue: '', postNotes: 'Trilha suave.' })
-const SHOTS = { shots: [shot('Abertura', 'start_image', 10), shot('Olhar', 'prev_last', 8), shot('Luz', 'prev_last', 12)], notes: 'ok' }
-const PUBLISH = { youtubeTitle: 'A Última Luz | Curta feito com IA', description: 'Um robô e a última lâmpada.\nFeito com IA.', tags: ['curta', 'ia'], hashtags: '#curta #ia', thumbPrompt: 'Robot under a lamp, dramatic', thumbRefs: ['BOLT'], trailerPlan: [{ shot: 1, from: 0, to: 2 }, { shot: 2, from: 0.5, to: 2.5 }, { shot: 3, from: 0, to: 2 }], pinnedComment: 'Gostou?' }
+const shot = (t, mode, dur, extra = {}) => ({ title: t, summary: `Resumo de ${t}`, scene: 'Rua à noite', duration: dur, refs: ['BOLT', 'RUA'], frameMode: mode, startImage: mode === 'start_image' ? { prompt: 'Bolt under the lamp, wide', refs: ['BOLT', 'RUA'] } : undefined, continuityNote: 'Mesma cena.', prompt: `Cinematic night short, melancholic. The robot [[BOLT]] in the street [[RUA]]. Block "${t}". Shot 1 [0-${Math.round(dur / 2)}s] Close on the robot polishing the lamp glass, slow push in, 50mm. Shot 2 [${Math.round(dur / 2)}-${dur}s] It looks up at the flickering light, static camera. No dialogue. Avoid: text.`, audio: false, dialogue: '', postNotes: 'Trilha suave.', ...extra })
+const SHOTS = { shots: [shot('Abertura', 'start_image', 10), shot('Olhar', 'prev_last', 8), shot('Luz', 'prev_last', 12, { audio: true, dialogue: 'Ainda não. Só mais uma noite.' })], notes: 'ok', more: false }
+const PUBLISH = { youtubeTitle: 'A Última Luz | Curta feito com IA', description: 'Um robô e a última lâmpada.\nFeito com IA.', tags: ['curta', 'ia'], hashtags: '#curta #ia', thumbPrompt: 'Robot under a lamp, dramatic', thumbText: 'A ÚLTIMA LUZ', thumbRefs: ['BOLT'], trailerPlan: [{ shot: 1, from: 0, to: 2 }, { shot: 2, from: 0.5, to: 2.5 }, { shot: 3, from: 0, to: 2 }], pinnedComment: 'Gostou?' }
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
@@ -61,9 +66,20 @@ createServer(async (req, res) => {
     if (pick(/propor 3 ideias/)) out = JSON.stringify(IDEAS)
     else if (pick(/título \+ logline/)) out = JSON.stringify({ title: 'A Última Luz', logline: 'Um robô guarda a última lâmpada.', premise: 'Premissa.', tone: 'melancólico', suggestedSeconds: 30, warnings: [] })
     else if (pick(/BÍBLIA de personagens/)) out = JSON.stringify(BIBLE)
-    else if (pick(/SHOT LIST completa/)) out = JSON.stringify(SHOTS)
+    else if (pick(/montar a SHOT LIST/)) {
+      // filmes longos: devolve em lotes (como o Diretor de verdade), para testar o "more"
+      const target = Number(sys.match(/duração-alvo: ~(\d+)s/)?.[1]) || 30
+      const have = Number(sys.match(/continuando do bloco (\d+)/)?.[1] ?? 1) - 1
+      if (target <= 40) out = JSON.stringify(SHOTS)
+      else {
+        const total = Math.ceil(target / 10)
+        const n = Math.min(12, total - have)
+        const list = Array.from({ length: n }, (_, k) => shot(`Bloco ${have + k + 1}`, have + k === 0 || (have + k) % 3 === 0 ? 'start_image' : 'prev_last', 10))
+        out = JSON.stringify({ shots: list, notes: 'lote', more: have + n < total })
+      }
+    }
     else if (pick(/auditar a shot list/)) out = JSON.stringify({ ok: false, issues: [{ shot: 3, severity: 'media', problem: 'Três blocos encadeados.', fix: 'Reancorar com start_image.' }], summary: 'Quase lá.' })
-    else if (pick(/você agora é o EDITOR/)) out = JSON.stringify({ clips: [{ shot: 1, from: 0, to: null, transition: 'cut' }, { shot: 2, from: 0, to: 2.5, transition: 'dissolve', transitionSec: 0.5 }, { shot: 3, from: 0, to: null, transition: 'fade', transitionSec: 0.5 }], titleCard: { text: 'A Última Luz', sub: 'um curta feito com IA', seconds: 2 }, endCard: { text: 'Fim', sub: '', seconds: 2 }, fade: 0.5, music: { mood: 'piano suave', volume: 0.2 }, notes: 'Cortes secos na continuidade.' })
+    else if (pick(/você agora é o EDITOR/)) out = JSON.stringify({ clips: [{ shot: 1, from: 0, to: null, transition: 'cut' }, { shot: 2, from: 0, to: null, transition: 'cut' }, { shot: 3, from: 0, to: null, transition: 'fade', transitionSec: 0.5 }], titleCard: { text: 'A Última Luz', sub: 'um curta feito com IA', seconds: 2 }, endCard: { text: 'Fim', sub: '', seconds: 2 }, fade: 0.5, music: { mood: 'piano suave', volume: 0.2 }, notes: 'Cortes secos na continuidade.' })
     else if (pick(/pacote de lançamento/)) out = '```json\n' + JSON.stringify(PUBLISH) + '\n```'
     else if (pick(/script doctor/)) out = '- Forte: imagem central.\n- Fraco: ritmo.'
     else out = 'TÍTULO\n\nCENA 1 — RUA — NOITE\nBolt olha para a lâmpada.\n'
@@ -71,7 +87,7 @@ createServer(async (req, res) => {
   }
   if (url.pathname.endsWith('/videos') && req.method === 'POST') {
     const id = `job${++jobN}`
-    jobs.set(id, { polls: 0, n: jobN })
+    jobs.set(id, { polls: 0, n: jobN, duration: body.duration, fail: jobN === FAIL_JOB })
     return j({ id, status: 'pending', polling_url: `/videos/${id}` })
   }
   const m = url.pathname.match(/\/videos\/([^/]+)(\/content)?$/)
@@ -79,12 +95,13 @@ createServer(async (req, res) => {
     const job = jobs.get(m[1])
     if (!job) return j({ error: { message: 'not found' } }, 404)
     if (m[2]) {
-      const buf = await makeClip(job.n)
+      const buf = await makeClip(job.n, job.duration)
       res.setHeader('Content-Type', 'video/mp4')
       return res.end(buf)
     }
     job.polls++
-    return j(job.polls < 2 ? { id: m[1], status: 'in_progress', progress: 40 } : { id: m[1], status: 'completed', urls: ['x'], usage: { cost: 0.5 } })
+    if (job.polls >= 2 && job.fail) return j({ id: m[1], status: 'failed', error: { message: 'mock: o provedor recusou este vídeo' } })
+    return j(job.polls < 2 ? { id: m[1], status: 'in_progress', progress: 40 } : { id: m[1], status: 'completed', urls: ['x'], usage: { cost: Math.round(0.05 * (job.duration || 10) * 100) / 100 } })
   }
   j({ error: { message: 'mock: rota desconhecida' } }, 404)
 }).listen(4010, () => console.log('mock OpenRouter em http://localhost:4010'))

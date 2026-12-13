@@ -24,6 +24,16 @@ export interface Ref {
   baseImage?: string
   status?: string
   error?: string
+  imageOutdated?: boolean
+}
+
+export interface LintIssue {
+  shot: number
+  id: string | null
+  severity: 'alta' | 'media' | 'baixa'
+  code: string
+  problem: string
+  fix: string
 }
 
 export interface Shot {
@@ -51,13 +61,25 @@ export interface Shot {
   jobId?: string
   cost?: number | null
   estimate?: number
+  clipAt?: number
+  lastFrameAt?: number
+  clipDuration?: number
+  warnings?: string[]
+  /** erro no envio sem resposta: o vídeo pode ter sido criado */
+  uncertain?: boolean
+  /** o provedor encerrou o job (falhou/cancelou/expirou) */
+  jobFailed?: boolean
+  /** o bloco anterior foi refeito: o primeiro quadro não casa mais */
+  stale?: boolean
+  /** mudou depois de gerado (precisa Refazer para valer) */
+  edited?: boolean
 }
 
 export interface Project {
   id: string
   title: string
   updatedAt: number
-  idea: { text: string; aspect: string; targetSeconds: number; tone: string; language: string; logline: string; premise?: string; warnings?: string[] }
+  idea: { text: string; aspect: string; targetSeconds: number; tone: string; language: string; logline: string; premise?: string; warnings?: string[]; suggestedSeconds?: number | null }
   script: string
   scriptReview?: string
   style: { look: string; negative: string }
@@ -69,16 +91,28 @@ export interface Project {
   budget: { limit: number; approvedAt: number | null; resolution: string; audio: boolean; reviewFirst: boolean; reviewEach: boolean; firstApproved?: boolean }
   spendLog: { at: number; kind: string; usd: number; what: string }[]
   run: { state: 'idle' | 'running' | 'paused' | 'review' | 'error' | 'done'; detail: string; task?: 'images' | 'videos'; updatedAt: number }
-  publish: { youtubeTitle: string; description: string; tags: string[]; hashtags: string; thumbPrompt: string; thumbRefs: string[]; trailerPlan: { shot: number; from: number; to: number }[]; pinnedComment: string }
+  publish: { youtubeTitle: string; description: string; tags: string[]; hashtags: string; thumbPrompt: string; thumbText?: string; thumbRefs: string[]; trailerPlan: TrailerCut[]; pinnedComment: string }
   editPlan?: EditPlan
-  outputs: { film?: Out; trailer?: Out; thumb?: Out; youtube?: Out; music?: string }
+  outputs: { film?: Out & { resolution?: string }; trailer?: Out; thumb?: Out & { base?: string; text?: string }; youtube?: Out; subtitles?: Out; music?: string }
+  stale?: { bible?: string; shots?: string }
   spent: number
   remaining: number
+  /** piloto automático rodando */
   active: boolean
-  estimate: { priceUnknown?: boolean; videos: number; images: number; total: number }
+  /** qualquer operação em andamento no servidor (piloto, Diretor, imagem, montagem) */
+  busy: string | null
+  lint: LintIssue[]
+  /** durações que o modelo de vídeo escolhido aceita */
+  durations: number[]
+  estimate: { priceUnknown?: boolean; videos: number; videosAll: number; images: number; total: number; byKind: Record<string, number>; suggested: number }
+}
+export interface TrailerCut {
+  shotId: string
+  from: number
+  to: number
 }
 export interface EditClip {
-  shot: number
+  shotId: string
   from: number
   to: number | null
   transition: 'cut' | 'fade' | 'dissolve'
@@ -168,6 +202,8 @@ export async function call<T = Project>(method: string, path: string, body?: unk
 }
 
 export const fileUrl = (p: Project, rel?: string, v?: number) => (rel ? `${BASE}/projects/${p.id}/file?p=${encodeURIComponent(rel)}&v=${v ?? p.updatedAt}` : '')
+export const downloadUrl = (p: Project, rel: string) => `${fileUrl(p, rel)}&download=1`
+export const shotIndex = (p: Project, id: string) => p.shots.findIndex((s) => s.id === id)
 
 export function readFileAsDataUrl(f: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -270,6 +306,33 @@ export function suggestStage(p: Project): Stage {
   return 'publish'
 }
 
+/** O próximo passo do projeto, em português, para o botão "Próximo passo" no topo. */
+export function nextAction(p: Project): { stage: Stage; label: string; tone?: 'warn' | 'bad' | 'ok' } {
+  const high = p.lint.filter((x) => x.severity === 'alta').length
+  if (!p.idea.text.trim()) return { stage: 'idea', label: 'Escreva a ideia do curta' }
+  if (!p.approved.idea) return { stage: 'idea', label: 'Aprove a ideia' }
+  if (!p.script.trim()) return { stage: 'script', label: 'Peça o rascunho do roteiro' }
+  if (!p.approved.script) return { stage: 'script', label: 'Revise e aprove o roteiro' }
+  if (!p.refs.length) return { stage: 'bible', label: 'Crie personagens e cenários' }
+  if (!p.approved.bible) return { stage: 'bible', label: 'Aprove personagens e cenários' }
+  if (!p.shots.length) return { stage: 'shots', label: 'Planeje os shots' }
+  if (high) return { stage: 'shots', label: `Resolva ${high} problema${high > 1 ? 's' : ''} grave${high > 1 ? 's' : ''} nos shots`, tone: 'bad' }
+  if (!p.approved.shots) return { stage: 'shots', label: 'Aprove a shot list' }
+  if (!p.budget.approvedAt) return { stage: 'images', label: 'Aprove o orçamento' }
+  const imgs = p.refs.filter((r) => !r.image).length + p.shots.filter((s) => s.frameMode === 'start_image' && !s.startFrame).length
+  if (imgs) return { stage: 'images', label: `Gere as imagens que faltam (${imgs})` }
+  if (p.run.state === 'review' && !p.active) return { stage: 'videos', label: 'Veja o 1º bloco e continue', tone: 'warn' }
+  const err = p.shots.findIndex((s) => s.status === 'error')
+  if (err >= 0) return { stage: 'videos', label: `Resolva o bloco ${err + 1}`, tone: 'bad' }
+  const todo = p.shots.filter((s) => s.status !== 'done').length
+  if (todo) return { stage: 'videos', label: p.active ? 'Gerando os vídeos…' : `Gere os vídeos (${todo} bloco${todo > 1 ? 's' : ''})` }
+  if (p.shots.some((s) => s.stale || s.edited)) return { stage: 'videos', label: 'Refaça os blocos marcados', tone: 'warn' }
+  if (!p.outputs.film) return { stage: 'edit', label: 'Monte o filme' }
+  if (!p.outputs.thumb) return { stage: 'publish', label: 'Faça a thumbnail' }
+  if (!p.publish.youtubeTitle) return { stage: 'publish', label: 'Gere o texto do YouTube' }
+  return { stage: 'publish', label: 'Pronto para publicar', tone: 'ok' }
+}
+
 export type StageState = 'empty' | 'draft' | 'approved' | 'running' | 'done' | 'error'
 
 export function stageState(p: Project, s: Stage): StageState {
@@ -281,6 +344,7 @@ export function stageState(p: Project, s: Stage): StageState {
     case 'bible':
       return p.approved.bible ? 'approved' : p.refs.length ? 'draft' : 'empty'
     case 'shots':
+      if (p.lint.some((x) => x.severity === 'alta')) return 'error'
       return p.approved.shots ? 'approved' : p.shots.length ? 'draft' : 'empty'
     case 'images': {
       if (p.refs.some((r) => r.status === 'error')) return 'error'

@@ -1,7 +1,7 @@
-import { Brain, Check, Clapperboard, FileText, Film, Image as ImageIcon, Lightbulb, LayoutList, Plus, Rocket, Scissors, Settings, Trash2, Users, Video } from 'lucide-react'
+import { ArrowRight, Brain, Check, Clapperboard, FileText, Film, Image as ImageIcon, Lightbulb, LayoutList, Plus, Rocket, Scissors, Settings, Trash2, Users, Video } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
-import { call, STAGES, stageState, suggestStage, useStudio, type ProjectSummary, type Stage, type StageState } from './api'
+import { call, nextAction, STAGES, stageState, suggestStage, useStudio, type ProjectSummary, type Stage, type StageState } from './api'
 import { BibleStage, IdeaStage, ScriptStage } from './Stages1'
 import { ImagesStage, ShotsStage, VideosStage } from './Stages2'
 import { EditStage, PublishStage } from './Stages3'
@@ -14,11 +14,11 @@ const STAGE_INFO: Record<Stage, { icon: typeof Film; title: string; text: string
   idea: { icon: Lightbulb, title: 'Qual é a história?', text: 'Conte a ideia do seu jeito. O Diretor ajuda a transformá-la em logline e avisa de riscos para fazer em IA.' },
   script: { icon: FileText, title: 'Roteiro', text: 'Primeiro um rascunho rápido e barato; quando gostar, refine a versão final com o modelo forte.' },
   bible: { icon: Users, title: 'Personagens e cenários', text: 'Cada personagem e lugar ganha um código e uma descrição fixa. É isso que mantém o rosto igual em todos os blocos.' },
-  shots: { icon: LayoutList, title: 'Shots e continuidade', text: 'O filme vira blocos de até 15 s. Para cada um, o Diretor decide como o primeiro quadro é montado.' },
+  shots: { icon: LayoutList, title: 'Shots e continuidade', text: 'O filme vira blocos de até 15 s. Para cada um, o Diretor decide como o primeiro quadro é montado; a checagem automática aponta erros de continuidade antes de gastar.' },
   images: { icon: ImageIcon, title: 'Imagens de referência', text: 'Gere (ou envie) a imagem de cada personagem, cenário e quadro de partida. Aprove o orçamento para liberar.' },
   videos: { icon: Video, title: 'Gerar os vídeos', text: 'Escolha o modelo, aprove o orçamento e clique em gerar. O resto é automático, com pausa depois do 1º bloco.' },
-  edit: { icon: Scissors, title: 'Edição e montagem', text: 'O editor decide cortes e transições; o ffmpeg monta o filme. Você ajusta o que quiser.' },
-  publish: { icon: Rocket, title: 'Thumbnail, trailer e YouTube', text: 'Pacote de lançamento: título, descrição, thumbnail 1280x720 e trailer.' },
+  edit: { icon: Scissors, title: 'Edição e montagem', text: 'O editor decide cortes e transições; o app emenda os blocos no quadro exato, mixa a trilha e acerta o volume no padrão do YouTube.' },
+  publish: { icon: Rocket, title: 'Thumbnail, trailer e YouTube', text: 'Pacote de lançamento: título, descrição, thumbnail 1280x720 com título, trailer e legendas.' },
 }
 
 const STATE_LABEL: Record<StageState, string> = { empty: 'vazio', draft: 'rascunho', approved: 'aprovado', running: 'gerando', done: 'pronto', error: 'erro' }
@@ -126,7 +126,15 @@ export function StudioView() {
               <h2>
                 <Film size={18} /> {p.title}
               </h2>
-              <div className="studio__spent">
+              {(() => {
+                const na = nextAction(p)
+                return (
+                  <button className={`studio__next ${na.tone ?? ''}`} onClick={() => setStage(na.stage)} data-tip="O que fazer agora">
+                    <span>Próximo passo</span> <b>{na.label}</b> <ArrowRight size={14} />
+                  </button>
+                )
+              })()}
+              <div className="studio__spent" data-tip={`Diretor ${usd(p.estimate.byKind?.llm ?? 0)} · imagens ${usd(p.estimate.byKind?.image ?? 0)} · vídeos ${usd(p.estimate.byKind?.video ?? 0)}`}>
                 {p.budget.limit > 0 ? (
                   <>
                     Projeto: <b>{usd(p.spent)}</b> / {usd(p.budget.limit)}
@@ -137,7 +145,7 @@ export function StudioView() {
                   </>
                 )}
               </div>
-              {busy && <div className="studio__busy">{busy}…</div>}
+              {(busy ?? p.busy) && <div className="studio__busy">{busy ?? p.busy}…</div>}
             </header>
             <div className="modelbar" aria-label="Modelos em uso">
               <button onClick={() => setSettings(true)} data-tip="Ideias e rascunhos / roteiro final e shots">

@@ -288,7 +288,9 @@ export async function follow(jobId, meta, { onProgress, intervalMs = Number(proc
       return save(jobId, buf, { ...meta, cost: job.usage?.cost ?? null, signed_url: job.urls?.[0] ?? null, expires_at: job.expires_at ?? null })
     }
     if (['failed', 'cancelled', 'expired'].includes(job.status)) {
-      throw new Error(job.error || `O job terminou com status "${job.status}".`)
+      // terminal = o provedor encerrou o job; acompanhar de novo não adianta (o Estúdio pede "Refazer")
+      const why = typeof job.error === 'string' ? job.error : job.error?.message
+      throw Object.assign(new Error(why || `O job terminou com status "${job.status}".`), { terminal: true, jobStatus: job.status })
     }
     onProgress?.({ status: job.status_detail || job.status, progress: job.progress ?? null })
     await sleep(intervalMs)

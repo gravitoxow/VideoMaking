@@ -60,13 +60,13 @@ export function parseRange(header, size) {
 }
 
 /** Envia um arquivo com suporte a Range (o <video> do navegador precisa disso para pular no vídeo). */
-export function sendFile(req, res, file, { contentType = 'application/octet-stream', download = false, cache = 'no-cache' } = {}) {
+export function sendFile(req, res, file, { contentType = 'application/octet-stream', download = false, cache = 'no-cache', filename } = {}) {
   const size = statSync(file).size
   res.setHeader('Content-Type', contentType)
   res.setHeader('Accept-Ranges', 'bytes')
   res.setHeader('Cache-Control', cache)
   if (download) {
-    const name = basename(file)
+    const name = filename || basename(file)
     const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
     res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`)
   }

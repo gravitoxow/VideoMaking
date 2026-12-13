@@ -35,7 +35,7 @@ export function formatElapsed(ms: number) {
 
 export function formatUsd(v?: number | null) {
   if (v == null) return '—'
-  return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`
+  return v > 0 && v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`
 }
 
 /** Chama `fn` quando a tecla Esc é apertada (enquanto `active`). */

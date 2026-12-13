@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Link2, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Upload, XCircle } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, ExternalLink, Link2, Pause, Pencil, Play, Plus, RotateCcw, Ruler, ShieldCheck, Sparkles, Trash2, Upload, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { fileUrl, rateOf, readFileAsDataUrl, useStudio, type Project, type Ref, type Shot } from './api'
+import { call, fileUrl, rateOf, readFileAsDataUrl, useStudio, type Project, type Ref, type Shot } from './api'
 import { VideoModelPicker } from './ModelPicker'
-import { Field, Notice, Spin, StageFooter, TextField, usd, useApi } from './ui'
+import { Field, LintList, Notice, Spin, StageFooter, StaleNotice, TextField, usd, useApi } from './ui'
 
 const MODE: Record<Shot['frameMode'], { label: string; tip: string }> = {
   start_image: { label: 'Imagem de partida', tip: 'O app cria um quadro inicial com personagem + cenário e usa como primeiro quadro.' },
@@ -16,12 +16,49 @@ const approve = (run: ReturnType<typeof useApi>['run'], stage: string, next: str
   useStudio.getState().setStage(next as never)
 }
 
+/** Mostra o prompt que vai de verdade para o modelo (com descrição fixa, estilo e "Image N"). */
+function PromptPreview({ p, s }: { p: Project; s: Shot }) {
+  const [data, setData] = useState<{ prompt: string; refs: { n: number; code: string; name: string }[]; missing: string[]; first: string | null } | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    call<NonNullable<typeof data>>('GET', `/projects/${p.id}/shots/${s.id}/preview`).then(setData, (e) => setErr(String(e.message ?? e)))
+  }, [p.id, s.id, s.prompt, s.refs, s.frameMode, p.style.look, p.updatedAt])
+  if (err) return <small className="bad">{err}</small>
+  if (!data) return <small>carregando…</small>
+  return (
+    <div className="st-preview">
+      <div className="st-chips">
+        {data.first && <span className="st-chip">1º quadro: {data.first === 'prev_last' ? 'último quadro do bloco anterior' : 'imagem de partida'}</span>}
+        {data.refs.map((r) => (
+          <span key={r.code} className="st-chip ok">
+            Image {r.n} = {r.code}
+          </span>
+        ))}
+        {data.missing.map((c) => (
+          <span key={c} className="st-chip warn" data-tip="Ainda sem imagem: gere na etapa Imagens">
+            {c} sem imagem
+          </span>
+        ))}
+      </div>
+      <pre className="st-pre mono">{data.prompt}</pre>
+    </div>
+  )
+}
+
 // ---------------- 4. Shots ----------------
-function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
+function ShotCard({ p, s, i, open, setOpen }: { p: Project; s: Shot; i: number; open: boolean; setOpen: (v: boolean) => void }) {
   const { run } = useApi()
-  const [open, setOpen] = useState(false)
+  const dialog = useStore((x) => x.dialog)
+  const [preview, setPreview] = useState(false)
   const put = (patch: Partial<Shot>) => run('Salvando', 'PUT', `/shots/${s.id}`, patch)
-  const locked = s.status === 'done' || s.status === 'running'
+  const running = s.status === 'running'
+  const issues = p.lint.filter((x) => x.id === s.id)
+  const worst = issues.some((x) => x.severity === 'alta') ? 'alta' : issues.some((x) => x.severity === 'media') ? 'media' : issues.length ? 'baixa' : ''
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [open])
+  const durations = p.durations?.length ? p.durations : [5, 10, 15]
   const move = (d: number) => {
     const ids = p.shots.map((x) => x.id)
     const j = i + d
@@ -29,20 +66,35 @@ function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
     ;[ids[i], ids[j]] = [ids[j], ids[i]]
     run('Movendo', 'POST', '/shots/reorder', { ids })
   }
+  async function remove() {
+    if (s.status === 'done') {
+      const ok = await dialog({ title: `Remover o bloco ${i + 1}?`, message: 'Este bloco já foi gerado (e pago). Ele sai do filme; o vídeo continua na Galeria.', confirmLabel: 'Remover do filme', danger: true })
+      if (!ok) return
+    }
+    run('Removendo', 'DELETE', `/shots/${s.id}`)
+  }
   return (
     <>
       {s.frameMode === 'prev_last' && i > 0 && (
         <div className="st-link">
-          <Link2 size={13} /> usa o último quadro do bloco {i}
+          <Link2 size={13} /> continua do último quadro do bloco {i}
         </div>
       )}
-      <div className={`st-shot ${s.status}`}>
-        <div className="st-shot__head" onClick={() => setOpen(!open)}>
+      <div className={`st-shot ${s.status} ${open ? 'open' : ''}`} ref={ref}>
+        <div className="st-shot__head" onClick={() => setOpen(!open)} role="button" aria-expanded={open}>
           <span className="st-n">{i + 1}</span>
           <div className="st-shot__title">
-            <strong>{s.title}</strong>
+            <strong>
+              {s.title}
+              {s.status === 'done' && <CheckCircle2 size={13} className="okc" />}
+            </strong>
             <small>{s.summary}</small>
           </div>
+          {worst && (
+            <span className={`st-sev ${worst}`} data-tip={issues.map((x) => x.problem).join('\n')}>
+              <AlertTriangle size={11} /> {issues.length}
+            </span>
+          )}
           <span className={`st-chip mode-${s.frameMode}`} data-tip={MODE[s.frameMode].tip}>
             {MODE[s.frameMode].label}
           </span>
@@ -56,15 +108,26 @@ function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
         </div>
         {open && (
           <div className="st-shot__body">
+            {issues.length > 0 && <LintList issues={issues} />}
+            {s.status === 'done' && <Notice>Este bloco já foi gerado. Pode mudar o que quiser: para valer no vídeo, use "Refazer" na etapa Vídeos (cobra de novo).</Notice>}
             <div className="st-grid">
               <Field label="Título">
                 <TextField value={s.title} onSave={(v) => put({ title: v })} />
               </Field>
-              <Field label="Duração (s, máx. 15)">
-                <input type="number" min={2} max={15} defaultValue={s.duration} disabled={locked} onBlur={(e) => put({ duration: Math.max(2, Math.min(15, Number(e.target.value))) })} />
+              <Field label="Cena (igual em todos os blocos dela)">
+                <TextField value={s.scene} onSave={(v) => put({ scene: v })} />
+              </Field>
+              <Field label="Duração" hint={durations.length < 14 ? 'Só as durações que o modelo de vídeo faz' : undefined}>
+                <select value={s.duration} disabled={running} onChange={(e) => put({ duration: Number(e.target.value) })}>
+                  {[...new Set([...durations, s.duration])].sort((a, b) => a - b).map((d) => (
+                    <option key={d} value={d} disabled={!durations.includes(d)}>
+                      {d} s
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field label="Primeiro quadro">
-                <select value={s.frameMode} disabled={locked} onChange={(e) => put({ frameMode: e.target.value as Shot['frameMode'], startImage: e.target.value === 'start_image' ? s.startImage ?? { prompt: s.summary, refs: s.refs } : undefined })}>
+                <select value={s.frameMode} disabled={running} onChange={(e) => put({ frameMode: e.target.value as Shot['frameMode'], startImage: e.target.value === 'start_image' ? (s.startImage ?? { prompt: s.summary, refs: s.refs }) : undefined })}>
                   {(Object.keys(MODE) as Shot['frameMode'][]).map((m) => (
                     <option key={m} value={m} disabled={m === 'prev_last' && i === 0}>
                       {MODE[m].label}
@@ -72,14 +135,14 @@ function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
                   ))}
                 </select>
               </Field>
-              <label className="st-check">
-                <input type="checkbox" checked={s.audio} disabled={locked} onChange={(e) => put({ audio: e.target.checked })} /> Gerar áudio neste bloco (fala/som)
-              </label>
             </div>
-            <Field label="Referências usadas neste bloco">
+            <label className="st-check">
+              <input type="checkbox" checked={s.audio} disabled={running} onChange={(e) => put({ audio: e.target.checked })} /> Gerar áudio neste bloco (fala/som)
+            </label>
+            <Field label="Referências usadas neste bloco" hint="A imagem de quem aparece vai junto: é isso que mantém o rosto igual.">
               <div className="st-chips">
                 {p.refs.map((r) => (
-                  <button key={r.code} className={`st-chip pick ${s.refs.includes(r.code) ? 'on' : ''}`} disabled={locked} onClick={() => put({ refs: s.refs.includes(r.code) ? s.refs.filter((c) => c !== r.code) : [...s.refs, r.code] })}>
+                  <button key={r.code} className={`st-chip pick ${s.refs.includes(r.code) ? 'on' : ''}`} disabled={running} onClick={() => put({ refs: s.refs.includes(r.code) ? s.refs.filter((c) => c !== r.code) : [...s.refs, r.code] })}>
                     {r.code}
                   </button>
                 ))}
@@ -96,20 +159,28 @@ function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
             <Field label="Prompt do vídeo (inglês; [[CÓDIGO]] vira Image N)">
               <TextField area rows={8} mono value={s.prompt} onSave={(v) => put({ prompt: v })} />
             </Field>
-            <Field label="Fala (opcional)">
-              <TextField value={s.dialogue} onSave={(v) => put({ dialogue: v })} />
-            </Field>
-            <Field label="Para a edição (legendas, sons, música)">
-              <TextField area rows={2} value={s.postNotes} onSave={(v) => put({ postNotes: v })} />
-            </Field>
             <div className="st-actions">
-              <button className="icon-btn" aria-label="Subir" onClick={() => move(-1)} disabled={locked}>
+              <button className="btn btn--sm" onClick={() => setPreview(!preview)}>
+                <Eye size={13} /> {preview ? 'Esconder' : 'Ver'} o prompt final que vai para a IA
+              </button>
+            </div>
+            {preview && <PromptPreview p={p} s={s} />}
+            <div className="st-grid">
+              <Field label="Fala (opcional)" hint="Vira legenda no arquivo .srt do filme">
+                <TextField value={s.dialogue} onSave={(v) => put({ dialogue: v })} />
+              </Field>
+              <Field label="Para a edição (textos, sons, música)">
+                <TextField area rows={2} value={s.postNotes} onSave={(v) => put({ postNotes: v })} />
+              </Field>
+            </div>
+            <div className="st-actions">
+              <button className="icon-btn" aria-label="Subir" onClick={() => move(-1)} disabled={running || i === 0}>
                 <ArrowUp size={15} />
               </button>
-              <button className="icon-btn" aria-label="Descer" onClick={() => move(1)} disabled={locked}>
+              <button className="icon-btn" aria-label="Descer" onClick={() => move(1)} disabled={running || i === p.shots.length - 1}>
                 <ArrowDown size={15} />
               </button>
-              <button className="btn btn--sm danger" disabled={locked} onClick={() => run('Removendo', 'DELETE', `/shots/${s.id}`)}>
+              <button className="btn btn--sm danger" disabled={running} onClick={remove}>
                 <Trash2 size={13} /> Remover bloco
               </button>
             </div>
@@ -122,54 +193,74 @@ function ShotCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
 
 export function ShotsStage({ p }: { p: Project }) {
   const { busy, run } = useApi()
+  const [openId, setOpenId] = useState<string | null>(null)
   const total = p.shots.reduce((a, s) => a + s.duration, 0)
   const rn = p.reviewNotes as { issues?: { shot: number; severity: string; problem: string; fix: string }[]; summary?: string; ok?: boolean }
   const issues = rn.issues ?? []
+  const high = p.lint.filter((x) => x.severity === 'alta').length
+  const durationIssues = p.lint.some((x) => x.code === 'duration')
   return (
     <div className="st-stack">
+      <StaleNotice p={p} which="shots" />
       <div className="st-card">
         <h3>Shot list</h3>
-        <p className="st-sub">O roteiro vira blocos de até 15 s. Para cada bloco o Diretor decide se usa o último quadro do bloco anterior, uma imagem de partida ou só referências, e quais referências entram.</p>
+        <p className="st-sub">O roteiro vira blocos de até 15 s. Para cada bloco o Diretor decide se usa o último quadro do bloco anterior, uma imagem de partida ou só referências, e quais referências entram. As durações seguem o modelo de vídeo escolhido.</p>
         <div className="st-actions">
           <button className="btn btn--soft" disabled={!!busy || !p.refs.length} onClick={() => run('Diretor planejando', 'POST', '/director/shots', {})}>
-            <Spin on={busy === 'Diretor planejando'} /> <Sparkles size={15} /> {p.shots.length ? 'Replanejar blocos' : 'Planejar shots'}
+            <Spin on={busy === 'Diretor planejando'} /> <Sparkles size={15} /> {p.shots.length ? 'Replanejar blocos não gerados' : 'Planejar shots'}
           </button>
-          <button className="btn" disabled={!!busy || !p.shots.length} onClick={() => run('Diretor revisando', 'POST', '/director/shotsReview')}>
-            <Spin on={busy === 'Diretor revisando'} /> Checar continuidade
+          <button className="btn" disabled={!!busy || !p.shots.length} onClick={() => run('Diretor revisando', 'POST', '/director/shotsReview')} data-tip="Um supervisor de continuidade (IA) lê a shot list inteira. Custa uma chamada do Diretor.">
+            <Spin on={busy === 'Diretor revisando'} /> Revisão do Diretor (IA)
           </button>
           <button className="btn" disabled={!!busy} onClick={() => run('Adicionando', 'POST', '/shots', { refs: [], frameMode: 'none' })}>
             <Plus size={14} /> Bloco manual
           </button>
           {p.shots.length > 0 && (
             <span className="st-total">
-              {p.shots.length} blocos · {Math.floor(total / 60)}min {total % 60}s · vídeos {p.estimate.priceUnknown ? 'com preço desconhecido' : `≈ ${usd(p.estimate.videos)}`} a {p.budget.resolution}
+              {p.shots.length} blocos · {Math.floor(total / 60)}min {total % 60}s · vídeos {p.estimate.priceUnknown ? 'com preço desconhecido' : `≈ ${usd(p.estimate.videosAll)}`} a {p.budget.resolution}
             </span>
           )}
         </div>
-        {p.shotNotes && <Notice>{p.shotNotes}</Notice>}
-        {(rn.summary || issues.length > 0) && (
-          <div className="st-review">
-            <strong>{issues.length ? 'Pontos de atenção do supervisor de continuidade' : 'Continuidade OK'}</strong>
-            <p>{rn.summary}</p>
-            {issues.map((x, k) => (
-              <div key={k} className={`st-issue ${x.severity}`}>
-                <b>Bloco {x.shot}</b> · {x.problem} <em>→ {x.fix}</em>
-              </div>
-            ))}
-            {issues.length > 0 && (
-              <button className="btn btn--sm btn--soft" disabled={!!busy} onClick={() => run('Diretor corrigindo', 'POST', '/director/shots', { feedback: issues.map((x) => `Bloco ${x.shot}: ${x.problem} Correção: ${x.fix}`).join('\n') })}>
-                <Spin on={busy === 'Diretor corrigindo'} /> Aplicar correções (replaneja os blocos ainda não gerados)
-              </button>
-            )}
-          </div>
-        )}
+        {p.shotNotes && p.shotNotes.length > 3 && <Notice>{p.shotNotes}</Notice>}
       </div>
+      {p.shots.length > 0 && (
+        <div className="st-card">
+          <h3>
+            <ShieldCheck size={18} /> Checagem automática <span className="st-chip ok">grátis · na hora</span>
+          </h3>
+          <p className="st-sub">Confere continuidade, códigos, durações do modelo, tempos do prompt e texto em cena a cada mudança, antes de gastar qualquer centavo.</p>
+          <LintList issues={p.lint} onOpen={setOpenId} empty={<><CheckCircle2 size={15} /> Nenhum problema encontrado.</>} />
+          {durationIssues && (
+            <div className="st-actions">
+              <button className="btn btn--sm btn--soft" disabled={!!busy} onClick={() => run('Ajustando', 'POST', '/shots/fit')}>
+                <Ruler size={13} /> Ajustar durações ao modelo (reescala os tempos dos prompts)
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {(rn.summary || issues.length > 0) && (
+        <div className="st-review">
+          <strong>{issues.length ? 'Revisão do Diretor: pontos de atenção' : 'Revisão do Diretor: continuidade OK'}</strong>
+          <p>{rn.summary}</p>
+          {issues.map((x, k) => (
+            <div key={k} className={`st-issue ${x.severity}`}>
+              <b>Bloco {x.shot}</b> · {x.problem} <em>→ {x.fix}</em>
+            </div>
+          ))}
+          {issues.length > 0 && (
+            <button className="btn btn--sm btn--soft" disabled={!!busy} onClick={() => run('Diretor corrigindo', 'POST', '/director/shots', { feedback: issues.map((x) => `Bloco ${x.shot}: ${x.problem} Correção: ${x.fix}`).join('\n') })}>
+              <Spin on={busy === 'Diretor corrigindo'} /> Aplicar correções (replaneja os blocos ainda não gerados)
+            </button>
+          )}
+        </div>
+      )}
       <div className="st-shots">
         {p.shots.map((s, i) => (
-          <ShotCard key={s.id} p={p} s={s} i={i} />
+          <ShotCard key={s.id} p={p} s={s} i={i} open={openId === s.id} setOpen={(v) => setOpenId(v ? s.id : null)} />
         ))}
       </div>
-      <StageFooter stage="Shots" next="Imagens" disabled={!p.shots.length || !!busy} onApprove={approve(run, 'shots', 'images')} />
+      <StageFooter stage={high ? `Shots · ${high} problema(s) grave(s)` : 'Shots'} next="Imagens" disabled={!p.shots.length || !!busy} onApprove={approve(run, 'shots', 'images')} />
     </div>
   )
 }
@@ -177,7 +268,7 @@ export function ShotsStage({ p }: { p: Project }) {
 // ---------------- Orçamento (usado em Imagens e Vídeos) ----------------
 export function BudgetCard({ p }: { p: Project }) {
   const { busy, run } = useApi()
-  const [limit, setLimit] = useState(String(p.budget.limit || Math.max(1, Math.ceil(p.estimate.total))))
+  const [limit, setLimit] = useState(String(p.budget.limit || p.estimate.suggested || 1))
   const [res, setRes] = useState(p.budget.resolution)
   const [audio, setAudio] = useState(p.budget.audio)
   const [first, setFirst] = useState(p.budget.reviewFirst)
@@ -187,14 +278,19 @@ export function BudgetCard({ p }: { p: Project }) {
   const pct = p.budget.limit ? Math.min(100, (p.spent / p.budget.limit) * 100) : 0
   const lim = Number(limit)
   const vmodels = useStudio((s) => s.videoModels)
-  const vmodel = vmodels.find((m) => m.id === useStudio.getState().settings?.videoModel)
+  const settings = useStudio((s) => s.settings)
+  const vmodel = vmodels.find((m) => m.id === settings?.videoModel)
   const resOptions = vmodel?.resolutions.length ? vmodel.resolutions : ['480p', '720p', '1080p']
   const price = rateOf(vmodel, res)
-  const vids = price == null ? null : p.shots.reduce((a, s) => a + s.duration, 0) * price
+  // estimativa do que FALTA na resolução escolhida (blocos já gerados não entram)
+  const todoSec = p.shots.filter((s) => s.status !== 'done').reduce((a, s) => a + s.duration, 0)
+  const vids = price == null ? null : todoSec * price
+  const need = p.spent + p.estimate.images + (vids ?? 0)
+  const short = lim > 0 && need > lim + 1e-9
   async function approveBudget() {
     const ok = await dialog({
       title: `Aprovar orçamento de ${usd(lim)}?`,
-      message: `O Estúdio poderá gastar até ${usd(lim)} neste projeto (imagens e vídeos) sem perguntar de novo a cada item. Os limites diário e por vídeo, o bloqueio de duplicatas e a regra de nunca reenviar sozinho continuam valendo. Você pode pausar a qualquer momento.`,
+      message: `O Estúdio poderá gastar até ${usd(lim)} neste projeto no total (já gasto: ${usd(p.spent)}) sem perguntar de novo a cada item. Os limites diário e por vídeo, o bloqueio de duplicatas e a regra de nunca reenviar sozinho continuam valendo. Você pode pausar a qualquer momento.`,
       confirmLabel: `Aprovar ${usd(lim)}`,
     })
     if (ok) run('Salvando', 'POST', '/budget', { limit: lim, resolution: res, audio, reviewFirst: first, reviewEach: each })
@@ -202,9 +298,13 @@ export function BudgetCard({ p }: { p: Project }) {
   return (
     <div className={`st-card st-budget ${approved ? 'ok' : ''}`}>
       <h3>Orçamento do projeto {approved && <span className="st-chip ok">aprovado</span>}</h3>
-      <p className="st-sub">Você aprova uma vez. Depois o Estúdio gera sozinho até esse limite e para quando acabar. Estimativa para fazer tudo: imagens ≈ {usd(p.estimate.images)} + vídeos a {res} {vids == null ? '= preço deste modelo desconhecido (escolha outro modelo para gerar)' : `≈ ${usd(vids)}`}.</p>
+      <p className="st-sub">
+        Você aprova uma vez o total do projeto. Depois o Estúdio gera sozinho até esse limite e para quando acabar.
+        <br />
+        Já gasto <b>{usd(p.spent)}</b> (Diretor {usd(p.estimate.byKind?.llm ?? 0)} · imagens {usd(p.estimate.byKind?.image ?? 0)} · vídeos {usd(p.estimate.byKind?.video ?? 0)}) · falta ≈ imagens {usd(p.estimate.images)} + vídeos a {res} {vids == null ? '(preço deste modelo desconhecido: escolha outro modelo para gerar)' : usd(vids)}.
+      </p>
       <div className="st-grid">
-        <Field label="Limite do projeto (US$)">
+        <Field label="Limite total do projeto (US$)" hint={`Sugestão: ${usd(p.estimate.suggested)} (o que falta + 15% para refazer algum bloco)`}>
           <input type="number" min={0.5} step={0.5} value={limit} onChange={(e) => setLimit(e.target.value)} />
         </Field>
         <Field label="Qualidade dos vídeos" hint="480p = rascunho barato · 720p = bom · 1080p = final">
@@ -218,6 +318,7 @@ export function BudgetCard({ p }: { p: Project }) {
           </select>
         </Field>
       </div>
+      {short && <Notice tone="warn">Com {usd(lim)} provavelmente não dá para terminar (precisa de ≈ {usd(need)} no total). O Estúdio para quando o limite acabar.</Notice>}
       <label className="st-check">
         <input type="checkbox" checked={first} onChange={(e) => setFirst(e.target.checked)} /> Parar depois do 1º bloco para eu aprovar o visual (recomendado)
       </label>
@@ -238,7 +339,7 @@ export function BudgetCard({ p }: { p: Project }) {
         </div>
       )}
       <div className="st-actions">
-        <button className="btn btn--primary" disabled={!!busy || !(lim > 0) || p.active} onClick={approveBudget}>
+        <button className="btn btn--primary" disabled={!!busy || !(lim > 0)} onClick={approveBudget}>
           {approved ? 'Atualizar orçamento' : 'Aprovar orçamento'}
         </button>
         {!approved && <small>Nada é gerado antes disso.</small>}
@@ -248,20 +349,21 @@ export function BudgetCard({ p }: { p: Project }) {
 }
 
 // ---------------- 5. Imagens ----------------
-function Thumb({ p, rel, label, sub, onUpload, onGen, onClear, state, err }: { p: Project; rel?: string; label: string; sub?: string; onUpload: (d: string) => void; onGen: () => void; onClear?: () => void; state?: string; err?: string }) {
+function Thumb({ p, rel, label, sub, onUpload, onGen, onClear, state, err, warn }: { p: Project; rel?: string; label: string; sub?: string; onUpload: (d: string) => void; onGen: () => void; onClear?: () => void; state?: string; err?: string; warn?: string }) {
   const inp = useRef<HTMLInputElement>(null)
   const { busy } = useApi()
   return (
-    <div className="st-img">
+    <div className={`st-img ${state === 'running' ? 'running' : ''}`}>
       <div className="st-img__pic">{rel ? <img src={fileUrl(p, rel)} alt={label} /> : <span>{state === 'running' ? 'Gerando…' : 'sem imagem'}</span>}</div>
       <strong>{label}</strong>
       {sub && <small>{sub}</small>}
+      {warn && <small className="st-warn">⚠ {warn}</small>}
       {err && <small className="bad">{err}</small>}
       <div className="st-actions">
-        <button className="btn btn--sm" disabled={!!busy || p.active || !p.budget.approvedAt} onClick={onGen} data-tip={p.budget.approvedAt ? 'Gera com a IA (cobra do orçamento)' : 'Aprove o orçamento primeiro'}>
+        <button className="btn btn--sm" disabled={!!busy || !p.budget.approvedAt} onClick={onGen} data-tip={p.budget.approvedAt ? 'Gera com a IA (cobra do orçamento)' : 'Aprove o orçamento primeiro'}>
           <Sparkles size={13} /> {rel ? 'Refazer' : 'Gerar'}
         </button>
-        <button className="btn btn--sm" onClick={() => inp.current?.click()}>
+        <button className="btn btn--sm" onClick={() => inp.current?.click()} data-tip="Use uma imagem sua (PNG, JPG ou WEBP)">
           <Upload size={13} /> Enviar
         </button>
         {rel && onClear && (
@@ -269,7 +371,7 @@ function Thumb({ p, rel, label, sub, onUpload, onGen, onClear, state, err }: { p
             <XCircle size={14} />
           </button>
         )}
-        <input ref={inp} type="file" accept="image/*" hidden onChange={async (e) => e.target.files?.[0] && onUpload(await readFileAsDataUrl(e.target.files[0]))} />
+        <input ref={inp} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => e.target.files?.[0] && onUpload(await readFileAsDataUrl(e.target.files[0]))} />
       </div>
     </div>
   )
@@ -282,7 +384,9 @@ export function RunBanner({ p, task }: { p: Project; task: 'images' | 'videos' }
   return (
     <Notice tone={tone}>
       <div className="st-banner">
-        <span>{p.run.state === 'running' ? <Spin on /> : null} {p.run.detail}</span>
+        <span>
+          {p.run.state === 'running' ? <Spin on /> : null} {p.run.detail}
+        </span>
         {p.active && (
           <button className="btn btn--sm" onClick={() => run('Pausando', 'POST', '/pause')}>
             <Pause size={13} /> Pausar depois deste item
@@ -309,7 +413,7 @@ export function ImagesStage({ p }: { p: Project }) {
         <h3>Imagens de referência</h3>
         <p className="st-sub">Uma imagem limpa de cada personagem, cenário e objeto, mais o quadro inicial dos blocos que partem de uma imagem. Gere pelo app ou envie as suas (de qualquer lugar).</p>
         <div className="st-actions">
-          <button className="btn btn--primary" disabled={!!busy || p.active || !p.budget.approvedAt || !missing} onClick={() => run('Iniciando', 'POST', '/run', { task: 'images' })}>
+          <button className="btn btn--primary" disabled={!!busy || !p.budget.approvedAt || !missing} onClick={() => run('Iniciando', 'POST', '/run', { task: 'images' })}>
             <Sparkles size={15} /> Gerar tudo que falta ({missing})
           </button>
           <small>≈ {usd(p.estimate.images)} · uma de cada vez, parando se algo falhar.</small>
@@ -317,7 +421,7 @@ export function ImagesStage({ p }: { p: Project }) {
         <RunBanner p={p} task="images" />
         <div className="st-imgs">
           {p.refs.map((r: Ref) => (
-            <Thumb key={r.code} p={p} rel={r.image} label={`${r.code} · ${r.name}`} sub={r.kind === 'character' ? 'personagem' : r.kind === 'location' ? 'cenário' : 'objeto'} state={r.status} err={r.error}
+            <Thumb key={r.code} p={p} rel={r.image} label={`${r.code} · ${r.name}`} sub={r.kind === 'character' ? 'personagem' : r.kind === 'location' ? 'cenário' : 'objeto'} state={r.status} err={r.status === 'error' ? r.error : undefined} warn={r.imageOutdated ? 'a descrição mudou: refaça a imagem' : undefined}
               onUpload={(d) => run('Enviando', 'POST', `/refs/${r.code}/upload`, { as: 'image', dataUrl: d })} onGen={() => run('Gerando imagem', 'POST', `/refs/${r.code}/generate`)} onClear={() => run('Removendo', 'POST', `/refs/${r.code}/clear`)} />
           ))}
         </div>
@@ -325,7 +429,7 @@ export function ImagesStage({ p }: { p: Project }) {
       {starts.length > 0 && (
         <div className="st-card">
           <h3>Quadros de partida dos blocos</h3>
-          <p className="st-sub">Usam as imagens acima para compor o primeiro quadro (personagem no cenário). Precisam das referências prontas.</p>
+          <p className="st-sub">Usam as imagens acima para compor o primeiro quadro (personagem no cenário, já no enquadramento do bloco). Precisam das referências prontas.</p>
           <div className="st-imgs">
             {starts.map(({ s, i }) => (
               <Thumb key={s.id} p={p} rel={s.startFrame} label={`Bloco ${i + 1}`} sub={s.title} state={s.startStatus} err={s.startStatus === 'error' ? s.error : undefined}
@@ -371,64 +475,153 @@ export function VideoModelCard({ p }: { p: Project }) {
   )
 }
 
+/** Conferência antes de gerar: tudo o que precisa estar certo, num lugar só. */
+function Preflight({ p }: { p: Project }) {
+  const go = useStudio((s) => s.setStage)
+  const missingImgs = p.refs.filter((r) => !r.image).length + p.shots.filter((s) => s.frameMode === 'start_image' && !s.startFrame).length
+  const high = p.lint.filter((x) => x.severity === 'alta').length
+  const med = p.lint.filter((x) => x.severity === 'media').length
+  const fits = !p.budget.limit || p.estimate.videos <= p.remaining + 1e-9
+  const items: { ok: boolean; warn?: boolean; text: string; stage?: Parameters<typeof go>[0] }[] = [
+    { ok: !!p.budget.approvedAt, text: p.budget.approvedAt ? `Orçamento aprovado (restam ${usd(p.remaining)})` : 'Aprove o orçamento', stage: 'images' },
+    { ok: !p.estimate.priceUnknown, text: p.estimate.priceUnknown ? 'Preço do modelo desconhecido: troque o modelo' : `Vídeos que faltam ≈ ${usd(p.estimate.videos)}${fits ? '' : ' (passa do que resta no orçamento)'}`, warn: !fits },
+    { ok: !missingImgs, warn: !!missingImgs, text: missingImgs ? `${missingImgs} imagem(ns) ainda não feita(s) (as de partida são feitas sozinhas; as de referência faltando param o bloco)` : 'Imagens de referência prontas', stage: 'images' },
+    { ok: !high, warn: !high && med > 0, text: high ? `${high} problema(s) grave(s) na checagem de continuidade` : med ? `Checagem: ${med} ponto(s) de atenção` : 'Checagem de continuidade sem problemas', stage: 'shots' },
+  ]
+  return (
+    <div className="st-preflight">
+      {items.map((x) => (
+        <button key={x.text} className={`st-pf ${x.ok ? (x.warn ? 'warn' : 'ok') : 'bad'}`} onClick={() => x.stage && go(x.stage)} disabled={!x.stage}>
+          {x.ok && !x.warn ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />} {x.text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Cartão de um bloco na etapa Vídeos: estado, vídeo, e o que fazer em cada tipo de erro. */
+function VideoCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
+  const { busy, run } = useApi()
+  const dialog = useStore((x) => x.dialog)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(s.prompt)
+  const paidBefore = s.status === 'done' || !!s.jobId
+  const est = s.estimate ?? (p.estimate.videosAll / Math.max(1, p.shots.length))
+  async function redo() {
+    const charged = paidBefore || s.uncertain
+    const ok = await dialog({
+      title: charged ? `Refazer o bloco ${i + 1}?` : `Tentar o bloco ${i + 1} de novo?`,
+      message: charged
+        ? `Isso envia o bloco de novo e cobra de novo (≈ ${usd(est)}).${s.uncertain ? ' ATENÇÃO: a conexão caiu no envio anterior; confira em openrouter.ai/activity se aquele vídeo não foi criado.' : ''} ${p.shots[i + 1]?.frameMode === 'prev_last' ? 'O bloco seguinte usa o último quadro deste: depois refaça ele também para a emenda ficar perfeita.' : ''}`
+        : `O envio anterior não chegou a ser cobrado. Este envio custa ≈ ${usd(est)}.`,
+      confirmLabel: charged ? 'Refazer e cobrar' : `Enviar (≈ ${usd(est)})`,
+      danger: charged,
+    })
+    if (ok) run('Iniciando', 'POST', '/run', { task: 'videos', redoShot: s.id })
+  }
+  async function saveAndRedo() {
+    await run('Salvando', 'PUT', `/shots/${s.id}`, { prompt: draft })
+    setEditing(false)
+    await redo()
+  }
+  const label = s.status === 'error' && !paidBefore && !s.uncertain ? 'Tentar de novo' : 'Refazer (cobra de novo)'
+  return (
+    <div className={`st-vid ${s.status} ${s.stale || s.edited ? 'stale' : ''}`}>
+      <div className="st-vid__media">
+        {s.clip ? <video src={fileUrl(p, s.clip, s.clipAt ?? 1)} controls preload="metadata" poster={s.startFrame ? fileUrl(p, s.startFrame) : undefined} /> : s.startFrame ? <img src={fileUrl(p, s.startFrame)} alt="" /> : <span>{s.status === 'running' ? 'Gerando…' : 'aguardando'}</span>}
+      </div>
+      <div className="st-vid__info">
+        <strong>
+          {s.status === 'done' ? <CheckCircle2 size={14} className="okc" /> : null} {i + 1}. {s.title}
+        </strong>
+        <small>
+          {s.duration}s · {MODE[s.frameMode].label}
+          {s.cost != null ? ` · custou ${usd(s.cost)}` : ''}
+        </small>
+        {s.status === 'running' && (
+          <div className="st-meter__bar">
+            <i style={{ width: `${s.progress ?? 5}%` }} />
+          </div>
+        )}
+        {s.status === 'running' && <small>{s.detail || 'enviando…'}</small>}
+        {s.status === 'todo' && s.detail && <small>{s.detail}</small>}
+        {s.error && (
+          <small className="bad">
+            {s.error}
+            {s.uncertain && (
+              <>
+                {' '}
+                <a href="https://openrouter.ai/activity" target="_blank" rel="noreferrer">
+                  Abrir atividade <ExternalLink size={11} />
+                </a>
+              </>
+            )}
+          </small>
+        )}
+        {s.stale && <small className="st-warn">⚠ O bloco anterior foi refeito: o primeiro quadro deste não casa mais. Refaça para a emenda ficar perfeita.</small>}
+        {s.edited && <small className="st-warn">⚠ Você mudou este bloco depois de gerar. Refaça para aplicar.</small>}
+        {s.warnings?.map((w) => (
+          <small key={w} className="st-warn">
+            ⚠ {w}
+          </small>
+        ))}
+        {editing && (
+          <div className="st-inline">
+            <textarea className="mono" rows={7} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <div className="st-actions">
+              <button className="btn btn--sm btn--primary" disabled={!!busy || !p.budget.approvedAt} onClick={saveAndRedo}>
+                <RotateCcw size={13} /> Salvar e refazer
+              </button>
+              <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Salvando', 'PUT', `/shots/${s.id}`, { prompt: draft }).then(() => setEditing(false))}>
+                Só salvar
+              </button>
+              <button className="btn btn--sm btn--ghost" onClick={() => (setDraft(s.prompt), setEditing(false))}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
+        {(s.status === 'error' || s.status === 'done') && !editing && (
+          <div className="st-actions">
+            <button className="btn btn--sm" disabled={!!busy || !p.budget.approvedAt} onClick={redo}>
+              <RotateCcw size={13} /> {label}
+            </button>
+            <button className="btn btn--sm btn--ghost" disabled={!!busy} onClick={() => (setDraft(s.prompt), setEditing(true))}>
+              <Pencil size={13} /> Ajustar prompt
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ---------------- 6. Vídeos ----------------
 export function VideosStage({ p }: { p: Project }) {
   const { busy, run } = useApi()
-  const dialog = useStore((s) => s.dialog)
   const done = p.shots.filter((s) => s.status === 'done').length
   const todo = p.shots.length - done
-  const canGo = !!p.budget.approvedAt && todo > 0 && !p.active
-  async function redo(s: Shot, i: number) {
-    const ok = await dialog({ title: `Refazer o bloco ${i + 1}?`, message: `Isso envia o bloco de novo e cobra de novo (≈ ${usd(s.estimate ?? p.estimate.videos / Math.max(1, todo))}). Os blocos seguintes que usam o último quadro dele precisam ser refeitos depois.`, confirmLabel: 'Refazer e cobrar', danger: true })
-    if (ok) run('Iniciando', 'POST', '/run', { task: 'videos', redoShot: s.id })
-  }
+  const high = p.lint.filter((x) => x.severity === 'alta').length
+  const canGo = !!p.budget.approvedAt && todo > 0 && !p.active && !high
   return (
     <div className="st-stack">
       <VideoModelCard p={p} />
       <BudgetCard p={p} />
       <div className="st-card">
         <h3>Geração dos vídeos</h3>
-        <p className="st-sub">Os blocos saem em ordem. O último quadro de cada bloco é extraído sozinho e vira o primeiro quadro do próximo quando a shot list pede. Se algo falhar o Estúdio para e avisa; ele nunca reenvia por conta própria.</p>
+        <p className="st-sub">Os blocos saem em ordem. O quadro final mais nítido de cada bloco é extraído sozinho e vira o primeiro quadro do próximo quando a shot list pede. Se algo falhar o Estúdio para e avisa; ele nunca reenvia por conta própria.</p>
+        <Preflight p={p} />
         <div className="st-actions">
           <button className="btn btn--primary btn--lg" disabled={!!busy || !canGo || !!p.estimate.priceUnknown} onClick={() => run('Iniciando', 'POST', '/run', { task: 'videos' })}>
             <Play size={16} /> {done ? 'Continuar geração' : 'Gerar curta'} ({todo} blocos · {p.estimate.priceUnknown ? 'preço desconhecido' : `≈ ${usd(p.estimate.videos)}`})
           </button>
           {!p.budget.approvedAt && <small className="bad">Aprove o orçamento acima para liberar.</small>}
+          {!!high && <small className="bad">Resolva os problemas graves da checagem (etapa Shots) antes de gerar.</small>}
         </div>
         <RunBanner p={p} task="videos" />
         <div className="st-vids">
           {p.shots.map((s, i) => (
-            <div key={s.id} className={`st-vid ${s.status}`}>
-              <div className="st-vid__media">
-                {s.clip ? <video src={fileUrl(p, s.clip, s.cost ?? 1)} controls preload="metadata" /> : s.startFrame ? <img src={fileUrl(p, s.startFrame)} alt="" /> : <span>{s.status === 'running' ? 'Gerando…' : 'aguardando'}</span>}
-              </div>
-              <div className="st-vid__info">
-                <strong>
-                  {s.status === 'done' ? <CheckCircle2 size={14} className="okc" /> : null} {i + 1}. {s.title}
-                </strong>
-                <small>
-                  {s.duration}s · {MODE[s.frameMode].label}
-                  {s.cost != null ? ` · custou ${usd(s.cost)}` : ''}
-                </small>
-                {s.status === 'running' && (
-                  <div className="st-meter__bar">
-                    <i style={{ width: `${s.progress ?? 5}%` }} />
-                  </div>
-                )}
-                {s.status === 'running' && <small>{s.detail || 'enviando…'}</small>}
-                {s.error && <small className="bad">{s.error}</small>}
-                {(s as Shot & { warnings?: string[] }).warnings?.map((w) => (
-                  <small key={w} className="st-warn">
-                    ⚠ {w}
-                  </small>
-                ))}
-                {(s.status === 'error' || s.status === 'done') && (
-                  <button className="btn btn--sm" disabled={!!busy || p.active || !p.budget.approvedAt} onClick={() => redo(s, i)}>
-                    <RotateCcw size={13} /> Refazer (cobra de novo)
-                  </button>
-                )}
-              </div>
-            </div>
+            <VideoCard key={s.id} p={p} s={s} i={i} />
           ))}
         </div>
       </div>
