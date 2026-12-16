@@ -11,6 +11,7 @@ import {
   config,
   describeRequest,
   follow,
+  inputVideoSeconds,
   listModels,
   listOutputs,
   refsSummary,
@@ -91,7 +92,8 @@ const server = new McpServer(
     instructions: `VideoMaking gera vídeos com IA (modelo padrão: ${HAPPYWAN.id}) usando a chave OpenRouter do usuário.
 Fluxo esperado:
 1. Leia get_prompt_guide uma vez por conversa (ou siga as regras abaixo).
-2. Transforme o pedido do usuário num prompt cinematográfico completo em inglês seguindo o guia: linha geral, citação das referências (Image 1, Video 1, Audio 1 na ordem enviada), shots com tempo [0-3s], diálogo/sons, estilo e luz, linha "Avoid:".
+2. Transforme o pedido do usuário num prompt cinematográfico completo em inglês seguindo o guia: linha geral, citação das referências (Image 1, Video 1, Audio 1 na ordem enviada; no meta/muse-video-2 é @Image1, @Video1, @Audio1), shots com tempo [0-3s], diálogo/sons, estilo e luz, linha "Avoid:".
+Modelos embutidos: alibaba/happywan (padrão, 2-45 s, 480p/720p/1080p, quadro inicial/final, até 50 imagens), alibaba/happywan-prime (mesmas entradas, mais rápido e mais caro) e meta/muse-video-2 (Meta, 4-30 s, só 720p, áudio sempre incluso, até 20 imagens/5 vídeos/5 áudios de referência, sem quadro inicial/final e sem seed; para editar um vídeo, envie-o como referência e comece o prompt com "Edit @Video1: ...").
 3. Escolha parâmetros sensatos se o usuário não disser (duração, resolução, proporção, áudio) e diga a ele o custo estimado.
 4. Chame generate_video UMA vez por vídeo pedido. Se voltar "running", use check_video (nunca chame generate_video de novo para o mesmo pedido: isso cobra outra vez). Se a ferramenta der timeout ou erro de conexão, use list_videos/check_video para ver se o job já existe antes de qualquer nova tentativa.
 5. Se voltar "needs_confirmation", mostre o custo ao usuário e só chame de novo com user_confirmed=true depois que ele disser sim.
@@ -104,8 +106,8 @@ Caminhos de arquivos locais (imagens, vídeos, áudios) são aceitos como refer�
 server.registerTool(
   'get_prompt_guide',
   {
-    title: 'Guia de prompts do HappyWan',
-    description: 'Returns the prompt-writing guide for HappyWan (formula, shot syntax, reference citation, audio, negative line, parameter defaults). Read it before writing a video prompt.',
+    title: 'Guia de prompts (HappyWan e Muse Video 2)',
+    description: 'Returns the prompt-writing guide for HappyWan, HappyWan Prime and Muse Video 2 (formula, shot syntax, reference citation, audio, negative line, parameter defaults). Read it before writing a video prompt.',
     inputSchema: {},
     annotations: { readOnlyHint: true },
   },
@@ -122,17 +124,17 @@ server.registerTool(
   {
     title: 'Gerar vídeo',
     description:
-      'Generates a video on OpenRouter (default model alibaba/happywan) and saves the MP4 locally. ALWAYS pass a fully engineered English prompt written with get_prompt_guide, not the raw user request. Supports text-to-video, first/last frame image-to-video, references (up to 50 images, 10 videos, 10 audios; cite them as Image N / Video N / Audio N in upload order), and edit/extend of a previous job. Costs money: HappyWan is about $0.05/s at 480p, $0.10/s at 720p, $0.20/s at 1080p.',
+      'Generates a video on OpenRouter (default model alibaba/happywan) and saves the MP4 locally. ALWAYS pass a fully engineered English prompt written with get_prompt_guide, not the raw user request. HappyWan / HappyWan Prime: text-to-video, first/last frame image-to-video, references (up to 50 images, 10 videos, 10 audios; cite them as Image N / Video N / Audio N in upload order), and edit/extend of a previous job. meta/muse-video-2 (Meta): 4-30 s, 720p only, audio always on, references up to 20 images / 5 videos / 5 audios cited as @Image1 / @Video1 / @Audio1, no first/last frame, no seed; to edit a video pass it as a reference and start the prompt with "Edit @Video1: ...". Costs money: HappyWan about $0.05/s at 480p, $0.10/s at 720p, $0.20/s at 1080p; HappyWan Prime $0.068 / $0.14 / $0.28 per second; Muse Video 2 $0.08/s (plus $0.08/s of input video).',
     inputSchema: {
       prompt: z.string().min(1).describe('Final engineered prompt (English), following the guide'),
       original_request: z.string().optional().describe("The user's request in their own words, kept for the history"),
       title: z.string().optional().describe('Short title for the file name'),
       model: z.string().optional().describe(`OpenRouter video model id. Default ${HAPPYWAN.id}`),
-      duration: z.number().int().min(1).max(45).optional().describe('Seconds (HappyWan: 1-45). Default 5'),
+      duration: z.number().int().min(1).max(45).optional().describe('Seconds (HappyWan/Prime: 2-45, Muse Video 2: 4-30). Default 5'),
       resolution: z.enum(['480p', '720p', '1080p', '360p', '768p', '1K', '2K', '4K']).optional().describe('Default 720p'),
       aspect_ratio: z.enum(['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9', '9:21']).optional().describe('Ignored when a first frame is given'),
-      audio: z.boolean().optional().describe('Generate audio with the video. Default true'),
-      seed: z.number().int().optional().describe('Reuse a seed to keep composition between tweaks'),
+      audio: z.boolean().optional().describe('Generate audio with the video. Default true (Muse Video 2 always has audio)'),
+      seed: z.number().int().optional().describe('Reuse a seed to keep composition between tweaks (not supported by Muse Video 2)'),
       first_frame: z.string().optional().describe('Image path/URL used as the first frame'),
       last_frame: z.string().optional().describe('Image path/URL used as the last frame'),
       references: z.array(refSchema).optional().describe('Reference images/videos/audios, in the order they are cited'),
@@ -166,7 +168,7 @@ server.registerTool(
     }
     try {
       buildRequest(o) // valida antes de qualquer gasto
-      const estimate = await estimateLive(o.model || config().defaultModel, o.resolution, o.duration)
+      const estimate = await estimateLive(o.model || config().defaultModel, o.resolution, o.duration, await inputVideoSeconds(o))
       o.estimate = estimate
       const l = limits()
       if (!a.user_confirmed && (estimate == null || estimate > l.confirmAbove)) {
@@ -188,7 +190,7 @@ server.registerTool(
       return text(
         report(jobId, entry, {
           estimated_cost_usd: started.estimate,
-          references_order: refsSummary(o.references) || null,
+          references_order: refsSummary(o.references, o.model || config().defaultModel) || null,
           ...(started.duplicateOf
             ? { duplicate: 'Este mesmo pedido já tinha sido enviado há menos de 15 min; nada foi cobrado de novo. Este é o job original.' }
             : {}),

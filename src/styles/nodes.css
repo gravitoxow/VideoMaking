@@ -127,6 +127,7 @@
 .toggle { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); font-weight: 600; font-size: var(--fs-xs); white-space: nowrap; }
 .toggle:hover { border-color: var(--line-2); color: var(--text); }
 .toggle.on { color: #6ee7b7; border-color: rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .08); }
+.toggle.is-fixed { cursor: default; }
 .seed { flex: 1; display: flex; align-items: center; gap: 6px; color: var(--muted); height: 34px; padding-left: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-2); min-width: 0; }
 .seed .vm-input { border: 0; background: transparent; padding: 0; box-shadow: none !important; min-width: 0; font-variant-numeric: tabular-nums; }
 .seed .vm-input::-webkit-inner-spin-button { display: none; }

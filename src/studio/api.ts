@@ -195,7 +195,7 @@ export async function call<T = Project>(method: string, path: string, body?: unk
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error(res.ok ? 'resposta inválida' : `Servidor local indisponível (${res.status}). Reinicie o app com iniciar.bat.`)
+    throw new Error(res.ok ? 'resposta inválida' : `Servidor local indisponível (${res.status}). Feche e abra o VideoMaking de novo.`)
   }
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `erro ${res.status}`)
   return data as T

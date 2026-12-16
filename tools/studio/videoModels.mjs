@@ -1,8 +1,8 @@
 // Catálogo de modelos de vídeo da OpenRouter (GET /api/v1/videos/models) com preço, limites e selos.
-import { HAPPYWAN, config, estimateCost as builtinCost } from '../core.mjs'
+import { HAPPYWAN, MODEL_FACTS, config, estimateCost as builtinCost } from '../core.mjs'
 
 const RES = ['480p', '720p', '1080p', '2k', '4k']
-const FAMILIES = /happywan|wan|veo|sora|kling|seedance|hailuo|minimax|runway|gen-?\d|luma|ray|vidu|pika|hunyuan|ltx|pixverse|cogvideo|mochi|grok/i
+const FAMILIES = /happywan|wan|muse|veo|sora|kling|seedance|hailuo|minimax|runway|gen-?\d|luma|ray|vidu|pika|hunyuan|ltx|pixverse|cogvideo|mochi|grok/i
 let cache = { at: 0, list: [] }
 
 /** Tira markdown cru ([texto](url), **negrito**, `código`) das descrições da API. */
@@ -23,13 +23,16 @@ const SKIP_RE = /input_video|video_input|video_continuation|per_image|input_imag
 
 /**
  * Converte o "pricing_skus" da OpenRouter em US$ por segundo, por resolução (chaves em minúsculas, '*' = qualquer).
- * Formatos conhecidos: "duration_seconds[_audio][_res]" (US$/s), "cents_per_[video_]second[_output][_res]" (centavos/s)
- * e "video_tokens[_res]" (US$ por token → convertido com a fórmula de tokens, marcado como estimado).
+ * Formatos conhecidos: "duration_seconds[_audio][_res]" (US$/s), "video_output_seconds[_res]" (US$/s, Muse),
+ * "cents_per_[video_]second[_output][_res]" (centavos/s) e "video_tokens[_res]" (US$ por token → convertido com a
+ * fórmula de tokens, marcado como estimado). "input_video_seconds[_res]" / "video_input_seconds" (vídeo enviado
+ * para editar/estender/referência) vão para "input".
  * Quando há variantes (com/sem áudio, qualidade low/high, referência) usa a MAIS CARA, para nunca subestimar.
  * Formato desconhecido ou fora do plausível = sem preço (o Estúdio não gera e mostra o preço bruto).
  */
 export function parsePricing(skus, resolutions = []) {
   const price = {}
+  const input = {}
   const raw = {}
   let approx = false
   const put = (res, val) => {
@@ -41,10 +44,15 @@ export function parsePricing(skus, resolutions = []) {
     const key = k.toLowerCase()
     const n = parseFloat(String(v))
     raw[k] = String(v)
-    if (!Number.isFinite(n) || n <= 0 || SKIP_RE.test(key)) continue
+    if (!Number.isFinite(n) || n <= 0) continue
     const res = key.match(RES_RE)?.[1] ?? '*'
+    if (/^(input_video|video_input)_seconds/.test(key)) {
+      if (n >= 0.005 && n <= 5 && (input[res] == null || n > input[res])) input[res] = n
+      continue
+    }
+    if (SKIP_RE.test(key)) continue
     if (/^cents_per_(video_)?(output_)?second|^cents_per_second/.test(key) || /cents_per_(video_)?(output_)?second/.test(key)) put(res, n / 100)
-    else if (/duration_seconds|per_second/.test(key) && !key.includes('cents')) put(res, n)
+    else if (/duration_seconds|per_second|output_seconds/.test(key) && !key.includes('cents')) put(res, n)
     else if (/^video_tokens(_(\d{3,4}p|[1-4]k))?$/.test(key)) tokens[res] = n
   }
   if (!Object.keys(price).length && Object.keys(tokens).length) {
@@ -56,7 +64,7 @@ export function parsePricing(skus, resolutions = []) {
       approx = true
     }
   }
-  return { price, approx, raw: Object.keys(price).length ? null : raw }
+  return { price, input, approx, raw: Object.keys(price).length ? null : raw }
 }
 
 export function specFromApi(raw) {
@@ -79,7 +87,7 @@ export function specFromApi(raw) {
   else if (roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) refImages = 0
   else if (imgEntry.max_count ?? imgEntry.max) refImages = imgEntry.max_count ?? imgEntry.max
   const known = builtin().find((b) => b.id === raw.id) // fatos já conhecidos/testados têm prioridade
-  const { price, approx, raw: priceRaw } = parsePricing(raw.pricing_skus, resolutions)
+  const { price, input, approx, raw: priceRaw } = parsePricing(raw.pricing_skus, resolutions)
   return {
     id: raw.id,
     name: String(raw.name ?? raw.id).replace(/^[^:]+:\s*/, ''),
@@ -92,26 +100,42 @@ export function specFromApi(raw) {
     frames: known?.frames ?? frames,
     refImages: known?.refImages ?? refImages,
     audio: !!(raw.generate_audio ?? out.generate_audio),
+    audioAlways: known?.audioAlways ?? false,
+    seed: known?.seed ?? raw.seed !== false,
+    citation: known?.citation ?? 'plain',
     price: Object.keys(price).length ? price : known?.price ?? {},
+    inputPrice: Object.keys(input).length ? input : known?.inputPrice ?? {},
+    maxInputVideoSeconds: known?.maxInputVideoSeconds ?? null,
     priceApprox: approx,
     priceRaw: Object.keys(price).length || known?.price ? null : priceRaw,
   }
 }
 
+/** Modelos embutidos (sem internet): HappyWan, HappyWan Prime e Muse Video 2, com os fatos conferidos em core.mjs. */
 function builtin() {
-  return [HAPPYWAN, { ...HAPPYWAN, id: 'alibaba/happywan-prime', name: 'HappyWan Prime', pricePerSecond: { '*': 0.068 } }].map((m) => ({
-    id: m.id,
-    name: m.name,
-    vendor: 'Alibaba',
-    description: m.id.endsWith('prime') ? 'Variante mais rápida do HappyWan.' : 'Texto, quadro inicial/final e até 50 imagens de referência.',
+  const desc = {
+    'alibaba/happywan': 'Texto, quadro inicial/final e até 50 imagens de referência.',
+    'alibaba/happywan-prime': 'Versão rápida do HappyWan, com as mesmas entradas.',
+    'meta/muse-video-2': 'Da Meta: áudio sempre incluso, até 20 imagens de referência (@Image1), sem quadro inicial. Só 720p, 4 a 30 s.',
+  }
+  return Object.entries(MODEL_FACTS).map(([id, f]) => ({
+    id,
+    name: f.name,
+    vendor: f.vendor,
+    description: desc[id] ?? '',
     created: null,
-    durations: m.durations,
-    resolutions: m.resolutions,
-    aspects: m.aspectRatios ?? [],
-    frames: ['first_frame', 'last_frame'],
-    refImages: 50,
-    audio: true,
-    price: m.pricePerSecond,
+    durations: f.durations ?? HAPPYWAN.durations,
+    resolutions: f.resolutions ?? HAPPYWAN.resolutions,
+    aspects: f.aspectRatios ?? HAPPYWAN.aspectRatios,
+    frames: f.frameImages ?? ['first_frame', 'last_frame'],
+    refImages: f.references?.image ?? 50,
+    audio: f.audio ?? true,
+    audioAlways: !!f.audioAlways,
+    seed: f.seed !== false,
+    citation: f.citation ?? 'plain',
+    price: f.price,
+    inputPrice: f.inputVideoPrice ?? {},
+    maxInputVideoSeconds: f.maxInputVideoSeconds ?? null,
   }))
 }
 
@@ -139,12 +163,18 @@ export function rate(m, res) {
   return p[String(res).toLowerCase()] ?? p['*'] ?? null
 }
 
-/** Estimativa em US$ (null = preço desconhecido: o Estúdio não gera sem estimativa). */
-export function priceFor(modelId, res, seconds) {
+/**
+ * Estimativa em US$ (null = preço desconhecido: o Estúdio não gera sem estimativa).
+ * inputVideoSeconds = segundos de vídeo enviados (editar/estender/referência de vídeo), cobrados à parte.
+ */
+export function priceFor(modelId, res, seconds, inputVideoSeconds = 0) {
   const m = findModel(modelId)
-  if (!m) return builtinCost(res, seconds, modelId)
+  if (!m) return builtinCost(res, seconds, modelId, inputVideoSeconds)
   const r = rate(m, res)
-  return r == null ? null : Math.round(r * seconds * 100) / 100
+  if (r == null) return null
+  const p = m.inputPrice ?? {}
+  const inRate = inputVideoSeconds > 0 ? (p[String(res).toLowerCase()] ?? p['*'] ?? (Object.values(p).length ? Math.max(...Object.values(p)) : 0)) : 0
+  return Math.round((r * seconds + inRate * inputVideoSeconds) * 100) / 100
 }
 
 /**
@@ -152,13 +182,13 @@ export function priceFor(modelId, res, seconds) {
  * Antes só HappyWan e HappyWan Prime tinham preço; qualquer outro modelo passava sem limite diário/por vídeo.
  * null = preço desconhecido (o Claude pede confirmação e o custo real entra no registro quando o vídeo termina).
  */
-export async function estimateLive(modelId, resolution, seconds) {
+export async function estimateLive(modelId, resolution, seconds, inputVideoSeconds = 0) {
   try {
     await loadVideoModels()
   } catch {
     /* usa o que tiver em cache */
   }
-  return priceFor(modelId, resolution, seconds)
+  return priceFor(modelId, resolution, seconds, inputVideoSeconds)
 }
 
 /** Ajusta pedido do bloco aos limites do modelo escolhido. */

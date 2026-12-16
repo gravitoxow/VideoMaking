@@ -179,7 +179,7 @@ if (!app.requestSingleInstanceLock()) {
       server = await startServer({ distDir: join(APP_DIR, 'dist'), port: PORT })
     } catch (e) {
       const busy = e?.code === 'EADDRINUSE'
-      dialog.showErrorBox('VideoMaking', busy ? `A porta ${PORT} já está em uso (talvez outro programa ou o iniciar.bat aberto). Feche e tente de novo.` : String(e?.stack ?? e))
+      dialog.showErrorBox('VideoMaking', busy ? `A porta ${PORT} já está em uso (talvez outro VideoMaking ou o modo desenvolvimento aberto). Feche e tente de novo.` : String(e?.stack ?? e))
       app.exit(1)
       return
     }

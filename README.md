@@ -1,70 +1,87 @@
 # VideoMaking · estúdio de vídeo com IA em nós
 
-Um canvas de nós (estilo ComfyUI) para gerar vídeos com IA usando a sua chave da **OpenRouter**.
-O primeiro modelo suportado é o **HappyWan** (`alibaba/happywan`), com tudo que ele oferece:
+Um canvas de nós (estilo ComfyUI) para gerar vídeos com IA usando a sua chave da **OpenRouter**, um **Estúdio de curtas**
+que vai da ideia ao YouTube, e ferramentas para o **Claude** gerar vídeos por você.
 
-| Entrada | Como usar no app |
-| --- | --- |
-| Texto | Nó **Texto** → entrada *Prompt* (ou escreva direto no nó de geração) |
-| Imagem → vídeo | Nó **Imagem** → *Primeiro quadro* e/ou *Último quadro* |
-| Referências | Até **50 imagens, 10 vídeos e 10 áudios** → entrada *Referências* |
-| Edição / extensão | Saída de um **Gerar vídeo** → entrada *Vídeo base* de outro, com modo *Editar* ou *Estender* |
-| Parâmetros | Duração (1–45 s, 24 fps), resolução (480p/720p/1080p), proporção, áudio on/off, seed travável, JSON extra do provedor |
-
-## Como rodar (Windows)
-
-1. Instale o [Node.js 20+](https://nodejs.org).
-2. Dê dois cliques em **`iniciar.bat`** (na primeira vez ele instala as dependências).
-   Ou, no terminal: `npm install` e depois `npm run dev`.
-3. O navegador abre em `http://localhost:5173`. Clique em **Adicionar chave** e cole sua chave da OpenRouter
-   (crie em <https://openrouter.ai/settings/keys>).
-
-> A chave fica salva **só no seu navegador** (localStorage) e é enviada apenas para a OpenRouter, através do
-> proxy local do Vite (`/openrouter` → `https://openrouter.ai`). Ela nunca é gravada em arquivos do projeto.
-
-### Atualizar para a versão mais nova
-Dê dois cliques em **`atualizar.bat`** (baixa o código do GitHub e instala o que faltar) e depois abra o `iniciar.bat` de novo.
-
-### O que fica só no seu computador (não vai para o GitHub)
-`.env.local` (chaves), `outputs/` (vídeos do Claude/CLI), `studio/` (projetos do Estúdio), `referencias/`, `prompts/` e seus `gerar-*.bat`.
-
-## 🖥️ App instalável para Windows (recomendado)
+## 🖥️ Instalar e abrir (Windows)
 
 Baixe o `VideoMaking-Setup-x.y.z.exe` na página de [Releases](https://github.com/gravitoxow/VideoMaking/releases/latest) e dê dois cliques.
-Ele instala sem pedir administrador, cria o atalho no Menu Iniciar e na Área de Trabalho e abre o app numa janela própria.
+Ele instala sem pedir administrador, cria o atalho **VideoMaking** no Menu Iniciar e na Área de Trabalho e abre o app numa janela própria.
+Não precisa de Node.js, terminal nem arquivos `.bat`: daí em diante é só abrir pelo atalho.
 
 - **Atualização automática:** o app procura versões novas ao abrir e a cada 4 horas, baixa em segundo plano e mostra um aviso
   "Reiniciar e atualizar". Se você fechar sem reiniciar, ele instala ao sair. Em atualizações grandes aparece a tela **O que há de novo**
   (o texto vem do `CHANGELOG.md`). Também dá para forçar em *Configurações → App → Procurar atualizações*.
 - **Seus dados** ficam em `Documentos\VideoMaking` (`.env.local`, `outputs/`, `studio/`, `referencias/`, `prompts/`), fora do programa:
-  atualizar, desinstalar e reinstalar não apagam nada. Na primeira abertura, se existir a pasta antiga `Documentos\Claude\VideoMaking`,
-  o app oferece copiar tudo para lá.
+  atualizar, desinstalar e reinstalar não apagam nada.
 - **Aviso do Windows (SmartScreen):** como o app ainda não tem assinatura digital paga, na primeira instalação o Windows pode mostrar
   "O Windows protegeu seu computador". Clique em **Mais informações → Executar assim mesmo**. Depois disso não aparece mais para as atualizações
   automáticas. (Remover o aviso de vez exige um certificado de assinatura, que custa dinheiro por ano.)
 - **Claude Desktop / MCP:** menu *Arquivo → Conectar ao Claude Desktop* (ou *Configurações → App*) registra o servidor apontando para o app instalado.
 - **Fluxos do canvas** ficam no armazenamento do app, separado do navegador: para levar um fluxo do navegador, use *Exportar* lá e *Importar* no app.
-- As travas de gasto (limite por dia/vídeo, confirmação, bloqueio de duplicados) são as mesmas do modo antigo.
+- As travas de gasto (limite por dia/vídeo, confirmação, bloqueio de duplicados) valem em tudo: canvas, Estúdio, CLI e Claude.
 - O app usa a porta fixa 47831 só no seu computador (127.0.0.1).
 
-### Como publicar uma versão nova (para quem mantém o projeto)
+## 🎬 Modelos de vídeo no canvas
+
+O nó **Gerar vídeo** se adapta ao modelo escolhido: mostra só as entradas e os parâmetros que ele aceita e calcula o custo
+(segundos gerados + vídeo enviado, quando o modelo cobra por ele). Três modelos vêm prontos; *Configurações → Sincronizar modelos*
+importa todos os outros modelos de vídeo da OpenRouter.
+
+| | **HappyWan** (`alibaba/happywan`) | **HappyWan Prime** (`alibaba/happywan-prime`) | **Muse Video 2** (`meta/muse-video-2`) |
+| --- | --- | --- | --- |
+| Quem faz | Alibaba (padrão do app) | Alibaba, versão rápida | Meta (lançado em 16/12/2026) |
+| Duração | 2–45 s, 24 fps | 2–45 s, 24 fps | 4–30 s |
+| Resolução | 480p / 720p / 1080p | 480p / 720p / 1080p | só 720p |
+| Preço por segundo | US$ 0,05 / 0,10 / 0,20 | US$ 0,068 / 0,14 / 0,28 | US$ 0,08 (+ 0,08 por segundo de vídeo enviado) |
+| Primeiro / último quadro | sim | sim | não (use a imagem como referência) |
+| Referências | 50 imagens, 10 vídeos, 10 áudios | iguais ao HappyWan | 20 imagens, 5 vídeos, 5 áudios |
+| Como citar no prompt | `Image 1`, `Video 1`, `Audio 1` | iguais ao HappyWan | `@Image1`, `@Video1`, `@Audio1` |
+| Editar / estender | modo *Editar* / *Estender* com *Vídeo base* | iguais ao HappyWan | vídeo como referência + prompt `Edit @Video1: ...` |
+| Áudio | liga/desliga | liga/desliga | sempre incluso |
+| Seed | sim (travável) | sim (travável) | não |
+
+| Entrada | Como usar no app |
+| --- | --- |
+| Texto | Nó **Texto** → entrada *Prompt* (ou escreva direto no nó de geração) |
+| Imagem → vídeo | Nó **Imagem** → *Primeiro quadro* e/ou *Último quadro* (HappyWan e Prime) |
+| Referências | Nós **Imagem / Vídeo / Áudio** → entrada *Referências*; o nó mostra como citar cada uma (`Image 1` ou `@Image1`) |
+| Edição / extensão | HappyWan: saída de um **Gerar vídeo** → *Vídeo base* de outro, modo *Editar* ou *Estender*. Muse: ligue o vídeo em *Referências* e comece o prompt com `Edit @Video1:` |
+| Parâmetros | Duração, resolução, proporção, áudio, seed travável e JSON extra do provedor, conforme o modelo |
+
+## 🛠️ Para desenvolvedores
+
+```bash
+npm install        # uma vez (e depois de cada git pull)
+npm run dev        # canvas no navegador em http://localhost:5173 (dados na própria pasta do código)
+npm run desktop    # abre o app desktop (Electron) a partir do código
+npm run check      # lint + build + testes, o mesmo que o GitHub confere em cada pull request
+```
+
+No modo desenvolvimento a chave fica no navegador (localStorage) e no `.env.local` desta pasta, e é enviada só para a
+OpenRouter através do proxy local do Vite. O que fica só no seu computador (não vai para o GitHub): `.env.local` (chaves),
+`outputs/` (vídeos do Claude/CLI), `studio/` (projetos do Estúdio), `referencias/`, `prompts/` e atalhos `.lnk`.
+
+### Como publicar uma versão nova
 1. Escreva a seção `## X.Y.Z` no `CHANGELOG.md` e ajuste `version` no `package.json` (mude o 2º número para uma atualização "grande").
    Confira com `npm run check` (o GitHub também roda isso em cada pull request).
-2. Depois do merge, crie a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. O GitHub Actions (`.github/workflows/release.yml`) gera o instalador
-   no Windows e publica a release; os apps instalados se atualizam sozinhos.
-3. Para testar localmente sem instalar: `npm run desktop`. Para gerar o instalador no seu PC: `npm run dist` (pasta `release/`).
+2. Depois do merge, crie a tag: `git tag vX.Y.Z && git push origin vX.Y.Z` (ou use o botão *Run workflow* em *Actions → Release*).
+   O GitHub Actions (`.github/workflows/release.yml`) gera o instalador no Windows e publica a release; os apps instalados se atualizam sozinhos.
+3. Para gerar o instalador no seu PC sem publicar: `npm run dist` (pasta `release/`).
+4. Organização do repositório: cada mudança entra por pull request na `main`, a branch é apagada depois do merge e cada versão
+   publicada tem a sua tag `vX.Y.Z` e a sua release com o instalador.
 
 ## 🤖 Pedir vídeos para o Claude
 
 Você pode simplesmente conversar com o Claude: *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)
 dançando na praia com essa música (musica.mp3)"*. O Claude reescreve o pedido num prompt profissional seguindo o guia
-do HappyWan ([tools/prompt-guide.md](tools/prompt-guide.md)), escolhe os parâmetros, informa o custo, gera o vídeo e
+de prompts ([tools/prompt-guide.md](tools/prompt-guide.md), com as regras do HappyWan e do Muse Video 2), escolhe os parâmetros, informa o custo, gera o vídeo e
 acompanha até ficar pronto. O vídeo é salvo em `outputs/` e aparece na **Galeria → Claude / CLI** do app, de onde dá
 para abrir no canvas e estender/editar.
 
 **Configurar (uma vez):**
 1. No app, abra **Configurações**, salve sua chave e deixe marcado *"Deixar o Claude e a CLI usarem esta chave"*.
-2. No terminal desta pasta, rode `npm run conectar-claude`.
+2. No app instalado, use *Arquivo → Conectar ao Claude Desktop* (a partir do código: `npm run conectar-claude`).
 3. Feche e abra o Claude Desktop. Pronto: o Claude passa a ter as ferramentas `generate_video`, `check_video`,
    `list_videos`, `list_models` e `get_prompt_guide`.
 
@@ -77,7 +94,9 @@ npm run vm -- gerar "um gato astronauta na lua" -d 8 -r 1080p -p 9:16 --aprimora
 npm run vm -- gerar "a pessoa da Image 1 dançando" --ref eu.png --ref musica.mp3 -d 10
 npm run vm -- gerar -f prompt.txt -d 8        # prompt longo ou com falas entre aspas, lido de um arquivo
 npm run vm -- gerar "ele olha para o céu" --estender gen-vid-...     # continua um vídeo
+npm run vm -- gerar "a pessoa de @Image1 andando na chuva" --modelo meta/muse-video-2 --ref eu.png -d 8
 npm run vm -- listar | status <job_id> | modelos | chave sk-or-v1-...
+npm run precos                                   # tabela de preços dos modelos de vídeo (não gasta nada)
 ```
 
 `--aprimorar` reescreve o prompt com um modelo de texto da OpenRouter (padrão `openrouter/auto`, troque com
@@ -193,6 +212,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | App desktop instalável para Windows com atualização automática (Electron + electron-updater, servidor embutido, GitHub Releases, "O que há de novo") | Claude Opus 5.5 | Claude Sonnet 5.5 |
 | 0.4.0 · Análise completa e melhorias: segurança da API local e do app desktop, reserva de gastos com trava entre processos, custo real, preço ao vivo para CLI/Claude, vídeo pago nunca se perde, aba Arquivos, Estúdio sob demanda, 37 testes + CI ([detalhes](docs/analise-e-melhorias-0.4.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.5.0 · Estúdio de curtas caprichado: continuidade no quadro exato, prompt final com descrição fixa e estilo, checagem grátis antes de gastar, edição com ducking e -14 LUFS, legendas, thumbnail grátis, trailer editável, nenhum caminho de cobrança dupla, 57 testes ([detalhes](docs/estudio-0.5.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
+| 0.6.0 · Muse Video 2 (Meta) no canvas, HappyWan Prime com preço certo por resolução, custo do vídeo enviado na estimativa, repositório sem `.bat` (abre pelo app instalado), 68 testes | Claude Opus 5.5 | Claude Opus 5.5 |
 
 ## Arquitetura
 
@@ -211,7 +231,7 @@ tools/
   mcp.mjs           servidor MCP para o Claude
   cli.mjs           CLI (npm run vm)
   conectar-claude.mjs  registra o servidor no Claude Desktop
-  prompt-guide.md   guia de prompts do HappyWan
+  prompt-guide.md   guia de prompts (HappyWan, HappyWan Prime e Muse Video 2)
 vite.config.ts      proxy da OpenRouter no modo dev
 tools/localApi.mjs  API local (/local-api), usada pelo Vite e pelo app instalado
 tools/spend.mjs     controle de gastos (limites, reserva antes de enviar, custo real, trava entre processos)
@@ -241,4 +261,5 @@ parâmetros que cada modelo aceita). Para fixar um modelo com valores próprios,
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (com o mesmo proxy para a OpenRouter)
 - `npm test` — testes automáticos (não gastam nada)
+- `npm run precos` — preços atuais dos modelos de vídeo na OpenRouter (não gasta nada)
 - `npm run check` — lint + build + testes (o mesmo que o GitHub confere em cada pull request)

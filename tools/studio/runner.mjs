@@ -161,7 +161,7 @@ export function planShot(p, sh, spec) {
   }
   const all = numbered(sh.refs, p)
   const sent = canRefs ? all.slice(0, spec?.refImages || all.length) : []
-  const prompt = buildVideoPrompt(sh, { sent, all: p.refs, style: p.style, hasFirst: !!first })
+  const prompt = buildVideoPrompt(sh, { sent, all: p.refs, style: p.style, hasFirst: !!first, citation: spec?.citation })
   return { order, first, sent, prompt, canFirst, canRefs, all }
 }
 

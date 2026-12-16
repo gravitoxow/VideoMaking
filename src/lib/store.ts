@@ -10,7 +10,7 @@ import {
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { BUILTIN_MODELS, DEFAULT_MODEL_ID, type VideoModelSpec } from './models'
+import { BUILTIN_MODELS, DEFAULT_MODEL_ID, withKnownFacts, type VideoModelSpec } from './models'
 import { DEFAULT_BASE_URL } from './openrouter'
 import { deleteMedia } from './media'
 import type { SpendSummary } from './localApi'
@@ -415,17 +415,21 @@ function createsCycle(edges: AppEdge[], source: string, target: string) {
 export function allModels(): VideoModelSpec[] {
   const synced = useStore.getState().syncedModels
   const ids = new Set(synced.map((m) => m.id))
-  return [...BUILTIN_MODELS.filter((m) => !ids.has(m.id)), ...synced].sort((a, b) => {
-    const pa = a.id.includes('happywan') ? 0 : 1
-    const pb = b.id.includes('happywan') ? 0 : 1
-    return pa - pb || a.name.localeCompare(b.name)
-  })
+  // os embutidos (HappyWan, HappyWan Prime, Muse Video 2) aparecem primeiro, na ordem em que estão em BUILTIN_MODELS
+  const featured = (m: VideoModelSpec) => {
+    const i = BUILTIN_MODELS.findIndex((b) => b.id === m.id)
+    return i < 0 ? BUILTIN_MODELS.length : i
+  }
+  return [...BUILTIN_MODELS.filter((m) => !ids.has(m.id)), ...synced.map(withKnownFacts)].sort(
+    (a, b) => featured(a) - featured(b) || a.name.localeCompare(b.name),
+  )
 }
 
 export function getModel(id: string): VideoModelSpec {
   const synced = useStore?.getState?.().syncedModels ?? []
+  const s = synced.find((m) => m.id === id)
   return (
-    synced.find((m) => m.id === id) ??
+    (s && withKnownFacts(s)) ??
     BUILTIN_MODELS.find((m) => m.id === id) ??
     BUILTIN_MODELS.find((m) => m.id === DEFAULT_MODEL_ID)!
   )

@@ -39,3 +39,8 @@ outputs/
 /gerar-*.bat
 /precos-modelos.txt
 release/
+
+# atalhos e scripts locais do PC (o app abre pelo atalho do instalador)
+*.lnk
+/limpar-pasta.*
+/limpeza-log.txt

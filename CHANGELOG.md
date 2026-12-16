@@ -3,6 +3,15 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.6.0 · Muse Video 2 e HappyWan Prime no canvas
+- Novo modelo no canvas: Muse Video 2, da Meta (lançado hoje). Vídeos de 4 a 30 s em 720p, com áudio sincronizado sempre incluso.
+- Muse Video 2 aceita até 20 imagens, 5 vídeos e 5 áudios de referência. O nó mostra como citar cada uma no prompt (@Image1, @Video1, @Audio1).
+- Editar vídeo com o Muse: ligue o vídeo em Referências e comece o prompt com "Edit @Video1: ...". O custo do vídeo enviado entra na estimativa.
+- HappyWan Prime com o preço certo por resolução (US$ 0,068 / 0,14 / 0,28 por segundo). Antes o app calculava 0,068 em todas e subestimava 720p e 1080p.
+- A estimativa agora soma o vídeo enviado para editar, estender ou usar como referência, quando o modelo cobra por ele.
+- O Claude, a CLI e o Estúdio também conhecem o Muse Video 2 (sem seed, áudio sempre ligado, citação @Image1) e os preços novos.
+- Mais organizado: o app abre só pelo atalho do instalador, sem arquivos .bat.
+
 ## 0.5.0 · Estúdio de curtas caprichado
 - Emendas invisíveis: o bloco que continua o anterior começa do quadro mais nítido do fim, e a montagem corta exatamente ali (sem pulo).
 - Rosto, roupa e estilo iguais em todos os blocos: o app coloca sozinho a descrição fixa de cada personagem e o estilo do filme no prompt.
