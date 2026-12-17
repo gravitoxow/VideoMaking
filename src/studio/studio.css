@@ -149,6 +149,14 @@
 .modelbar button span { text-transform: uppercase; letter-spacing: .05em; font-size: 10.5px; color: var(--dim); }
 .modelbar button b { color: var(--text); font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modelbar svg { color: #c4b5fd; }
+.modelbar button b { max-width: 320px; }
+.modelbar button.warn { border-color: rgba(251, 191, 36, .5); }
+.mp-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.mp-role { display: grid; gap: 3px; text-align: left; padding: 10px 14px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--card); color: var(--muted); font-size: var(--fs-sm); }
+.mp-role b { color: var(--text); }
+.mp-role small { color: var(--dim); }
+.mp-role:hover { border-color: var(--line-3); }
+.mp-role.on { border-color: var(--violet); background: rgba(139, 92, 246, .12); }
 .st-modelchip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--muted); font-size: var(--fs-sm); }
 .st-modelchip:hover { border-color: var(--violet); }
 .st-modelchip b { color: var(--text); }
@@ -305,3 +313,7 @@
 .st-thumbwrap { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
 .st-thumb-sm { width: 168px; aspect-ratio: 16/9; border-radius: 6px; border: 1px solid var(--line-2); object-fit: cover; }
 .st-cut select { width: auto !important; max-width: 260px; }
+.st-director { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); margin: 2px 0 4px; }
+.st-director .btn b, .studio__director b { color: var(--text); font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio__director { display: inline-flex; align-items: center; gap: 6px; }
+.btn.warn { border-color: rgba(251, 191, 36, .55); }

@@ -7,7 +7,7 @@ import { BibleStage, IdeaStage, ScriptStage } from './Stages1'
 import { ImagesStage, ShotsStage, VideosStage } from './Stages2'
 import { EditStage, PublishStage } from './Stages3'
 import { StudioSettings } from './StudioSettings'
-import { TextModelPicker, VideoModelPicker } from './ModelPicker'
+import { DirectorButton, DirectorPicker, TextModelPicker, VideoModelPicker } from './ModelPicker'
 import { usd } from './ui'
 import './studio.css'
 
@@ -24,7 +24,7 @@ const STAGE_INFO: Record<Stage, { icon: typeof Film; title: string; text: string
 
 const STATE_LABEL: Record<StageState, string> = { empty: 'vazio', draft: 'em revisão', approved: 'aprovado', running: 'gerando', done: 'pronto', error: 'erro' }
 
-const nameOf = (models: { id: string; name: string }[], id?: string) => models.find((m) => m.id === id)?.name ?? id?.split('/').pop() ?? '…'
+const nameOf = (models: { id: string; name: string }[], id?: string) => models.find((m) => m.id === id)?.name.replace(/^[^:]+:\s*/, '') ?? id?.split('/').pop() ?? '…'
 
 export function StudioView() {
   const { project: p, projectId, open, refresh, stage, setStage, busy } = useStudio()
@@ -33,7 +33,7 @@ export function StudioView() {
   const [list, setList] = useState<ProjectSummary[]>([])
   const [pro, setPro] = useState(localStorage.getItem('vm-pro')==='1')
   const [settings, setSettings] = useState(false)
-  const [picker, setPicker] = useState<null | 'video' | 'editor'>(null)
+  const [picker, setPicker] = useState<null | 'video' | 'editor' | 'director'>(null)
   const { settings: cfg, roles, models, videoModels, loadModels } = useStudio()
   const loadList = useCallback(() => call<ProjectSummary[]>('GET', '/projects').then(setList).catch(() => undefined), [])
 
@@ -139,12 +139,13 @@ export function StudioView() {
                 )
               })()}
               {(busy ?? p.busy) && <div className="studio__busy">{busy ?? p.busy}…</div>}
+              {!pro && <DirectorButton className="btn studio__director" />}
               <button className="btn" aria-pressed={pro} onClick={()=>{setPro(!pro);localStorage.setItem('vm-pro',pro?'0':'1')}}>{pro?'Simplificar':'Modo profissional'}</button>
             </header>
             <Costs key={p.id} p={p}/>
             {pro && <div className="modelbar" aria-label="Modelos em uso">
-              <button onClick={() => setSettings(true)} data-tip="Ideias e revisões / roteiro e planos">
-                <Brain size={14} /> <span>Diretor</span> <b>{nameOf(models, roles?.fast)} + {nameOf(models, roles?.smart)}</b>
+              <button onClick={() => setPicker('director')} data-tip="Trocar o Diretor: roteiro e planos / ideias e revisões" className={roles?.replaced?.fast || roles?.replaced?.smart ? 'warn' : ''}>
+                <Brain size={14} /> <span>Diretor</span> <b>{nameOf(models, roles?.smart)} + {nameOf(models, roles?.fast)}</b>
               </button>
               <button onClick={() => setPicker('video')} data-tip="Modelo que gera os vídeos">
                 <Video size={14} /> <span>Vídeo</span> <b>{videoModels.find((m) => m.id === cfg?.videoModel)?.name ?? cfg?.videoModel ?? '…'}</b>
@@ -197,6 +198,7 @@ export function StudioView() {
       {settings && <StudioSettings onClose={() => setSettings(false)} />}
       {picker === 'video' && p && <VideoModelPicker seconds={p.shots.reduce((a, s) => a + s.duration, 0) || p.idea.targetSeconds} resolution={p.budget.resolution} onClose={() => setPicker(null)} />}
       {picker === 'editor' && <TextModelPicker field="editorModel" title="Qual modelo é o editor?" subtitle="Decide cortes, ordem, transições e cartelas do filme." onClose={() => setPicker(null)} />}
+      {picker === 'director' && <DirectorPicker onClose={() => setPicker(null)} />}
     </div>
   )
 }

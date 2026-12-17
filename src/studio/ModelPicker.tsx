@@ -1,5 +1,7 @@
-import { Check, Search, X } from 'lucide-react'
+import { Brain, Check, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useStore } from '../lib/store'
 import { durationLabel, rateOf, useStudio, type TextModel, type VideoModel } from './api'
 
 const money = (n: number | null | undefined, d = 2) => (n == null ? '—' : n < 0.01 && n > 0 ? '< US$ 0,01' : `US$ ${n.toFixed(d).replace('.', ',')}`)
@@ -116,16 +118,38 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
 }
 
 // ---------------- Texto (Diretor e Editor) ----------------
-export function TextModelPicker({ field, title, subtitle, onClose }: { field: 'directorFast' | 'directorSmart' | 'editorModel'; title: string; subtitle: string; onClose: () => void }) {
+type TextField = 'directorFast' | 'directorSmart' | 'editorModel'
+const ROLE: Record<TextField, 'fast' | 'smart' | 'editor'> = { directorFast: 'fast', directorSmart: 'smart', editorModel: 'editor' }
+const short = (name?: string) => name?.replace(/^[^:]+:\s*/, '')
+
+/** Escolhe o modelo de um papel de texto. Com "tabs", um único painel troca os dois papéis do Diretor. */
+export function TextModelPicker({ field, tabs, title, subtitle, onClose }: { field?: TextField; tabs?: { field: TextField; label: string; hint: string }[]; title: string; subtitle: string; onClose: () => void }) {
   const { models, featured, settings, roles, saveSettings } = useStudio()
+  const toast = useStore((s) => s.toast)
+  const list = tabs ?? [{ field: field ?? 'editorModel', label: '', hint: '' }]
+  const [tab, setTab] = useState(list[0].field)
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
-  const current = settings?.[field] || ''
-  const auto = field === 'directorFast' ? roles?.fast : field === 'directorSmart' ? roles?.smart : roles?.editor
+  const [saving, setSaving] = useState(false)
+  const role = ROLE[tab]
+  const nameOf = (id?: string) => short(models.find((m) => m.id === id)?.name) ?? id ?? '…'
+  const current = settings?.[tab] || ''
+  const inUse = roles?.[role]
+  const auto = roles?.auto?.[role] ?? inUse
+  const replaced = roles?.replaced?.[role]
   const base = q.trim() || all ? models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(q.toLowerCase())).slice(0, 80) : featured
   async function pick(id: string) {
-    await saveSettings({ [field]: id } as never)
-    onClose()
+    setSaving(true)
+    try {
+      await saveSettings({ [tab]: id } as never)
+      const label = list.find((x) => x.field === tab)?.label
+      toast(`${label ? `Diretor · ${label}` : title.replace(/\?$/, '')}: ${id ? nameOf(id) : `automático (${nameOf(auto)})`}`, 'success')
+      if (list.length === 1) onClose()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não consegui salvar a escolha.', 'error')
+    } finally {
+      setSaving(false)
+    }
   }
   const cost = (m: TextModel) => (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6
   return (
@@ -140,42 +164,108 @@ export function TextModelPicker({ field, title, subtitle, onClose }: { field: 'd
             <X size={16} />
           </button>
         </header>
+        {list.length > 1 && (
+          <div className="mp-roles" role="tablist" aria-label="Função do Diretor">
+            {list.map((x) => (
+              <button key={x.field} role="tab" aria-selected={tab === x.field} className={`mp-role ${tab === x.field ? 'on' : ''}`} onClick={() => (setTab(x.field), setQ(''), setAll(false))}>
+                <b>{x.label}</b>
+                <span>{x.hint}</span>
+                <small>Em uso: {nameOf(roles?.[ROLE[x.field]])}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {replaced && (
+          <div className="st-notice warn">
+            O modelo que estava salvo aqui (<b>{replaced}</b>) não é um modelo de texto disponível (pode ser um modelo de vídeo ou ter saído da OpenRouter). O app passou a usar o automático (<b>{nameOf(inUse)}</b>). Escolha outro abaixo se quiser.
+          </div>
+        )}
         <div className="mp-bar">
-          <button className={`mp-tab ${!current ? 'on' : ''}`} onClick={() => pick('')}>
-            Automático ({models.find((m) => m.id === auto)?.name ?? auto ?? '…'})
+          <button className={`mp-tab ${!current ? 'on' : ''}`} disabled={saving} onClick={() => pick('')}>
+            Automático ({nameOf(auto)})
           </button>
           <label className="mp-search">
             <Search size={13} />
-            <input placeholder="Buscar em todos os modelos…" value={q} onChange={(e) => (setQ(e.target.value), setAll(true))} />
+            <input placeholder="Buscar em todos os modelos de texto…" value={q} onChange={(e) => (setQ(e.target.value), setAll(true))} />
           </label>
           {all && !q && (
             <button className="btn btn--sm" onClick={() => setAll(false)}>
               Só os destaques
             </button>
           )}
+          {!all && (
+            <button className="btn btn--sm" onClick={() => setAll(true)}>
+              Ver todos
+            </button>
+          )}
         </div>
         <div className="mp-grid">
-          {base.map((m) => (
-            <div key={m.id} className={`mp-card ${current === m.id ? 'on' : ''} ${m.badges?.includes('Top') ? 'top' : ''}`}>
-              <div className="mp-card__head">
-                <div>
-                  <strong>{m.name}</strong>
-                  <small>{m.id}</small>
+          {base.map((m) => {
+            const on = (current || inUse) === m.id
+            return (
+              <div key={m.id} className={`mp-card ${on ? 'on' : ''} ${m.badges?.includes('Top') ? 'top' : ''}`}>
+                <div className="mp-card__head">
+                  <div>
+                    <strong>{m.name}</strong>
+                    <small>{m.id}</small>
+                  </div>
+                  <Badges list={m.badges ?? []} />
                 </div>
-                <Badges list={m.badges ?? []} />
+                {m.note && <p className="mp-desc">{m.note}</p>}
+                <div className="mp-price">
+                  <b>≈ {money(cost(m), 3)}</b>
+                  <span>por chamada típica (roteiro)</span>
+                </div>
+                <button className={`btn ${current === m.id ? '' : 'btn--primary'} btn--sm`} disabled={saving || current === m.id} onClick={() => pick(m.id)}>
+                  {current === m.id ? (
+                    <>
+                      <Check size={13} /> Em uso
+                    </>
+                  ) : on ? (
+                    'Em uso (automático) · fixar'
+                  ) : (
+                    'Usar este modelo'
+                  )}
+                </button>
               </div>
-              {m.note && <p className="mp-desc">{m.note}</p>}
-              <div className="mp-price">
-                <b>≈ {money(cost(m), 3)}</b>
-                <span>por chamada típica (roteiro)</span>
-              </div>
-              <button className={`btn ${current === m.id ? '' : 'btn--primary'} btn--sm`} disabled={current === m.id} onClick={() => pick(m.id)}>
-                {current === m.id ? 'Em uso' : 'Usar este modelo'}
-              </button>
-            </div>
-          ))}
+            )
+          })}
+          {!base.length && <p className="mp-sub">{models.length ? 'Nenhum modelo encontrado.' : 'Não consegui listar os modelos da OpenRouter. Confira a chave e a internet.'}</p>}
         </div>
       </div>
     </div>
+  )
+}
+
+const DIRECTOR_TABS: { field: TextField; label: string; hint: string }[] = [
+  { field: 'directorSmart', label: 'Roteiro, personagens e planos', hint: 'Onde a qualidade pesa mais (inclui gerar os planos/shots).' },
+  { field: 'directorFast', label: 'Ideias, revisões e YouTube', hint: 'Tarefas rápidas; um modelo barato basta.' },
+]
+
+export function DirectorPicker({ onClose }: { onClose: () => void }) {
+  return createPortal(
+    <TextModelPicker
+      title="Qual modelo é o Diretor?"
+      subtitle="O Diretor tem duas funções. Escolha a função e depois o modelo. Só aparecem modelos que respondem em texto."
+      tabs={DIRECTOR_TABS}
+      onClose={onClose}
+    />,
+    document.body,
+  )
+}
+
+/** Botão que mostra o Diretor em uso e abre o seletor. Fica visível também no modo simples. */
+export function DirectorButton({ className = 'btn btn--sm', label }: { className?: string; label?: string }) {
+  const { models, roles } = useStudio()
+  const [open, setOpen] = useState(false)
+  const name = short(models.find((m) => m.id === roles?.smart)?.name) ?? roles?.smart?.split('/').pop() ?? '…'
+  const warn = !!(roles?.replaced?.smart || roles?.replaced?.fast)
+  return (
+    <>
+      <button type="button" className={`${className} ${warn ? 'warn' : ''}`} onClick={() => setOpen(true)} data-tip="Trocar o modelo do Diretor">
+        <Brain size={14} /> {label ?? <>Diretor: <b>{name}</b></>}
+      </button>
+      {open && <DirectorPicker onClose={() => setOpen(false)} />}
+    </>
   )
 }
