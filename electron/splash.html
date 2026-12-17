@@ -230,6 +230,9 @@
         }
       }
 
+      const first = new URLSearchParams(location.search).get('fase')
+      if (first) window.vmSplash({ phase: first, version })
+
       $('skip').addEventListener('click', () => {
         $('skip').classList.remove('on')
         set('Abrindo…', { sub: 'A atualização continua baixando e fica pronta para depois.' })

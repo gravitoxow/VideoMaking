@@ -83,7 +83,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // ---- tela de abertura (procura e instala a atualização antes de abrir a janela) ----
   /** Abre a tela de abertura. Devolve uma promessa que resolve quando a pessoa clica em "Abrir agora". */
-  function createSplash() {
+  function createSplash(firstPhase) {
     let skip
     const skipped = new Promise((resolve) => (skip = resolve))
     splash = new BrowserWindow({
@@ -100,7 +100,8 @@ if (!app.requestSingleInstanceLock()) {
       icon: ICON,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     })
-    splash.loadFile(join(HERE, 'splash.html'), { query: { v: app.getVersion() } })
+    // a primeira etapa já vai no endereço, para a tela não começar com outro texto
+    splash.loadFile(join(HERE, 'splash.html'), { query: { v: app.getVersion(), fase: firstPhase } })
     splash.once('ready-to-show', () => {
       splashShownAt = Date.now()
       splash?.show()
@@ -300,7 +301,7 @@ if (!app.requestSingleInstanceLock()) {
     // abertura (cobre também a atualização instalada ao fechar o app).
     const changed = versionChanged()
     const justUpdated = process.argv.includes('--updated') || changed
-    const skipped = createSplash()
+    const skipped = createSplash(justUpdated ? 'updated' : app.isPackaged ? 'checking' : 'opening')
 
     const { createUpdater, log: updateLog } = await import('./updates.mjs')
     updater = createUpdater({
