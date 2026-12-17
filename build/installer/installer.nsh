@@ -250,7 +250,7 @@ Function vmInstShow
   System::Call 'user32::GetWindowLongW(p $vmBar, i -16) i .r0'
   IntOp $1 0x00800000 ~ ; WS_BORDER
   IntOp $0 $0 & $1
-  IntOp $0 $0 | 1 ; PBS_SMOOTH
+  IntOp $0 $0 | 9 ; PBS_SMOOTH | PBS_MARQUEE (a extração é um passo só e a barra do NSIS ficaria parada)
   System::Call 'user32::SetWindowLongW(p $vmBar, i -16, i r0)'
   System::Call 'user32::GetWindowLongW(p $vmBar, i -20) i .r0'
   IntOp $1 0x00020200 ~ ; WS_EX_CLIENTEDGE | WS_EX_STATICEDGE
@@ -263,6 +263,7 @@ Function vmInstShow
   ${vmPx} $3 300
   ${vmPx} $4 4
   System::Call 'user32::SetWindowPos(p $vmBar, p 0, i r1, i r2, i r3, i r4, i 0x34)'
+  SendMessage $vmBar 0x40A 1 25 ; PBM_SETMARQUEE: barra andando enquanto instala
 FunctionEnd
 !macroend
 
@@ -286,7 +287,14 @@ FunctionEnd
 !macro customInstall
   ${IfNot} ${Silent}
   ${AndIf} $vmPanel != ""
-    SendMessage $vmBar 0x402 30000 0 ; PBM_SETPOS (o NSIS usa 0..30000)
+    ; para a animação e enche a barra
+    SendMessage $vmBar 0x40A 0 0 ; PBM_SETMARQUEE desligado
+    System::Call 'user32::GetWindowLongW(p $vmBar, i -16) i .r0'
+    IntOp $1 0x8 ~
+    IntOp $0 $0 & $1
+    System::Call 'user32::SetWindowLongW(p $vmBar, i -16, i r0)'
+    SendMessage $vmBar 0x406 0 100 ; PBM_SETRANGE32 0..100
+    SendMessage $vmBar 0x402 100 0 ; PBM_SETPOS
     System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\vm\panel-done.bmp", i 0, i 0, i 0, i 0x10) p .r0'
     SendMessage $vmPanel 0x172 0 $0
     Sleep 900

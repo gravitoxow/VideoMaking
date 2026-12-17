@@ -4,7 +4,7 @@ param([Parameter(Mandatory)] [string] $Dir)
 Add-Type -AssemblyName System.Drawing
 $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
 $params = New-Object System.Drawing.Imaging.EncoderParameters 1
-$params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 72L
+$params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 60L
 $last = $null
 foreach ($f in Get-ChildItem $Dir -Filter '*.png' | Sort-Object Name) {
   $img = [System.Drawing.Image]::FromFile($f.FullName)
@@ -14,7 +14,7 @@ foreach ($f in Get-ChildItem $Dir -Filter '*.png' | Sort-Object Name) {
   $thumb.Dispose()
   $diff = 999
   if ($last) { $sum = 0; for ($i = 0; $i -lt $sig.Length; $i++) { $sum += [math]::Abs($sig[$i] - $last[$i]) }; $diff = $sum / $sig.Length }
-  if ($diff -lt 2) { $img.Dispose(); continue }
+  if ($diff -lt 0.5) { $img.Dispose(); continue }
   $last = $sig
   $ms = New-Object System.IO.MemoryStream
   $img.Save($ms, $jpeg, $params)
