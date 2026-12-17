@@ -1,7 +1,7 @@
 {
   "name": "videomaking",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,7 @@
     "precos": "node tools/precos.mjs",
     "mcp": "node tools/mcp.mjs",
     "conectar-claude": "node tools/conectar-claude.mjs",
+    "conectar": "node tools/conectar.mjs",
     "desktop": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win --publish never",
     "release": "npm run build && electron-builder --win --publish always"

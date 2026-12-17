@@ -3,6 +3,16 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.7.0 · Descartar vídeo pendente e conectar o Codex (ChatGPT)
+- Lixeira no nó "Gerar vídeo": um vídeo que ficou pendente (travado gerando, parado ou com erro) some do nó e para de voltar toda vez que o app abre. Nada é enviado de novo.
+- Antes de descartar, o app olha de graça como o vídeo está na OpenRouter. Se ele já ficou pronto (e já foi pago), oferece buscar em vez de jogar fora.
+- A OpenRouter não permite cancelar um vídeo já enviado, então o valor estimado continua no gasto do dia. O app avisa isso antes de descartar.
+- "Parar" antes do envio agora cancela de verdade: se o nó ainda estava preparando os arquivos ou esperando um nó anterior, nada é enviado nem cobrado. Antes ele enviava mesmo assim.
+- Conecte o VideoMaking a outras IAs: Codex (app do ChatGPT, CLI e extensão do VS Code), Cursor, Gemini CLI e VS Code (Copilot), além do Claude Desktop. Fica em Configurações → IAs ou no menu Arquivo → Conectar a uma IA.
+- No Codex, gerar vídeo sempre pede sua aprovação, e o Codex espera até 11 minutos por um vídeo (antes desistia em 1 minuto).
+- Para qualquer outro app com MCP: botão "Copiar configuração".
+- A Galeria chama a aba de vídeos externos de "IAs / CLI".
+
 ## 0.6.0 · Muse Video 2 e HappyWan Prime no canvas
 - Novo modelo no canvas: Muse Video 2, da Meta (lançado hoje). Vídeos de 4 a 30 s em 720p, com áudio sincronizado sempre incluso.
 - Muse Video 2 aceita até 20 imagens, 5 vídeos e 5 áudios de referência. O nó mostra como citar cada uma no prompt (@Image1, @Video1, @Audio1).

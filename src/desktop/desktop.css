@@ -16,3 +16,13 @@
 .notes__li::before { content: '•'; position: absolute; left: 2px; color: var(--violet); }
 .notes__h { color: var(--text); font-weight: 600; }
 .whatsnew .notes { max-height: 50vh; font-size: var(--fs-md); }
+
+/* Configurações → IAs: apps que usam o MCP do VideoMaking */
+.ai-list { display: flex; flex-direction: column; gap: 6px; }
+.ai-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 10px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line); }
+.ai-row__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ai-row__name strong { font-size: var(--fs-sm); }
+.ai-row__actions { display: flex; align-items: center; gap: 6px; }
+.ai-row__note { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; }
+.ai-row__note svg { flex: none; margin-top: 3px; }
+.modal .row { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -11,6 +11,27 @@ export interface UpdateState {
   checkedAt?: number
 }
 
+/** Um app de IA que pode usar o MCP do VideoMaking (Claude Desktop, Codex, Cursor...). */
+export interface AiClient {
+  id: string
+  name: string
+  /** a pasta do app existe neste computador */
+  installed: boolean
+  canConnect: boolean
+  connected: boolean
+  /** a entrada aponta para este VideoMaking (false = caminho antigo, conectar de novo) */
+  current: boolean
+  error?: string
+}
+
+export interface AiConnectResult {
+  ok: boolean
+  name: string
+  files: string[]
+  lines: string[]
+  next?: string
+}
+
 export interface VmDesktop {
   isDesktop: true
   getInfo(): Promise<{ version: string; dataDir: string; update: UpdateState }>
@@ -21,6 +42,10 @@ export interface VmDesktop {
   getSavedKey(): Promise<string | null>
   openDataFolder(): Promise<void>
   connectClaude(): Promise<void>
+  listAiClients?(): Promise<AiClient[]>
+  connectAi?(id: string): Promise<AiConnectResult>
+  disconnectAi?(id: string): Promise<AiConnectResult>
+  getMcpSnippets?(): Promise<{ json: string; toml: string }>
   onUpdate(cb: (s: UpdateState) => void): () => void
 }
 

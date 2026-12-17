@@ -17,7 +17,7 @@ Não precisa de Node.js, terminal nem arquivos `.bat`: daí em diante é só abr
 - **Aviso do Windows (SmartScreen):** como o app ainda não tem assinatura digital paga, na primeira instalação o Windows pode mostrar
   "O Windows protegeu seu computador". Clique em **Mais informações → Executar assim mesmo**. Depois disso não aparece mais para as atualizações
   automáticas. (Remover o aviso de vez exige um certificado de assinatura, que custa dinheiro por ano.)
-- **Claude Desktop / MCP:** menu *Arquivo → Conectar ao Claude Desktop* (ou *Configurações → App*) registra o servidor apontando para o app instalado.
+- **IAs / MCP:** menu *Arquivo → Conectar a uma IA* (ou *Configurações → IAs*) registra o servidor no Claude Desktop, no Codex (app do ChatGPT, CLI e VS Code), no Cursor, no Gemini CLI ou no VS Code (Copilot), apontando para o app instalado.
 - **Fluxos do canvas** ficam no armazenamento do app, separado do navegador: para levar um fluxo do navegador, use *Exportar* lá e *Importar* no app.
 - As travas de gasto (limite por dia/vídeo, confirmação, bloqueio de duplicados) valem em tudo: canvas, Estúdio, CLI e Claude.
 - O app usa a porta fixa 47831 só no seu computador (127.0.0.1).
@@ -71,19 +71,33 @@ OpenRouter através do proxy local do Vite. O que fica só no seu computador (n�
 4. Organização do repositório: cada mudança entra por pull request na `main`, a branch é apagada depois do merge e cada versão
    publicada tem a sua tag `vX.Y.Z` e a sua release com o instalador.
 
-## 🤖 Pedir vídeos para o Claude
+## 🤖 Pedir vídeos para o Claude, o Codex (ChatGPT) e outras IAs
 
-Você pode simplesmente conversar com o Claude: *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)
+Você pode simplesmente conversar com o Claude (ou com o Codex, o Cursor, o Gemini CLI ou o Copilot): *"gera um vídeo de 8s em 1080p vertical da minha personagem (eu.png)
 dançando na praia com essa música (musica.mp3)"*. O Claude reescreve o pedido num prompt profissional seguindo o guia
 de prompts ([tools/prompt-guide.md](tools/prompt-guide.md), com as regras do HappyWan e do Muse Video 2), escolhe os parâmetros, informa o custo, gera o vídeo e
-acompanha até ficar pronto. O vídeo é salvo em `outputs/` e aparece na **Galeria → Claude / CLI** do app, de onde dá
+acompanha até ficar pronto. O vídeo é salvo em `outputs/` e aparece na **Galeria → IAs / CLI** do app, de onde dá
 para abrir no canvas e estender/editar.
 
 **Configurar (uma vez):**
-1. No app, abra **Configurações**, salve sua chave e deixe marcado *"Deixar o Claude e a CLI usarem esta chave"*.
-2. No app instalado, use *Arquivo → Conectar ao Claude Desktop* (a partir do código: `npm run conectar-claude`).
-3. Feche e abra o Claude Desktop. Pronto: o Claude passa a ter as ferramentas `generate_video`, `check_video`,
+1. No app, abra **Configurações**, salve sua chave e deixe marcado *"Deixar as IAs conectadas e a CLI usarem esta chave"*.
+2. Em **Configurações → IAs** (ou no menu *Arquivo → Conectar a uma IA*), clique em **Conectar** na IA que você usa.
+   A partir do código: `npm run conectar -- codex` (ou `claude`, `cursor`, `gemini`, `vscode`); `npm run conectar` sozinho mostra o que já está conectado.
+3. Feche e abra o app da IA. Pronto: ela passa a ter as ferramentas `generate_video`, `check_video`,
    `list_videos`, `list_models` e `get_prompt_guide`.
+
+| IA | Onde o VideoMaking grava | Observações |
+|---|---|---|
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` (e a versão da Microsoft Store) | |
+| Codex: app do ChatGPT, CLI e extensão do VS Code | `%USERPROFILE%\.codex\config.toml` (ou `CODEX_HOME`) | Os três usam o mesmo arquivo. O Codex pede sua aprovação antes de cada `generate_video` e espera até 11 min por chamada. Na CLI, `/mcp` mostra o servidor. |
+| Cursor | `%USERPROFILE%\.cursor\mcp.json` | Só aparece se o Cursor estiver instalado. |
+| Gemini CLI | `%USERPROFILE%\.gemini\settings.json` | Só aparece se o Gemini CLI estiver instalado. |
+| VS Code (Copilot) | `%APPDATA%\Code\User\mcp.json` | Use o chat em modo Agente. |
+| Outro app com MCP | *Copiar JSON (mcpServers)* em Configurações → IAs | Cole no arquivo de servidores MCP dele. |
+
+Antes de gravar, o app faz backup do arquivo (guarda os 3 mais novos) e só mexe na entrada `videomaking`. Arquivo com comentários ou num formato
+que não dá para editar com segurança não é alterado: o app avisa e você pode colar a configuração à mão.
+O chat comum do ChatGPT no site só aceita servidores MCP publicados na internet; o VideoMaking roda no seu computador, então use o Codex.
 
 No **Claude Code**, basta abrir o Claude Code nesta pasta (o arquivo `.mcp.json` já registra o servidor).
 
@@ -112,6 +126,10 @@ npm run precos                                   # tabela de preços dos modelos
 - **Nada é reenviado automaticamente.** Se a conexão cair, a página recarregar ou você clicar em *Parar de acompanhar*,
   o app guarda o job e oferece **Retomar**, que busca o mesmo vídeo sem cobrar de novo. (A OpenRouter não permite
   cancelar um vídeo já enviado.)
+- **Parar antes do envio cancela de verdade:** se o nó ainda está preparando os arquivos ou esperando um nó anterior, *Parar* desiste sem enviar nem cobrar.
+- **Descartar vídeo pendente (lixeira no nó):** um vídeo que ficou travado, parado ou com erro some do nó sem enviar nada. Antes, o app
+  confere de graça como o job está na OpenRouter: se ele já ficou pronto (e pago), oferece buscar em vez de descartar. O valor estimado
+  continua no gasto do dia, porque a OpenRouter pode cobrar o job mesmo assim.
 - **Pedido repetido é bloqueado**: se o Claude ou a CLI enviarem exatamente o mesmo pedido em menos de 15 min, eles
   acompanham o job original em vez de pagar outro (use `--novo` / `force_new` para forçar uma variação).
 - **Gerar pendentes** só gera os nós que ainda não têm vídeo; refazer um vídeo pronto é sempre uma ação explícita no nó.
@@ -213,6 +231,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | 0.4.0 · Análise completa e melhorias: segurança da API local e do app desktop, reserva de gastos com trava entre processos, custo real, preço ao vivo para CLI/Claude, vídeo pago nunca se perde, aba Arquivos, Estúdio sob demanda, 37 testes + CI ([detalhes](docs/analise-e-melhorias-0.4.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.5.0 · Estúdio de curtas caprichado: continuidade no quadro exato, prompt final com descrição fixa e estilo, checagem grátis antes de gastar, edição com ducking e -14 LUFS, legendas, thumbnail grátis, trailer editável, nenhum caminho de cobrança dupla, 57 testes ([detalhes](docs/estudio-0.5.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.6.0 · Muse Video 2 (Meta) no canvas, HappyWan Prime com preço certo por resolução, custo do vídeo enviado na estimativa, repositório sem `.bat` (abre pelo app instalado), 68 testes | Claude Opus 5.5 | Claude Opus 5.5 |
+| 0.7.0 · Lixeira para descartar vídeo pendente no nó (confere o job de graça antes), Parar antes do envio sem cobrar, MCP conectável ao Codex (app do ChatGPT, CLI e VS Code), Cursor, Gemini CLI e VS Code, 78 testes | Claude Opus 5.5 | Claude Opus 5.5 |
 
 ## Arquitetura
 
@@ -228,9 +247,11 @@ src/
   styles/           tokens (cores, tamanhos), base, componentes, nós, galeria
 tools/
   core.mjs          núcleo Node compartilhado (chave em .env.local, referências locais, job, download)
-  mcp.mjs           servidor MCP para o Claude
+  mcp.mjs           servidor MCP (Claude, Codex, Cursor, Gemini CLI, VS Code)
   cli.mjs           CLI (npm run vm)
-  conectar-claude.mjs  registra o servidor no Claude Desktop
+  mcp-clients.mjs   registra o servidor MCP em cada app de IA (JSON ou TOML, com backup)
+  conectar.mjs      npm run conectar -- <claude|codex|cursor|gemini|vscode>
+  conectar-claude.mjs  atalho antigo: registra só no Claude Desktop
   prompt-guide.md   guia de prompts (HappyWan, HappyWan Prime e Muse Video 2)
 vite.config.ts      proxy da OpenRouter no modo dev
 tools/localApi.mjs  API local (/local-api), usada pelo Vite e pelo app instalado

@@ -27,7 +27,7 @@ interface Card {
 }
 
 type Sort = 'recent' | 'old' | 'cost'
-const SOURCE_LABEL = { canvas: 'Canvas', claude: 'Claude', cli: 'CLI' } as const
+const SOURCE_LABEL = { canvas: 'Canvas', claude: 'IA', cli: 'CLI' } as const
 
 function useCopy() {
   const toast = useStore((s) => s.toast)
@@ -227,7 +227,7 @@ export function Gallery({
         if (fresh.length) st.markExternalSeen(fresh.map((v) => v.id))
         st.setExternalUnseen(0)
       } else {
-        if (fresh.length > st.externalUnseen) st.toast(`Novo vídeo do Claude: ${fresh[0].title || fresh[0].original_request || fresh[0].file}`, 'success')
+        if (fresh.length > st.externalUnseen) st.toast(`Novo vídeo da IA: ${fresh[0].title || fresh[0].original_request || fresh[0].file}`, 'success')
         st.setExternalUnseen(fresh.length)
       }
     }
@@ -315,7 +315,7 @@ export function Gallery({
               <Film size={13} /> Canvas ({history.length})
             </button>
             <button className={tab === 'claude' ? 'on' : ''} onClick={() => setTab('claude')}>
-              <Bot size={13} /> Claude / CLI ({external?.length ?? 0}){unseen > 0 && <span className="badge badge--new">{unseen}</span>}
+              <Bot size={13} /> IAs / CLI ({external?.length ?? 0}){unseen > 0 && <span className="badge badge--new">{unseen}</span>}
             </button>
           </div>
           {tab === 'claude' && (
@@ -352,14 +352,14 @@ export function Gallery({
             <div className="gallery__empty">
               <Bot size={28} />
               <strong>API local indisponível</strong>
-              <p className="hint">Abra o VideoMaking pelo atalho do app instalado (ou rode npm run dev) para ver os vídeos do Claude e da CLI.</p>
+              <p className="hint">Abra o VideoMaking pelo atalho do app instalado (ou rode npm run dev) para ver os vídeos das IAs e da CLI.</p>
             </div>
           ) : external.length === 0 ? (
             <div className="gallery__empty">
               <Bot size={28} />
-              <strong>Nenhum vídeo do Claude ou da CLI</strong>
+              <strong>Nenhum vídeo das IAs ou da CLI</strong>
               <p className="hint">
-                Peça um vídeo ao Claude (depois de rodar <code>npm run conectar-claude</code>) ou use <code>npm run vm -- gerar "..."</code>.
+                Peça um vídeo ao Claude ou ao Codex (conecte em Configurações → IAs) ou use <code>npm run vm -- gerar "..."</code>.
               </p>
             </div>
           ) : externalList.length === 0 ? (

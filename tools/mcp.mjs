@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Servidor MCP do VideoMaking: deixa o Claude (Desktop ou Claude Code) gerar vídeos
+// Servidor MCP do VideoMaking: deixa o Claude, o Codex (ChatGPT) e outras IAs com MCP gerarem vídeos
 // com a sua chave da OpenRouter. Os vídeos vão para outputs/ e aparecem na galeria do app.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -69,7 +69,7 @@ function report(jobId, entry, extra = {}) {
       cost_usd: r.cost,
       prompt_used: r.prompt,
       seed: r.seed,
-      note: 'O vídeo foi salvo em outputs/ e já aparece na Galeria do app VideoMaking (aba Claude).',
+      note: 'O vídeo foi salvo em outputs/ e já aparece na Galeria do app VideoMaking (aba IAs / CLI).',
       ...extra,
     }
   }

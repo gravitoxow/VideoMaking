@@ -1,5 +1,6 @@
 import { FolderOpen, Loader2, RefreshCw, Rocket, Bot } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useStore } from '../lib/store'
 import { desktop, isDesktop } from './bridge'
 import { useUpdateState } from './UpdateCenter'
 
@@ -49,8 +50,8 @@ export function AppTab() {
           <button className="btn" onClick={() => desktop.openDataFolder()}>
             <FolderOpen size={14} /> Abrir pasta
           </button>
-          <button className="btn" onClick={() => desktop.connectClaude()}>
-            <Bot size={14} /> Conectar ao Claude Desktop
+          <button className="btn" onClick={() => useStore.setState({ settingsTab: 'claude' })}>
+            <Bot size={14} /> Conectar a uma IA (Claude, Codex…)
           </button>
         </div>
       </section>

@@ -1,6 +1,7 @@
+import { AiConnections } from '../desktop/AiConnections'
 import { AppTab } from '../desktop/AppTab'
 import { isDesktop } from '../desktop/bridge'
-import { Bot, Boxes, Coins, Copy, Eye, EyeOff, HardDrive, KeyRound, Loader2, RefreshCw, Rocket, ShieldCheck, X } from 'lucide-react'
+import { Bot, Boxes, Coins, Eye, EyeOff, HardDrive, KeyRound, Loader2, RefreshCw, Rocket, ShieldCheck, X } from 'lucide-react'
 import { StorageTab } from './StorageTab'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
@@ -17,7 +18,7 @@ export function SettingsModal() {
 const TABS: { id: SettingsTab; label: string; icon: typeof KeyRound }[] = [
   { id: 'key', label: 'Chave', icon: KeyRound },
   { id: 'credits', label: 'Créditos', icon: Coins },
-  { id: 'claude', label: 'Claude', icon: Bot },
+  { id: 'claude', label: 'IAs', icon: Bot },
   { id: 'models', label: 'Modelos', icon: Boxes },
   { id: 'storage', label: 'Arquivos', icon: HardDrive },
   ...(isDesktop ? [{ id: 'app' as SettingsTab, label: 'App', icon: Rocket }] : []),
@@ -237,7 +238,7 @@ function SettingsInner() {
         {tab === 'claude' && (
         <section>
           <label className="field__label">
-            <Bot size={12} /> Conectar ao Claude
+            <Bot size={12} /> Conectar a uma IA (Claude, Codex/ChatGPT e outras)
           </label>
           <label className="check">
             <input
@@ -248,31 +249,18 @@ function SettingsInner() {
                 syncToolsKey(e.target.checked ? apiKey : '')
               }}
             />
-            Deixar o Claude e a CLI usarem esta chave (salva em <code>.env.local</code>, fora do git)
+            <span>
+              Deixar as IAs conectadas e a CLI usarem esta chave (salva em <code>.env.local</code>, fora do git)
+            </span>
           </label>
           <p className="hint">
             {toolsKey === null
               ? 'API local indisponível (rode o app com npm run dev).'
               : toolsKey
-                ? '✓ Claude/CLI já têm acesso à chave.'
-                : 'Claude/CLI ainda sem chave.'}
+                ? '✓ IAs e CLI já têm acesso à chave.'
+                : 'IAs e CLI ainda sem chave.'}
           </p>
-          <p className="hint">
-            Para o Claude Desktop gerar vídeos por você, rode uma vez no terminal desta pasta e reinicie o Claude:
-          </p>
-          <div className="cmd">
-            <code>npm run conectar-claude</code>
-            <button
-              className="icon-btn"
-              title="Copiar"
-              onClick={() => {
-                navigator.clipboard.writeText('npm run conectar-claude')
-                toast('Comando copiado.', 'success')
-              }}
-            >
-              <Copy size={13} />
-            </button>
-          </div>
+          <AiConnections />
         </section>
 
         )}
