@@ -14,17 +14,14 @@
   &nbsp; · &nbsp; <a href="docs/guia.md">Guia de uso</a>
 </p>
 
-## Crie um curta de 10 segundos sem gastar créditos
+## Seu primeiro curta
 
-Você só precisa de uma foto. Esse primeiro teste roda no computador e dispensa a chave de API.
+1. **Instale o app** pelo link acima e abra **Estúdio de curtas → Novo curta**.
+2. **Escreva a ideia e o roteiro.** Defina personagens e cenários no Universo.
+3. **Planeje as cenas.** Peça os planos ao Diretor ou escreva cada um à mão. Revise a sequência e aprove para ir a **Imagens**.
+4. **Produza o filme.** Envie ou gere as referências, confira o orçamento e gere os vídeos. Em **Edição**, clique em **Montar filme**.
 
-1. **Instale o app.** Na [última versão](https://github.com/gravitoxow/VideoMaking/releases/latest), baixe o instalador `.exe` em **Assets** e abra o arquivo.
-2. **Crie um projeto.** Em **Estúdio de curtas**, clique em **Novo curta**, escolha **10 segundos** e escreva uma frase sobre a cena.
-3. **Prepare o plano.** Clique em **Rascunho local**, use **Enviar quadro** para escolher a foto e selecione **Local · zoom sem voz · grátis**. Veja a prévia em **Animatic**.
-4. **Exporte o MP4.** Em **Vídeos**, clique em **Gerar curta**. Depois, em **Edição**, adicione uma trilha se quiser e clique em **Montar filme**.
-
-> [!TIP]
-> Para economizar em um curta maior, use fotos com zoom nos planos de ambientação e reserve a IA para ações e diálogos. O Estúdio mostra o custo estimado de cada plano antes de gerar.
+> O Estúdio mostra quanto você já gastou e quanto falta para terminar. Novas consultas ao Diretor e tentativas extras podem aumentar o total.
 
 ## Escolha como criar
 

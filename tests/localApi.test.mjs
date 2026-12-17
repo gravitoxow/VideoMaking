@@ -122,5 +122,5 @@ test('Estúdio: custo de imagem nunca vira zero', async () => {
   assert.equal(r.json.settings.imageCostUsd, 0.01)
   const r2 = await call('POST', '/local-api/studio/settings', { body: { imageCostUsd: 'abc', directorPreset: 'hackeado' } })
   assert.equal(r2.json.settings.imageCostUsd, 0.01)
-  assert.equal(r2.json.settings.directorPreset, 'cheap')
+  assert.equal(r2.json.settings.directorPreset, 'balanced')
 })

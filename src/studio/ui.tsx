@@ -113,7 +113,7 @@ export function StaleNotice({ p, which }: { p: Project; which: 'bible' | 'shots'
   )
 }
 
-export const usd = (n: number | null | undefined) => (n == null ? '—' : `$${n.toFixed(2)}`)
+export const usd = (n: number | null | undefined) => (n == null ? '—' : 'US$ '+n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:n!==0&&Math.abs(n)<0.01?8:2}))
 
 export function StageFooter({ stage, label, onApprove, disabled, next }: { stage: string; label?: string; onApprove: () => void; disabled?: boolean; next: string }) {
   return (

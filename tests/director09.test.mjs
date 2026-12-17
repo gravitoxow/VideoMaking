@@ -9,7 +9,7 @@ const dir = freshDataDir()
 const { startServer } = await import('../server/server.mjs')
 const { completion } = await import('../tools/studio/llm.mjs')
 const { run, probe } = await import('../tools/studio/edit.mjs')
-const { splitTime, batchData } = await import('../tools/studio/economy.mjs')
+const { splitTime, batchData } = await import('../tools/studio/plans.mjs')
 const { findModel } = await import('../tools/studio/videoModels.mjs')
 const server = await startServer({ distDir: dir, port: 0, token: 'test' })
 const url = 'http://127.0.0.1:' + server.address().port + '/local-api/studio/projects'
@@ -71,7 +71,10 @@ test('sessão desktop, orçamento e retomada após resposta sem texto', async ()
   const part = (prompt, more) => ({ message: { content: [{ type: 'text', text: JSON.stringify({ shots: [{ prompt, duration: 10 }], more }) }] } })
   replies.push(part('primeiro', true), { message: { content: null }, finish_reason: 'length' }, part('segundo', false))
   const plan = () => api(base + '/director/shots')
-  assert.equal((await plan()).project.pendingPlan.shots.length, 1)
+  const partial = (await plan()).project
+  assert.equal(partial.shots[0].prompt, 'primeiro')
+  assert.ok(partial.continuation)
+  await api(base + '/fields', { approved: { shots: true } }, 'PUT', 400)
   const err = await api(base + '/director/shots', {}, 'POST', 400)
   assert.match(err.error, /tokens/)
   assert.equal(calls.length, 2)
@@ -91,30 +94,26 @@ test('sessão desktop, orçamento e retomada após resposta sem texto', async ()
   await api(base + '/director/shots', {}, 'POST', 400)
   assert.equal(calls.length, 4)
 })
-test('curta local, restauração de takes e exportação sem chamada paga', async () => {
+test('plano manual, restauração de takes e exportação sem chamada paga', async () => {
   const before = calls.length
   const base = '/' + (await api()).id
   await api(base + '/fields', { idea: { text: 'Uma luz aparece.', targetSeconds: 10 } }, 'PUT')
-  const p = (await api(base + '/director/local')).project
+  await api(base + '/director/local', {}, 'POST', 400)
+  const p = await api(base + '/shots', { title: 'Primeiro plano', prompt: 'A light appears', duration: 10 })
   assert.equal(p.shots.length, 1)
   const id = p.shots[0].id
   const path = base + '/shots/' + id
   const png = join(dir, 'start.png')
   await run(['-f', 'lavfi', '-i', 'testsrc=size=320x180', '-frames:v', '1', png])
   await api(path + '/upload-start', { activate: true, dataUrl: 'data:image/png;base64,' + readFileSync(png).toString('base64') })
-  assert.equal((await api(path + '/production', { model: 'local' })).estimate.videos, 0)
-  async function render(redoShot) {
-    let result = await api(base + '/run', { task: 'videos', redoShot })
-    for (let i = 0; result.active && i < 400; i++) {
-      await delay(100)
-      result = await api(base, {}, 'GET')
-    }
-    assert.equal(result.shots[0].status, 'done', result.run.detail)
-    assert.equal(result.spent, 0)
-    return result.shots[0].clip
-  }
-  const first = await render()
-  assert.notEqual(await render(id), first)
+  await api(path + '/production', { model: 'local' }, 'POST', 400)
+  const { patchProject, dirOf } = await import('../tools/studio/project.mjs')
+  const first = 'clips/first.mp4'
+  for (const name of [first, 'clips/second.mp4'])
+    await run(['-f', 'lavfi', '-i', 'color=blue:s=320x180:r=24:d=10', '-pix_fmt', 'yuv420p', join(dirOf(p.id), name)])
+  patchProject(p.id, (q) =>
+    Object.assign(q.shots[0], { clip: 'clips/second.mp4', status: 'done', clipDuration: 10, takes: [{ clip: first, clipDuration: 10 }] }),
+  )
   const restored = await api(path + '/restore', { clip: first })
   assert.equal(restored.shots[0].clip, first)
   const film = await api(base + '/make/film', { resolution: '480p' })
@@ -157,4 +156,88 @@ test('recuperação de arquivo inválido bloqueia novos gastos e conserva refer�
   const before = calls.length
   await api(dst + '/director/ideas', {}, 'POST', 400)
   assert.equal(calls.length, before)
+})
+
+test('0.9.0 recupera lote oculto uma vez, preserva centavos e conclui com IA e bíblia', async () => {
+  const { fingerprint, recoverPlan } = await import('../tools/studio/plans.mjs')
+  const { patchProject } = await import('../tools/studio/project.mjs')
+  const p = await api()
+  const base = '/' + p.id
+  const before = calls.length
+  const template = (await api(base + '/shots', { title: 'Plano 1', duration: 15 })).shots[0]
+  assert.equal(template.origin, 'manual')
+  delete template.origin // A versão 0.9.0 não registrava a origem.
+  patchProject(p.id, (q) => {
+    q.idea.text = 'Uma luz muda a paisagem'
+    q.script = 'Começo, virada e desfecho.'
+    q.shotNotes = 'Rascunho local sem IA. Revise.'
+    q.spendLog = [
+      { kind: 'llm', usd: 0.00044154 },
+      { kind: 'llm', usd: 0.00423418 },
+    ]
+    q.refs = ['character', 'location'].map((kind, i) => ({ code: 'REF' + i, kind, name: 'Ref' + i, lock: 'test', imagePrompt: 'reference ' + i }))
+    q.shots = [1, 2, 3, 4].map((i) => ({
+      ...template,
+      id: 'old' + i,
+      title: 'Plano ' + i,
+      summary: q.idea.text,
+      prompt: q.idea.text + ' Natural motion, stable framing, precise gestures and consistent screen direction.',
+    }))
+    q.pendingPlan = {
+      hash: fingerprint(q, 'alibaba/happywan', ''),
+      shots: [12, 10, 10, 12].map((duration, i) => ({
+        ...template,
+        id: 'new' + i,
+        duration,
+        summary: 'Cena ' + i,
+        prompt: 'Action ' + i,
+        title: 'Cena ' + i,
+        frameMode: i === 1 ? 'prev_last' : 'start_image',
+        refs: ['REF0', 'REF1'],
+      })),
+    }
+    const manual = structuredClone(q)
+    manual.shots[0].origin = 'manual'
+    manual.pendingPlan.hash = fingerprint(manual, 'alibaba/happywan', '')
+    assert.equal(recoverPlan(manual, 'alibaba/happywan'), false)
+    assert.equal(manual.shots[0].title, 'Plano 1')
+  })
+  for (let i = 0; i < 2; i++) {
+    const recovered = await api(base, {}, 'GET')
+    assert.equal(recovered.shots.length, 4)
+    assert.equal(recovered.shots[0].title, 'Cena 0')
+    assert.equal(recovered.spent, 0.00467572)
+    assert.equal(recovered.estimate.uncovered, 16)
+    assert.equal(recovered.estimate.missingStarts, 3)
+    assert.equal(recovered.estimate.total, 3.2)
+  }
+  assert.equal(calls.length, before)
+  replies.push({ message: { content: JSON.stringify({ shots: [{ prompt: 'Action 0', duration: 10 }] }) } })
+  await api(base + '/director/shots', {}, 'POST', 400)
+  replies.push({
+    message: {
+      content: JSON.stringify({
+        shots: [
+          { prompt: 'Final', summary: 'Luz', duration: 8 },
+          { prompt: 'End', summary: 'Fim', duration: 8 },
+        ],
+        more: false,
+      }),
+    },
+  })
+  const final = (await api(base + '/director/shots')).project
+  assert.equal(final.shots.length, 6)
+  assert.equal(final.continuation, undefined)
+  assert.match(calls.at(-1).messages[1].content, /16s para concluir/)
+  await api(base + '/fields', { approved: { shots: true } }, 'PUT')
+  await api(base + '/budget', { limit: 5 })
+  for (let i = 0; i < 2; i++) replies.push({ message: { images: [{ image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] } })
+  let result = await api(base + '/run', { task: 'images', refsOnly: true })
+  for (let i = 0; result.active && i < 50; i++) {
+    await delay(50)
+    result = await api(base, {}, 'GET')
+  }
+  assert.equal(result.estimate.missingRefs, 0)
+  assert.equal(result.estimate.missingStarts, 3)
+  assert.equal(calls.length, before + 4)
 })

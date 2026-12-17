@@ -1,21 +1,13 @@
 # Estúdio de curtas e Diretor
 
-Comece com o [teste de 10 segundos](../README.md) ou siga o fluxo completo para criar um filme com vários planos.
-
 ## Da ideia ao storyboard
 
 1. Em **Ideia**, escolha formato, duração e idioma. Escreva a premissa ou peça sugestões ao Diretor.
-2. Em **Roteiro**, cole seu texto ou gere um rascunho com IA. Revise as falas antes de planejar os vídeos.
+2. Em **Roteiro**, cole seu texto ou gere o roteiro com IA. Revise as falas antes de planejar os vídeos.
 3. Em **Universo**, defina o estilo visual e cadastre personagens e cenários. A **Biblioteca** permite copiar referências de outros projetos sem pagar por novas imagens.
-4. Em **Planos**, organize blocos de até 15 segundos. Use **Animatic** para assistir à sequência com os tempos planejados antes de gerar os vídeos.
+4. Em **Planos**, use **Gerar planos com o Diretor** ou **Adicionar plano manual**. Confira a ação, o prompt, as referências e a duração de cada cena.
 
-| Opção | Quando usar |
-| --- | --- |
-| **Rascunho local** | Dividir o texto pela duração, sem IA. Revise as ações, referências e falas de cada plano. |
-| **Planejar com IA** | Solicitar ao Diretor enquadramentos, referências e prompts. Cada clique pede um lote de até quatro planos. |
-| **Bloco manual** | Adicionar um plano específico por conta própria. |
-
-Se o Diretor devolver uma resposta vazia ou incompleta, leia o aviso antes de tentar de novo. Os lotes concluídos ficam salvos. Use **Continuar lote** para pedir a próxima parte. Se alterar o roteiro ou as referências, talvez seja preciso descartar o lote parcial.
+Cada consulta ao Diretor usa créditos. Os planos aparecem em lotes. Se ainda faltar parte do roteiro, use **Continuar com o Diretor** ou complete as cenas à mão e escolha **Concluir planejamento manualmente**.
 
 ## Continuidade
 
@@ -29,8 +21,8 @@ A checagem local sinaliza problemas de duração, referências e continuidade. P
 
 ## Produção e montagem
 
-1. Em **Imagens**, envie arquivos ou gere referências e quadros iniciais pela OpenRouter ou pelo Gemini.
-2. Em **Vídeos**, confira o modelo e o custo de cada plano. Quando houver opções compatíveis mais baratas na mesma resolução, **Economizar** permite trocar os modelos antes de gerar. Para produção paga, aprove o orçamento e revise o primeiro clipe antes de continuar.
+1. Em **Imagens**, aprove o orçamento para gerar imagens. Use **Gerar só a bíblia** para criar as referências que faltam ou **Gerar tudo que falta** para incluir os quadros iniciais. Você também pode enviar arquivos.
+2. Em **Vídeos**, confira o modelo e o custo de cada plano. Revise o primeiro clipe antes de continuar.
 3. Em **Edição**, confira os cortes, transições, cartelas e a trilha. O editor de IA propõe cortes a partir da lista de planos. O FFmpeg monta o filme no computador. Revise as legendas SRT, que usam as falas planejadas e os intervalos dos clipes.
 4. Em **Publicação**, crie uma miniatura a partir de um quadro do filme, prepare o trailer e revise o título e a descrição para o YouTube.
 

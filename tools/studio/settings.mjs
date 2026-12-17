@@ -7,7 +7,7 @@ import { STUDIO } from './project.mjs'
 const FILE = join(STUDIO, 'settings.json')
 
 export const DEFAULTS = {
-  directorPreset: 'cheap', // cheap | balanced | max
+  directorPreset: 'balanced', // balanced | max
   directorFast: '', // vazio = automático (Gemini Flash mais novo)
   directorSmart: '', // vazio = automático (Sonnet mais novo)
   editorModel: '', // vazio = o mesmo do roteiro final/shots
@@ -26,11 +26,12 @@ export function getSettings() {
     /* padrão */
   }
   const out = { ...DEFAULTS, ...s }
+  if (out.directorPreset==='cheap') out.directorPreset='balanced'
   out.imageCostUsd = clean('imageCostUsd', out.imageCostUsd, DEFAULTS.imageCostUsd)
   return out
 }
 
-const PRESET_IDS = ['cheap', 'balanced', 'max']
+const PRESET_IDS = ['balanced', 'max']
 
 /** Valida cada campo: um custo de imagem 0 (ou vazio) fazia as imagens parecerem de graça para o orçamento. */
 function clean(k, v, cur) {

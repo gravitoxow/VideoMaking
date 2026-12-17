@@ -1,5 +1,5 @@
 // API HTTP do Estúdio (usada pelo app React). Só aceita conexões do próprio computador.
-import { batchData, fingerprint, localPlan, offers, restore, splitTime } from './economy.mjs'
+import { batchData, fingerprint, recoverPlan, offers, restore, splitTime } from './plans.mjs'
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { writeEnvValue } from '../core.mjs'
@@ -28,7 +28,8 @@ const str = (v, max) => String(v ?? '').slice(0, max)
 const currentSpec = () => findModel(getSettings().videoModel)
 
 function view(p) {
-  if (reconcile(p)) saveProject(p)
+  const recovered = !busyLabel(p.id) && recoverPlan(p,currentSpec()?.id)
+  if (reconcile(p) || recovered) saveProject(p)
   const s = getSettings()
   const spec = findModel(s.videoModel)
   const res = p.budget.resolution
@@ -39,19 +40,23 @@ function view(p) {
     if (c == null && x.status !== 'done') priceUnknown = true
     return c ?? 0
   }
-  const videos = p.shots.filter(x=>x.status!=='done').reduce((sum,x)=>sum+priceOf(x),0)
+  // Um job enviado já tem reserva no spendLog. Não somar o mesmo vídeo duas vezes.
+  const pending = p.shots.filter(x=>x.status!=='done' && (!x.jobId || x.jobFailed))
+  const videos = pending.reduce((sum,x)=>sum+priceOf(x),0)
   const videosAll = p.shots.reduce((sum,x)=>sum+priceOf(x),0)
-  const preview = !p.shots.length
-  const planned = preview ? splitTime(p.idea.targetSeconds,spec).reduce((a,d)=>{
+  const uncovered = (!p.shots.length || p.continuation) ? Math.max(0,p.idea.targetSeconds-p.shots.reduce((a,x)=>a+x.duration,0)) : 0
+  const forecast = uncovered ? splitTime(uncovered,spec).reduce((a,d)=>{
     const f=fit(spec,{resolution:res,duration:d})
     const c=priceFor(s.videoModel,f.resolution,d)
     if (c==null) priceUnknown=true
     return a+(c??0)
-  },0) : videos
-  const imgs = p.refs.filter(r=>!r.image).length + p.shots.filter(x=>x.status!=='done' && x.frameMode==='start_image' && !x.startFrame && !x.localStill).length
-  const images = imgs * s.imageCostUsd
+  },0) : 0
+  const planned = videos + forecast
+  const missingRefs=p.refs.filter(r=>!r.image).length
+  const missingStarts=p.shots.filter(x=>x.status!=='done' && x.frameMode==='start_image' && !x.startFrame).length
+  const images = (missingRefs+missingStarts) * s.imageCostUsd
   const byKind = {}
-  for (const e of p.spendLog) byKind[e.kind] = round((byKind[e.kind] ?? 0) + (e.usd ?? 0))
+  for (const e of p.spendLog) byKind[e.kind] = (byKind[e.kind] ?? 0) + (e.usd ?? 0)
   const already = spent(p)
   // sugestão de orçamento: o que já foi gasto + o que falta + 15% de folga (refazer um bloco ou outro)
   const suggested = Math.max(1, Math.ceil((already + (planned + images) * 1.15) * 2) / 2)
@@ -63,7 +68,7 @@ function view(p) {
     busy: busyLabel(p.id),
     lint: lintShots(p, spec, x=>x.videoModel?findModel(x.videoModel):spec),
     durations: allowedDurations(spec),
-    estimate: { priceUnknown, videos: round(videos), videosAll: round(videosAll), images: round(images), total: round(planned + images), byKind, suggested },
+    estimate: { priceUnknown, videos, videosAll, images, total: planned + images, byKind, suggested, missingRefs, missingStarts, uncovered, forecast, uncertain:p.shots.some(x=>x.uncertain) },
   }
 }
 
@@ -96,13 +101,13 @@ const compact = (x, i) => ({ n: i + 1, title: x.title, scene: x.scene, duration:
 
 async function directorAction(id, action, body) {
   const p = loadProject(id)
-  const models = action === 'local' ? [] : await listTextModels()
+  const models = await listTextModels()
   const roles = resolveRoles(models, getSettings())
   const spec = currentSpec()
   const st = { ...getSettings(), model: roles[ROLE_OF[action] ?? 'fast'], spec }
   if (action==='inspect' && !models.some(m=>m.id===st.model && m.vision)) throw new Error('Selecione um Diretor rápido que aceite imagens.')
-  const fb = str(body.feedback ?? (action==='shots' ? p.pendingPlan?.feedback : ''), 20000)
-  const what = { local:'Local', consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: rascunho do roteiro', scriptFinal: 'Diretor: roteiro final', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
+  const fb = str(body.feedback ?? (action==='shots' ? p.continuation?.feedback : ''), 20000)
+  const what = { consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: roteiro', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
   if (!what) throw new Error(`ação desconhecida: ${action}`)
   st.billing = {
     check(cost) {
@@ -110,7 +115,7 @@ async function directorAction(id, action, body) {
       if (!q.budget.approvedAt && q.planningLimit===0) throw new Error('O Diretor está desativado pelo teto zero.')
       if (q.budget.approvedAt) assertBudget(q,cost)
       else if (spent(q)+cost > (q.planningLimit ?? 0.5)+1e-9)
-        throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou use o rascunho local.')
+        throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou edite os planos manualmente.')
     },
     record(cost,key,estimated) {
       patchProject(id,q=>addSpend(q,'llm',cost,what+(estimated?' (reserva estimada)':''),{key}))
@@ -145,9 +150,8 @@ async function directorAction(id, action, body) {
       })
       return {}
     }
-    case 'script':
-    case 'scriptFinal': {
-      const r = await director.script(p, st, { feedback: action === 'scriptFinal' ? `Refine o RASCUNHO abaixo na versão FINAL: mantenha a história e o que funciona, melhore ritmo, imagens, diálogos e a viabilidade em IA.\n\nRASCUNHO:\n${p.script}\n${fb}` : fb })
+    case 'script': {
+      const r = await director.script(p,st,{feedback:fb})
       patchProject(id, (q) => {
         q.script = r.data
         q.approved.script = false
@@ -194,36 +198,31 @@ async function directorAction(id, action, body) {
       })
       return {}
     }
-    case 'local':
     case 'shots': {
-      const keep = p.shots.filter(x=>x.status==='done' || x.jobId || x.uncertain || x.clip)
-      const hash = fingerprint(p,spec?.id,fb)
-      const saved = p.pendingPlan?.hash===hash ? p.pendingPlan : null
-      if(action==='shots' && p.pendingPlan && !saved && !body.restart) throw new Error('O projeto mudou. Descarte o lote antigo para replanejar sem misturar versões.')
-      const planned = action==='local' ? localPlan(p,spec,keep).map(x=>normShot(x,p,spec)) : saved?.shots ?? []
-      let notes = saved?.notes ?? ''
-      if(action==='shots') {
-        if(!p.script.trim())throw new Error('Preencha o roteiro primeiro.')
-        const before=[...keep,...planned]
-        const r=await director.shots(p,st,{feedback:fb,keep:before.map(compact),batch:4,spec})
-        const data=batchData(r.data)
-        const fresh=data.shots.map(x=>normShot(x,p,spec))
-        if (before.length && fresh.every(x=>before.some(y=>x.prompt===y.prompt))) throw new Error('O Diretor repetiu o lote. Revise o roteiro antes de retomar.')
-        planned.push(...fresh)
-        notes = str(data.notes || notes,2000)
-        if(data.more && [...keep,...planned].reduce((a,x)=>a+x.duration,0)<p.idea.targetSeconds) {
-          patchProject(id,q=>{q.pendingPlan={hash,shots:planned,notes,feedback:fb}})
-          return {}
-        }
-      } else notes='Rascunho local sem IA. Revise ações, falas e referências antes de produzir.'
-      patchProject(id, (q) => {
+      if (!p.script.trim()) throw new Error('Preencha o roteiro primeiro.')
+      if (p.pendingPlan) throw new Error('Revise o lote salvo antes de gerar outro.')
+      const hash=fingerprint(p,spec?.id,fb)
+      const keep=p.shots.filter(x=>p.continuation || x.status==='done' || x.jobId || x.uncertain || x.clip || x.origin==='manual' || x.startFrame)
+      const r=await director.shots(p,st,{feedback:fb,keep:keep.map(compact),batch:6,spec})
+      const data=batchData(r.data)
+      const fresh=data.shots.map(x=>({...normShot(x,p,spec),origin:'director'}))
+      const key=x=>String(x??'').trim().toLowerCase().replace(/\s+/g,' ')
+      const prompts=new Set(keep.map(x=>key(x.prompt)))
+      const summaries=new Set(keep.map(x=>key(x.summary)).filter(Boolean))
+      for(const x of fresh) {
+        if(prompts.has(key(x.prompt)) || (key(x.summary) && summaries.has(key(x.summary))))
+          throw new Error('O Diretor repetiu uma cena. Os planos anteriores foram preservados. Revise o roteiro ou complete à mão.')
+        prompts.add(key(x.prompt))
+        if(key(x.summary)) summaries.add(key(x.summary))
+      }
+      patchProject(id,q=>{
         if(fingerprint(q,spec?.id,fb)!==hash) throw new Error('O projeto mudou durante o planejamento. Os planos atuais foram preservados.')
-        delete q.pendingPlan
-        q.shotNotes=notes
-        q.shots = [...keep, ...planned]
-        q.approved.shots = false
-        q.reviewNotes = []
-        q.stale = { ...q.stale, shots: undefined }
+        q.shots=[...keep,...fresh]
+        q.continuation=data.more ? {feedback:fb} : undefined
+        q.shotNotes=str(data.notes || '',2000)
+        q.approved.shots=false
+        q.reviewNotes=[]
+        q.stale={...q.stale,shots:undefined}
       })
       return {}
     }
@@ -528,6 +527,7 @@ export async function handle(req, res, url) {
 
     if (['shots','refs'].includes(sub)) busy()
     if (sub === 'fields' && m === 'PUT') {
+      if(body.approved?.shots && (loadProject(id).continuation || loadProject(id).pendingPlan)) throw new Error('Conclua o planejamento antes de aprovar.')
       patchProject(id, (p) => {
         if (typeof body.memory==='string') p.memory=str(body.memory,1800)
         if (Number.isFinite(body.planningLimit)) p.planningLimit=Math.min(10,Math.max(0,body.planningLimit))
@@ -547,19 +547,19 @@ export async function handle(req, res, url) {
       busy()
       const out = await runOp(id, path[3] === 'editPlan' ? 'Editor pensando' : 'Diretor trabalhando', () => directorAction(id, path[3], body))
       return json(res, 200, { ...out, project: view(loadProject(id)) })
-    } else if (sub==='discard-plan' && m==='POST') {
-      busy()
-      patchProject(id,p=>{delete p.pendingPlan})
-    } else if(sub==='optimize' && m==='POST'){
+    } else if (sub==='adopt-plan' && m==='POST') {
       busy()
       patchProject(id,p=>{
-        for(const sh of p.shots){
-          if(sh.localStill||sh.jobId||sh.uncertain||sh.clip||sh.status!=='todo') continue
-          const quote=offers(p,sh,getSettings().videoModel)
-          const best=quote.options.find(x=>x.resolution===p.budget.resolution)
-          if(best && quote.price!=null && best.cost<quote.price) sh.videoModel=best.id
-        }
+        if(!p.pendingPlan?.shots?.length) throw new Error('Nenhum lote salvo.')
+        const ids=new Set(p.shots.map(s=>s.id))
+        p.shots.push(...p.pendingPlan.shots.filter(s=>!ids.has(s.id)))
+        p.continuation={feedback:p.pendingPlan.feedback??''}
+        p.approved.shots=false
+        delete p.pendingPlan
       })
+    } else if (sub==='discard-plan' && m==='POST') {
+      busy()
+      patchProject(id,p=>{delete p.pendingPlan;delete p.continuation})
     } else if (sub==='reuse' && m==='POST') {
       busy()
       if(typeof body.project!=='string')throw new Error('Projeto inválido.')
@@ -629,14 +629,12 @@ export async function handle(req, res, url) {
           const sh=shotOf(p,sid)
           if (sh.uncertain || (sh.status!=='done' && sh.jobId && !sh.jobFailed)) throw new Error('Confira a geração pendente antes de trocar.')
           const model=str(body.model,150)
-          if (model==='local' && !sh.startFrame) throw new Error('Envie ou gere um quadro inicial.')
-          if(model && model!=='local' && !offers(p,sh,getSettings().videoModel).options.some(x=>x.id===model)) throw new Error('Modelo incompatível.')
-          sh.localStill=model==='local'
-          sh.videoModel=sh.localStill?'':model
+          if(model && !offers(p,sh,getSettings().videoModel).options.some(x=>x.id===model)) throw new Error('Modelo incompatível.')
+          sh.videoModel=model
           if(sh.clip) sh.edited=true
         })
       } else if (!sid && m === 'POST') {
-        patchProject(id, (p) => p.shots.push(normShot({ title: 'Novo bloco', duration: 10, frameMode: 'none', ...body }, p, currentSpec())))
+        patchProject(id, p=>{p.shots.push({...normShot({title:'Novo plano',duration:10,frameMode:'none',...body},p,currentSpec()),origin:'manual'});p.approved.shots=false})
       } else if (sid === 'reorder' && m === 'POST') {
         busy()
         patchProject(id, (p) => {
@@ -668,7 +666,8 @@ export async function handle(req, res, url) {
           if (patch.duration && patch.duration !== s.duration && patch.prompt === undefined) patch.prompt = rescaleTimings(s.prompt, s.duration, patch.duration)
           const changes = Object.keys(patch).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
           Object.assign(s, patch)
-          if (body.frameMode && body.frameMode !== 'start_image') { delete s.startFrame; s.localStill=false }
+          if(changes.length){s.origin='manual';p.approved.shots=false}
+          if (body.frameMode && body.frameMode !== 'start_image') delete s.startFrame
           if (s.status === 'done' && changes.some((k) => AFFECTS_VIDEO.includes(k))) s.edited = true
         })
       } else if (sid && !act && m === 'DELETE') {
@@ -702,7 +701,7 @@ export async function handle(req, res, url) {
     } else if (sub === 'run' && m === 'POST') {
       const task = body.task === 'images' ? 'images' : 'videos'
       if (body.redoShot !== undefined) shotOf(loadProject(id), String(body.redoShot))
-      start(id, task, { redoShot: body.redoShot === undefined ? undefined : String(body.redoShot) })
+      start(id, task, { refsOnly:task==='images'&&body.refsOnly===true, redoShot: body.redoShot === undefined ? undefined : String(body.redoShot) })
     } else if (sub === 'pause' && m === 'POST') {
       pause(id)
     } else if (sub === 'music' && m === 'POST') {

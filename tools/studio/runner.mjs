@@ -6,7 +6,7 @@
 //  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo);
 //  - (0.5.0) uma operação por projeto por vez: dois cliques, duas janelas ou o piloto + um clique manual não
 //    geram (nem cobram) a mesma coisa duas vezes.
-import { remember, stillClip } from './economy.mjs'
+import { remember } from './plans.mjs'
 import { copyFileSync, existsSync, linkSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { OUTPUTS, follow, startGeneration } from '../core.mjs'
@@ -165,16 +165,6 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const order = p.shots.findIndex((x) => x.id === shotId)
   const sh = p.shots[order]
   if (!sh) throw new Error('Bloco não encontrado.')
-  if (sh.localStill) {
-    const result=await stillClip(p,sh)
-    patchProject(id,q=>{
-      const x=q.shots[order]
-      remember(x)
-      Object.assign(x,result,{quality:[],jobFailed:false,uncertain:false,resolvedPrompt:'Movimento local',seed:null,warnings:[]})
-      if(q.shots[order+1]?.frameMode==='prev_last' && q.shots[order+1].clip) q.shots[order+1].stale=true
-    })
-    return
-  }
   if (!p.budget.approvedAt) throw new Error('Aprove o orçamento antes de gerar com IA.')
   const model = sh.videoModel || getSettings().videoModel
   await loadVideoModels()
@@ -282,10 +272,11 @@ export async function genShot(id, shotId, { redo = false } = {}) {
 
 // ---------------- laço do piloto automático ----------------
 
-function nextStep(p, task, startedAt) {
+function nextStep(p, task, startedAt, refsOnly) {
   if (task === 'images') {
     const r = p.refs.find((x) => !x.image && (x.status !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (r) return { kind: 'ref', code: r.code, label: `Imagem ${r.code}` }
+    if(refsOnly)return null
     const s = p.shots.find((x) => x.frameMode === 'start_image' && !x.startFrame && (x.startStatus !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (s) return { kind: 'start', shotId: s.id, label: `Quadro inicial: ${s.title}` }
     return null
@@ -302,13 +293,13 @@ function nextStep(p, task, startedAt) {
   return { kind: 'shot', shotId: s.id, n: i + 1, label: `Bloco ${i + 1}: ${s.title}` }
 }
 
-export function start(id, task, { redoShot } = {}) {
+export function start(id, task, { redoShot, refsOnly=false } = {}) {
   const cur = active.get(id)
   if (cur) throw new Error(cur.kind === 'auto' ? 'Já existe uma geração em andamento neste projeto.' : `Espere terminar: ${cur.label}.`)
   // sem orçamento aprovado nem começa (antes o piloto ligava e só parava no primeiro item)
   const p0 = loadProject(id)
-  const localOnly=task==='videos' && p0.shots.length>0 && p0.shots.every(x=>x.localStill || (x.status==='done' && x.id!==redoShot))
-  if (!localOnly && (!p0.budget.approvedAt || !(p0.budget.limit > 0))) throw new Error('Aprove o orçamento do projeto antes de gerar (etapas Imagens ou Vídeos).')
+  if(task==='videos' && (p0.pendingPlan || p0.continuation))throw new Error('Conclua o planejamento antes de gerar vídeos.')
+  if (!p0.budget.approvedAt || !(p0.budget.limit > 0)) throw new Error('Aprove o orçamento do projeto antes de gerar (etapas Imagens ou Vídeos).')
   const st = { kind: 'auto', pause: false, task, label: task === 'images' ? 'Gerando imagens' : 'Gerando vídeos', startedAt: Date.now() }
   active.set(id, st)
   patchProject(id, (p) => setRun(p, 'running', st.label, task))
@@ -324,9 +315,9 @@ export function start(id, task, { redoShot } = {}) {
       for (;;) {
         if (st.pause) throw new Stop('Pausado por você')
         const p = loadProject(id)
-        const step = nextStep(p, task, st.startedAt)
+        const step = nextStep(p, task, st.startedAt, refsOnly)
         if (!step) {
-          patchProject(id, (q) => setRun(q, 'done', task === 'images' ? 'Imagens prontas' : 'Todos os blocos prontos', task))
+          patchProject(id, (q) => setRun(q, 'done', task === 'images' ? (refsOnly?'Referências da bíblia prontas':'Imagens prontas') : 'Todos os blocos prontos', task))
           return
         }
         if (step.kind === 'blocked') throw new Error(`${step.label}.`)

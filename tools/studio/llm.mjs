@@ -79,8 +79,8 @@ export function completion(j, model, cost) {
   if (!text)
     fail(
       c?.message?.reasoning || j?.usage?.completion_tokens_details?.reasoning_tokens
-        ? 'o modelo consumiu tokens em raciocínio sem entregar o resultado. Use o perfil Econômico ou outro modelo.'
-        : 'resposta vazia do provedor. Nenhum reenvio automático. Para planos, use o rascunho local ou retome com outro modelo.',
+        ? 'o modelo consumiu tokens em raciocínio sem entregar o resultado. Experimente outro modelo.'
+        : 'resposta vazia do provedor. Nenhum reenvio automático. Para planos, edite manualmente ou retome com outro modelo.',
     )
   return { text, cost, truncated: false }
 }
@@ -117,7 +117,7 @@ export async function chatJson(opts) {
   try {
     return { data: parseJson(r.text), cost: r.cost }
   } catch {
-    throw new Error('JSON inválido do Diretor. Nenhuma tentativa extra foi cobrada automaticamente. Retome ou use o planejamento local.')
+    throw new Error('JSON inválido do Diretor. Nenhuma tentativa extra foi cobrada automaticamente. Retome ou edite os planos manualmente.')
   }
 }
 
@@ -159,12 +159,11 @@ export function picks(models) {
 }
 
 export const PRESETS = {
-  cheap: { fast: 'flash', smart: 'flash' },
   balanced: { fast: 'flash', smart: 'sonnet' },
   max: { fast: 'flash', smart: 'opus' },
 }
 
-/** Modelo de cada papel ("fast" = ideias/rascunhos, "smart" = roteiro final, bíblia e shots). */
+/** Modelo de cada papel ("fast" = ideias/revisões, "smart" = roteiro final, bíblia e shots). */
 export function resolveRoles(models, s) {
   const p = picks(models)
   const preset = PRESETS[s.directorPreset] ?? PRESETS.balanced
