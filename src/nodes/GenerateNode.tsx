@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Sparkles,
   Square,
+  Trash2,
   Unlock,
   Volume2,
   VolumeX,
@@ -18,7 +19,7 @@ import {
 import { useEffect, useMemo } from 'react'
 import { formatElapsed, formatUsd, useMediaUrl, useNow } from '../lib/hooks'
 import { citeRef, durationBounds, type VideoModelSpec, type VideoTask } from '../lib/models'
-import { estimateNode, gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
+import { canDiscard, discardNode, estimateNode, gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
 import { allModels, getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
 import { NodeShell, StatusPill } from './NodeShell'
@@ -75,6 +76,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   const run = data.run
   const busy = run.status === 'running'
   const canResume = !!run.jobId && (run.status === 'detached' || (run.status === 'error' && run.recoverable))
+  const discardable = canDiscard(run)
   const now = useNow(busy)
   const resultUrl = useMediaUrl(data.result?.mediaId)
 
@@ -408,7 +410,10 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       {run.status === 'detached' && (
         <div className="notice notice--warn">
           <AlertTriangle size={14} />
-          <span>Você parou de acompanhar, mas o vídeo continua sendo gerado (e cobrado) na OpenRouter. Clique em Retomar para buscá-lo sem pagar de novo.</span>
+          <span>
+            Você parou de acompanhar, mas o vídeo continua sendo gerado (e cobrado) na OpenRouter. Clique em Retomar para buscá-lo sem pagar de novo, ou na
+            lixeira para descartá-lo deste nó.
+          </span>
         </div>
       )}
 
@@ -437,13 +442,22 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
           <span className="muted">{run.status === 'done' && run.cost != null ? `custou ${formatUsd(run.cost)}` : 'estimativa'}</span>
         </div>
         {busy ? (
-          <button
-            className="btn btn--ghost nodrag"
-            onClick={() => stopNode(id)}
-            title="Só para de acompanhar aqui. A OpenRouter não permite cancelar: o vídeo continua sendo gerado e cobrado, e você pode retomar depois."
-          >
-            <Square size={13} /> Parar de acompanhar
-          </button>
+          <div className="run-actions">
+            <button
+              className="btn btn--ghost nodrag"
+              onClick={() => stopNode(id)}
+              title={
+                run.jobId
+                  ? 'Só para de acompanhar aqui. A OpenRouter não permite cancelar: o vídeo continua sendo gerado e cobrado, e você pode retomar depois.'
+                  : run.detail === 'enviando'
+                    ? 'O pedido está sendo enviado agora. Se ele chegar à OpenRouter, o nó guarda o job para você retomar ou descartar.'
+                    : 'Cancela antes de enviar: nada é cobrado.'
+              }
+            >
+              <Square size={13} /> {run.jobId ? 'Parar de acompanhar' : 'Parar'}
+            </button>
+            {discardable && <DiscardButton id={id} />}
+          </div>
         ) : canResume ? (
           <div className="run-actions">
             <button className="btn btn--primary nodrag" onClick={() => resumeNode(id)} title="Busca o vídeo que já foi enviado. Não cobra de novo.">
@@ -452,16 +466,34 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
             <button className="btn btn--ghost nodrag" disabled={problems.length > 0} onClick={() => requestRun([id])} title="Envia um vídeo novo (cobra de novo)">
               Gerar novo
             </button>
+            <DiscardButton id={id} />
           </div>
         ) : (
-          <button className={`btn nodrag ${data.result ? 'btn--soft' : 'btn--primary'}`} disabled={problems.length > 0} onClick={() => requestRun([id])}>
-            <Play size={14} /> {data.result ? 'Gerar de novo' : 'Gerar'}
-          </button>
+          <div className="run-actions">
+            {discardable && <DiscardButton id={id} />}
+            <button className={`btn nodrag ${data.result ? 'btn--soft' : 'btn--primary'}`} disabled={problems.length > 0} onClick={() => requestRun([id])}>
+              <Play size={14} /> {data.result ? 'Gerar de novo' : 'Gerar'}
+            </button>
+          </div>
         )}
       </div>
 
       <Handle type="source" position={Position.Right} id="out" className="vm-handle" style={{ ['--hc' as string]: KIND_COLOR.video }} title="Saída de vídeo: use como Vídeo base de outro nó para editar ou estender" />
     </NodeShell>
+  )
+}
+
+/** Lixeira: descarta o vídeo pendente (ou o aviso de erro) do nó, sem enviar nada. */
+function DiscardButton({ id }: { id: string }) {
+  return (
+    <button
+      className="icon-btn danger nodrag"
+      onClick={() => void discardNode(id)}
+      title="Descartar: o vídeo pendente (ou o aviso) some deste nó. Não envia nada e não gera de novo. A OpenRouter não permite cancelar um vídeo já enviado."
+      aria-label="Descartar vídeo pendente"
+    >
+      <Trash2 size={14} />
+    </button>
   )
 }
 

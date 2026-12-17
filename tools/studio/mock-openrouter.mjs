@@ -17,6 +17,8 @@ const jobs = new Map()
 
 // MOCK_FAIL_JOB=2 faz o 2º vídeo falhar no provedor (para testar o "Refazer").
 const FAIL_JOB = Number(process.env.MOCK_FAIL_JOB) || 0
+// MOCK_STUCK_JOB=1 deixa o 1º vídeo "gerando" para sempre (para testar o "Descartar" do nó).
+const STUCK_JOB = Number(process.env.MOCK_STUCK_JOB) || 0
 
 /** Clipe com a duração pedida, movimento e som (para a montagem, o último quadro e as emendas serem testáveis). */
 async function makeClip(n, seconds = 3) {
@@ -87,7 +89,7 @@ createServer(async (req, res) => {
   }
   if (url.pathname.endsWith('/videos') && req.method === 'POST') {
     const id = `job${++jobN}`
-    jobs.set(id, { polls: 0, n: jobN, duration: body.duration, fail: jobN === FAIL_JOB })
+    jobs.set(id, { polls: 0, n: jobN, duration: body.duration, fail: jobN === FAIL_JOB, stuck: jobN === STUCK_JOB })
     return j({ id, status: 'pending', polling_url: `/videos/${id}` })
   }
   const m = url.pathname.match(/\/videos\/([^/]+)(\/content)?$/)
@@ -100,6 +102,7 @@ createServer(async (req, res) => {
       return res.end(buf)
     }
     job.polls++
+    if (job.stuck) return j({ id: m[1], status: 'in_progress', progress: 10 })
     if (job.polls >= 2 && job.fail) return j({ id: m[1], status: 'failed', error: { message: 'mock: o provedor recusou este vídeo' } })
     return j(job.polls < 2 ? { id: m[1], status: 'in_progress', progress: 40 } : { id: m[1], status: 'completed', urls: ['x'], usage: { cost: Math.round(0.05 * (job.duration || 10) * 100) / 100 } })
   }

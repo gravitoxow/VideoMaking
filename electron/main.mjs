@@ -1,6 +1,6 @@
 // VideoMaking · app desktop (Electron). Abre uma janela própria, sobe o servidor embutido
 // (site + API local + proxy da OpenRouter) e cuida das atualizações automáticas.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -137,15 +137,38 @@ if (!app.requestSingleInstanceLock()) {
 
   // ---- ações (menu, bandeja e site) ----
   const openData = () => shell.openPath(dataDir)
-  async function connectClaude() {
-    const { connect, NEXT_STEPS } = await import(pathToFileURL(join(APP_DIR, 'tools', 'conectar-claude.mjs')).href)
-    const lines = []
-    const n = connect((l) => lines.push(l))
+  const mcpClients = () => import(pathToFileURL(join(APP_DIR, 'tools', 'mcp-clients.mjs')).href)
+  const MCP_IDS = ['claude', 'codex', 'cursor', 'gemini', 'vscode']
+
+  /** Conecta o MCP do VideoMaking a um app de IA. Pelo menu mostra uma janela; pela tela devolve o resultado. */
+  async function connectAi(id, { quiet = false } = {}) {
+    if (!MCP_IDS.includes(id)) throw new Error('app desconhecido')
+    const { connectClient } = await mcpClients()
+    const r = connectClient(id)
+    if (!quiet) {
+      await dialog.showMessageBox(win ?? undefined, {
+        type: r.ok ? 'info' : 'warning',
+        title: `Conectar ao ${r.name}`,
+        message: r.ok ? `Pronto! O ${r.name} agora conhece o VideoMaking.` : `Não consegui conectar ao ${r.name}.`,
+        detail: `${r.lines.join('\n')}${r.next ? `\n\nAgora: ${r.next}` : ''}`,
+      })
+    }
+    return r
+  }
+  async function disconnectAi(id) {
+    if (!MCP_IDS.includes(id)) throw new Error('app desconhecido')
+    const { disconnectClient } = await mcpClients()
+    return disconnectClient(id)
+  }
+  const connectClaude = () => connectAi('claude')
+  async function copyMcpConfig() {
+    const { snippets } = await mcpClients()
+    clipboard.writeText(snippets().json)
     await dialog.showMessageBox(win ?? undefined, {
-      type: n ? 'info' : 'warning',
-      title: 'Conectar ao Claude',
-      message: n ? 'Pronto! O Claude Desktop agora conhece o VideoMaking.' : 'Não encontrei o Claude Desktop para configurar.',
-      detail: `${lines.join('\n')}\n${n ? NEXT_STEPS.split('Claude Code')[0] : ''}`.trim(),
+      type: 'info',
+      title: 'Configuração do MCP copiada',
+      message: 'Copiei a configuração do VideoMaking (formato "mcpServers").',
+      detail: 'Cole no arquivo de servidores MCP do app de IA que você usa (a maioria aceita esse formato) e reinicie o app.\n\nCodex, Cursor, Gemini CLI, VS Code e Claude Desktop são configurados sozinhos pelo menu Arquivo → Conectar a uma IA.',
     })
   }
   const checkNow = () => updater.check()
@@ -155,7 +178,18 @@ if (!app.requestSingleInstanceLock()) {
       { label: 'Abrir VideoMaking', click: () => (win ? win.show() : createWindow()) },
       { label: 'Procurar atualizações', click: checkNow },
       { label: 'Abrir pasta dos meus dados', click: openData },
-      { label: 'Conectar ao Claude Desktop', click: connectClaude },
+      {
+        label: 'Conectar a uma IA',
+        submenu: [
+          { label: 'Claude Desktop', click: connectClaude },
+          { label: 'Codex (app do ChatGPT, CLI e VS Code)', click: () => connectAi('codex') },
+          { label: 'Cursor', click: () => connectAi('cursor') },
+          { label: 'Gemini CLI', click: () => connectAi('gemini') },
+          { label: 'VS Code (Copilot)', click: () => connectAi('vscode') },
+          { type: 'separator' },
+          { label: 'Copiar configuração para outro app', click: copyMcpConfig },
+        ],
+      },
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() },
     ]
@@ -209,6 +243,10 @@ if (!app.requestSingleInstanceLock()) {
     })
     handle('vm:open-data', openData)
     handle('vm:connect-claude', connectClaude)
+    handle('vm:mcp-clients', async () => (await mcpClients()).listClients())
+    handle('vm:mcp-connect', (id) => connectAi(String(id), { quiet: true }))
+    handle('vm:mcp-disconnect', (id) => disconnectAi(String(id)))
+    handle('vm:mcp-snippets', async () => (await mcpClients()).snippets())
 
     buildMenus()
     createWindow()

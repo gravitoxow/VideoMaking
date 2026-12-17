@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld('vmDesktop', {
   getSavedKey: () => ipcRenderer.invoke('vm:get-key'),
   openDataFolder: () => ipcRenderer.invoke('vm:open-data'),
   connectClaude: () => ipcRenderer.invoke('vm:connect-claude'),
+  listAiClients: () => ipcRenderer.invoke('vm:mcp-clients'),
+  connectAi: (id) => ipcRenderer.invoke('vm:mcp-connect', id),
+  disconnectAi: (id) => ipcRenderer.invoke('vm:mcp-disconnect', id),
+  getMcpSnippets: () => ipcRenderer.invoke('vm:mcp-snippets'),
   onUpdate: (cb) => {
     const fn = (_e, state) => cb(state)
     ipcRenderer.on('vm:update-state', fn)

@@ -228,6 +228,10 @@ function track(nodeId: string, p: Promise<void>): Promise<void> {
 }
 
 async function doRun(nodeId: string) {
+  // "Parar" troca o número: se isso acontecer antes do envio, nada é enviado nem cobrado
+  const token = nextToken(nodeId)
+  const stopped = () => followToken.get(nodeId) !== token
+  let submitting = false
   try {
     // dependências
     const inputs = gatherInputs(nodeId)
@@ -237,6 +241,7 @@ async function doRun(nodeId: string) {
     if (deps.length) {
       setRun(nodeId, { status: 'running', detail: 'aguardando nós anteriores', error: undefined, progress: undefined })
       await Promise.all(deps.map((dn) => runNode(dn.id)))
+      if (stopped()) return
       for (const dn of deps) if (!(node(dn.id)?.data as GenData | undefined)?.result) throw new Error('Um nó anterior falhou.')
     }
 
@@ -246,13 +251,19 @@ async function doRun(nodeId: string) {
     const api = client()
     setRun(nodeId, { status: 'running', detail: 'preparando arquivos', error: undefined, progress: undefined, startedAt: Date.now(), finishedAt: undefined, jobId: undefined, cost: undefined, recoverable: false })
     const body = await buildRequest(nodeId)
+    if (stopped()) return
     const est = estimateNode(nodeId)
     // o valor entra no controle de gastos ANTES do envio (mesma trava da CLI, do Claude e do Estúdio)
     const res = await reserveSpend(est, body.model)
     if (!res.ok) throw new Error(res.error)
+    if (stopped()) {
+      void releaseSpend(res.id)
+      return
+    }
     setRun(nodeId, { detail: 'enviando' })
     // ponto único de cobrança: um clique = um envio. Nunca é repetido automaticamente.
     let job
+    submitting = true
     try {
       job = await api.submit(body)
     } catch (e) {
@@ -261,10 +272,16 @@ async function doRun(nodeId: string) {
       else void uncertainSpend(res.id, e instanceof Error ? e.message : String(e))
       throw e
     }
-    setRun(nodeId, { jobId: job.id, detail: 'na fila' })
     void commitSpend(res.id, job.id)
+    if (stopped()) {
+      // clicou em Parar durante o envio: o job já existe (e é cobrado), então guarda para Retomar ou Descartar
+      setRun(nodeId, { status: 'detached', jobId: job.id, detail: undefined, progress: undefined })
+      return
+    }
+    setRun(nodeId, { jobId: job.id, detail: 'na fila' })
     await follow(nodeId, job.id)
   } catch (e) {
+    if (stopped() && !submitting) return // parado antes do envio: nada foi cobrado, não há o que avisar
     failRun(nodeId, e)
   }
 }
@@ -489,7 +506,8 @@ async function followLoop(nodeId: string, jobId: string, token: number) {
 }
 
 /**
- * Para de acompanhar. A OpenRouter não tem cancelamento: o job continua lá e é cobrado.
+ * Para de acompanhar. Antes do envio, isso cancela de verdade (nada é enviado nem cobrado).
+ * Depois do envio, a OpenRouter não tem cancelamento: o job continua lá e é cobrado.
  * Por isso guardamos o job_id e o nó oferece "Retomar" (sem custo) em vez de gerar outro.
  */
 export function stopNode(nodeId: string) {
@@ -497,6 +515,63 @@ export function stopNode(nodeId: string) {
   running.delete(nodeId)
   const jobId = (node(nodeId)?.data as GenData | undefined)?.run.jobId
   setRun(nodeId, { status: jobId ? 'detached' : 'idle', detail: undefined, progress: undefined })
+}
+
+/** true quando o nó tem um vídeo pendente ou um aviso que dá para descartar. */
+export function canDiscard(run: GenRun) {
+  if (run.status === 'running') return !!run.jobId // durante o envio, espere ele terminar
+  return run.status === 'detached' || run.status === 'error'
+}
+
+/**
+ * Descarta o vídeo pendente do nó (ou o aviso de erro): para de acompanhar, esquece o job e o nó volta
+ * ao normal. Não envia nada e nunca gera de novo. A OpenRouter não permite cancelar um job já enviado,
+ * então antes olhamos (de graça) como ele está: se já ficou pronto (e pago), oferecemos buscar.
+ */
+export async function discardNode(nodeId: string) {
+  const st = useStore.getState()
+  const d = node(nodeId)?.data as GenData | undefined
+  if (!d || !canDiscard(d.run)) return
+  const jobId = d.run.jobId
+  if (jobId) {
+    let status: string | null = null
+    try {
+      status = (await client().poll(jobId)).status
+    } catch {
+      status = null // sem chave ou sem conexão: pergunta do jeito genérico
+    }
+    if (status === 'completed') {
+      const discard = await st.dialog({
+        title: 'Esse vídeo já ficou pronto',
+        message:
+          'A OpenRouter já terminou este vídeo (e ele já foi cobrado). Buscar agora não cobra de novo. Se descartar, ele não aparece neste nó.',
+        confirmLabel: 'Descartar mesmo assim',
+        cancelLabel: 'Buscar o vídeo',
+        danger: true,
+      })
+      if (!discard) {
+        resumeNode(nodeId)
+        return
+      }
+    } else if (status !== 'failed' && status !== 'cancelled' && status !== 'expired') {
+      const where = status === 'pending' ? 'na fila' : status === 'in_progress' ? 'sendo gerado' : null
+      const ok = await st.dialog({
+        title: 'Descartar o vídeo pendente?',
+        message: `${where ? `O vídeo ainda está ${where} na OpenRouter.` : 'Não consegui ver agora como este vídeo está na OpenRouter.'} Ela não permite cancelar um vídeo já enviado: ele pode terminar e ser cobrado mesmo assim. Descartando, o app só para de esperar por ele e limpa o nó; nada novo é enviado. Job ${jobId} (dá para conferir em openrouter.ai/activity).`,
+        confirmLabel: 'Descartar',
+        cancelLabel: 'Manter',
+        danger: true,
+      })
+      if (!ok) return
+    }
+  }
+  // enquanto a pergunta estava aberta, o vídeo pode ter ficado pronto ou outra geração pode ter começado
+  const cur = node(nodeId)?.data as GenData | undefined
+  if (!cur || cur.run.jobId !== jobId || !canDiscard(cur.run)) return
+  nextToken(nodeId) // um acompanhamento em andamento desiste sozinho
+  running.delete(nodeId)
+  st.updateData<GenData>(nodeId, (dd) => ({ run: { status: dd.result ? 'done' : 'idle' } }))
+  st.toast(jobId ? 'Vídeo pendente descartado. Nada foi enviado de novo.' : 'Aviso removido.', 'info')
 }
 
 /** Ao abrir o app, retoma jobs que estavam em andamento. */
