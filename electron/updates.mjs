@@ -18,7 +18,7 @@ export const CHECK_TIMEOUT_MS = 10_000
 export const STALL_MS = 45_000
 
 /** Registro curto (userData/updates.log) para entender um problema de atualização no PC de alguém. */
-function log(...parts) {
+export function log(...parts) {
   try {
     const file = LOG_FILE()
     if (existsSync(file) && statSync(file).size > 256 * 1024) writeFileSync(file, '')

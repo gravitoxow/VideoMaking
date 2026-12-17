@@ -8,13 +8,19 @@
 ; As imagens ficam em build/installer/art/<escala>/ (uma por escala de tela, para o texto ficar nítido) e são
 ; geradas por build/installer/gerar-arte.py. As medidas abaixo (em px na escala 100%) são as mesmas de lá.
 ;
-; O desinstalador continua com as páginas padrão, só com a barra lateral do app (sidebar.bmp).
+; O desinstalador continua com as páginas padrão, com a barra lateral do app (sidebar.bmp) e as cores escuras.
 
 !include nsDialogs.nsh
 !include WinMessages.nsh
 
 ManifestDPIAware true
 InstProgressFlags smooth
+
+!ifdef BUILD_UNINSTALLER
+  ; páginas padrão do desinstalador (boas-vindas, fim e cabeçalho) no escuro, como o app
+  !define MUI_BGCOLOR 15131F
+  !define MUI_TEXTCOLOR EEF0F6
+!endif
 
 !ifndef BUILD_UNINSTALLER
 
@@ -296,7 +302,8 @@ FunctionEnd
     ${Else}
       StrCpy $1 ""
     ${EndIf}
-    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    ; o .exe direto (pelo atalho .lnk o Windows pode descartar o --updated)
+    ${StdUtils.ExecShellAsUser} $0 "$appExe" "open" "$1"
     SetErrorLevel 0
     Quit
   FunctionEnd

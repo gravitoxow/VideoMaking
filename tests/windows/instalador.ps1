@@ -111,6 +111,8 @@ Stop-Process $server -Force -ErrorAction SilentlyContinue
 Get-Process VideoMaking -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($final -ne $Next) { throw "A atualização não aconteceu: ficou na versão $final." }
 if (-not $updated) { throw 'Atualizou, mas o app não reabriu sozinho.' }
+$logs = Get-ChildItem $env:APPDATA -Recurse -Filter 'updates.log' -ErrorAction SilentlyContinue | Get-Content -Raw
+if ($logs -notmatch "aberto já atualizado para $([regex]::Escape($Next))") { throw 'O app reabriu, mas não percebeu que tinha acabado de atualizar (tela "Atualizado para a versão").' }
 
 # ---- 3. desinstalador (só a foto) ----------------------------------------------------------------------------
 try {

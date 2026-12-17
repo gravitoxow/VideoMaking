@@ -64,6 +64,23 @@ if (!app.requestSingleInstanceLock()) {
     }
   })
 
+  /** true se esta é a primeira abertura depois de uma atualização (guarda a versão da última abertura). */
+  function versionChanged() {
+    const file = join(app.getPath('userData'), 'last-version.txt')
+    let last = null
+    try {
+      last = readFileSync(file, 'utf8').trim()
+    } catch {
+      /* primeira abertura */
+    }
+    try {
+      writeFileSync(file, app.getVersion())
+    } catch {
+      /* sem problema */
+    }
+    return !!last && last !== app.getVersion()
+  }
+
   // ---- tela de abertura (procura e instala a atualização antes de abrir a janela) ----
   /** Abre a tela de abertura. Devolve uma promessa que resolve quando a pessoa clica em "Abrir agora". */
   function createSplash() {
@@ -165,9 +182,15 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     })
     if (b.maximized) win.maximize()
-    win.once('ready-to-show', () => {
-      // a tela de abertura fica um instante mínimo e some quando a janela aparece
-      const wait = splash ? Math.max(0, splashMinMs - (Date.now() - (splashShownAt || Date.now()))) : 0
+    // Mostra a janela só depois que a página carregou (sem o quadro preto do início); a tela de abertura fica um
+    // instante mínimo e some quando a janela aparece.
+    const painted = new Promise((resolve) => win.once('ready-to-show', resolve))
+    const loaded = new Promise((resolve) => {
+      win.webContents.once('did-finish-load', resolve)
+      win.webContents.once('did-fail-load', resolve)
+    })
+    Promise.race([Promise.all([painted, loaded]), new Promise((r) => setTimeout(r, 10_000))]).then(() => {
+      const wait = splash ? Math.max(250, splashMinMs - (Date.now() - (splashShownAt || Date.now()))) : 0
       setTimeout(() => {
         win?.show()
         closeSplash()
@@ -273,11 +296,13 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   app.whenReady().then(async () => {
-    // Aberto pelo instalador logo depois de uma atualização (o instalador passa --updated).
-    const justUpdated = process.argv.includes('--updated')
+    // Primeira abertura depois de uma atualização: o instalador passa --updated, e a versão mudou desde a última
+    // abertura (cobre também a atualização instalada ao fechar o app).
+    const changed = versionChanged()
+    const justUpdated = process.argv.includes('--updated') || changed
     const skipped = createSplash()
 
-    const { createUpdater } = await import('./updates.mjs')
+    const { createUpdater, log: updateLog } = await import('./updates.mjs')
     updater = createUpdater({
       onState: (s) => win?.webContents.send('vm:update-state', s),
       beforeInstall: () => {
@@ -287,6 +312,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     if (justUpdated) {
+      updateLog('aberto já atualizado para', app.getVersion())
       showSplash({ phase: 'updated', version: app.getVersion() })
       splashMinMs = 1800
     } else {
