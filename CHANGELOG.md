@@ -3,6 +3,12 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.2 · Diretor que responde
+- Corrigido: "o Diretor não devolveu texto" ao planejar os shots e nas ideias. O Diretor automático escolhia o "Gemini Omni 1.2 Flash", que é um modelo de vídeo. Agora só modelos que respondem em texto podem ser Diretor; o automático usa o Claude Sonnet mais novo para roteiro e planos e o Gemini Flash de texto mais novo para ideias.
+- Trocar o Diretor ficou fácil: o botão "Diretor" no topo do Estúdio abre um seletor com as duas funções (roteiro e planos / ideias e revisões), destaques com preço e busca.
+- Se um modelo salvo não serve mais, o app volta para o automático e avisa qual foi trocado.
+- Erros do Diretor agora dizem a causa (mensagem do provedor, limite de tokens, resposta sem texto) e onde trocar o modelo.
+
 ## 0.9.1 · Planos e gastos do Estúdio
 - O Diretor mostra os planos a cada resposta e permite continuar de onde parou. Também é possível escrever planos à mão.
 - O Estúdio recupera lotes compatíveis ocultos pela versão anterior e separa os gastos registrados da previsão para concluir o curta.

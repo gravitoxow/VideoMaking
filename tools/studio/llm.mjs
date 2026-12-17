@@ -31,13 +31,15 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
     if (!res.ok) {
       if (res.status >= 500) throw new Error('Falha do provedor')
       releaseReservation(key)
+      const detail = providerMessage(await res.text().catch(() => ''))
       throw new Error(
         'Diretor (' +
           model +
           '): HTTP ' +
           res.status +
           '. ' +
-          (res.status === 429 ? 'Limite de requisições atingido. Aguarde antes de retomar.' : 'Confira o modelo, o saldo e a chave.'),
+          (detail ? detail + ' ' : '') +
+          (res.status === 429 ? 'Limite de requisições atingido. Aguarde antes de retomar.' : res.status === 402 ? 'Saldo insuficiente na OpenRouter.' : 'Confira o saldo e a chave, ou ' + TROCAR),
       )
     }
     j = await res.json()
@@ -56,6 +58,19 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
   return completion(j, model, cost)
 }
 
+const TROCAR = 'troque o modelo no botão "Diretor", no topo do Estúdio.'
+
+/** Mensagem de erro que a OpenRouter devolve (JSON ou texto), curta e sem quebras. */
+function providerMessage(body) {
+  let m = body
+  try {
+    m = JSON.parse(body)?.error?.message ?? ''
+  } catch {
+    /* texto puro */
+  }
+  return String(m ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+}
+
 export function completion(j, model, cost) {
   const c = j?.choices?.[0]
   const finish = [c?.finish_reason, c?.native_finish_reason].filter(Boolean).join(' ').toLowerCase()
@@ -72,15 +87,24 @@ export function completion(j, model, cost) {
   const fail = (msg) => {
     throw Object.assign(new Error('Diretor (' + model + '): ' + msg), { cost })
   }
-  if (j?.error || c?.error || finish.includes('error'))
-    fail('falha do provedor ' + (j?.error?.code ?? c?.error?.code ?? '') + '. Confira a atividade antes de retomar.')
+  const err = j?.error ?? c?.error
+  const reasoned = !!(c?.message?.reasoning || c?.message?.reasoning_details?.length || j?.usage?.completion_tokens_details?.reasoning_tokens)
+  if (err || finish.includes('error')) {
+    const detail = providerMessage(JSON.stringify({ error: err ?? {} }))
+    fail('falha do provedor' + (err?.code ? ' ' + err.code : '') + (detail ? ' (' + detail + ')' : '') + '. Confira a atividade da OpenRouter antes de tentar de novo, ou ' + TROCAR)
+  }
   if (c?.message?.refusal || /filter|safety|refusal|blocked/.test(finish)) fail('resposta bloqueada pelo provedor. Revise o conteúdo do roteiro.')
-  if (/length|max_tokens|max_output_tokens/.test(finish)) fail('limite de tokens atingido. Use lotes menores ou outro modelo.')
+  if (/length|max_tokens|max_output_tokens/.test(finish))
+    fail(
+      !text && reasoned
+        ? 'o modelo gastou o limite de tokens pensando e não escreveu a resposta. Tente de novo ou ' + TROCAR
+        : 'limite de tokens atingido antes do fim da resposta. Tente de novo ou ' + TROCAR,
+    )
   if (!text)
     fail(
-      c?.message?.reasoning || j?.usage?.completion_tokens_details?.reasoning_tokens
-        ? 'o modelo consumiu tokens em raciocínio sem entregar o resultado. Experimente outro modelo.'
-        : 'resposta vazia do provedor. Nenhum reenvio automático. Para planos, edite manualmente ou retome com outro modelo.',
+      reasoned
+        ? 'o modelo consumiu tokens em raciocínio sem entregar o resultado. Tente de novo ou ' + TROCAR
+        : 'o modelo não devolveu texto (ele pode não ser um modelo de texto). Nenhum reenvio automático: ' + TROCAR,
     )
   return { text, cost, truncated: false }
 }
@@ -123,6 +147,20 @@ export async function chatJson(opts) {
 
 let cache = { at: 0, data: [] }
 
+// Ids de modelos de mídia (vídeo, imagem, áudio). Só decidem quando a lista não informa as saídas do modelo,
+// e protegem a escolha automática do Diretor.
+const MEDIA_ID = /omni|veo|video|image|imagen|tts|audio|lyria|live|realtime|transcri|embed/i
+
+/**
+ * O Diretor precisa de um modelo que responda SÓ com texto. "Google: Gemini Omni 1.2 Flash" está em /models com
+ * saída texto+VÍDEO e o id bate com "gemini...flash": virava o Diretor automático e não devolvia texto (0.9.2).
+ */
+export function isTextModel(m) {
+  const out = m?.architecture?.output_modalities
+  if (Array.isArray(out) && out.length) return out.every((x) => x === 'text')
+  return !MEDIA_ID.test(String(m?.id ?? ''))
+}
+
 export async function listTextModels(force = false) {
   if (!force && Date.now() - cache.at < 10 * 60_000 && cache.data.length) return cache.data
   const c = config()
@@ -130,7 +168,7 @@ export async function listTextModels(force = false) {
   if (!res.ok) throw new Error(`Falha ao listar modelos (${res.status})`)
   const j = await res.json()
   const data = (j.data ?? [])
-    .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
+    .filter(isTextModel)
     .map((m) => ({
       id: m.id,
       name: m.name,
@@ -145,17 +183,15 @@ export async function listTextModels(force = false) {
   return data
 }
 
-const newest = (models, re, not) => models.filter((m) => re.test(m.id) && !(not && not.test(m.id))).sort((a, b) => b.created - a.created)[0]?.id
+const newest = (models, re, not) =>
+  models.filter((m) => re.test(m.id) && !MEDIA_ID.test(m.id) && !(not && not.test(m.id))).sort((a, b) => b.created - a.created)[0]?.id
 
-/** Sugestões automáticas: o Gemini Flash, o Sonnet e o Opus mais novos da OpenRouter. */
+/** Sugestões automáticas: o Gemini Flash, o Sonnet e o Opus mais novos da OpenRouter (só modelos de texto). */
 export function picks(models) {
-  const flash =
-    newest(models, /^google\/gemini.*flash/, /image|lite|tts|live|audio|thinking|exp/) ||
-    newest(models, /^google\/gemini/, /image|tts|live|audio/) ||
-    'openrouter/auto'
-  const sonnet = newest(models, /^anthropic\/claude.*sonnet/) || newest(models, /^anthropic\/claude/, /haiku/) || flash
-  const opus = newest(models, /^anthropic\/claude.*opus/) || sonnet
-  return { flash, sonnet, opus }
+  const sonnet = newest(models, /^anthropic\/claude.*sonnet/) || newest(models, /^anthropic\/claude/, /haiku/)
+  const flash = newest(models, /^google\/gemini.*flash/, /lite|thinking|exp/) || newest(models, /^google\/gemini/) || newest(models, /^anthropic\/claude.*haiku/) || sonnet || 'openrouter/auto'
+  const opus = newest(models, /^anthropic\/claude.*opus/) || sonnet || flash
+  return { flash, sonnet: sonnet || flash, opus }
 }
 
 export const PRESETS = {
@@ -163,20 +199,34 @@ export const PRESETS = {
   max: { fast: 'flash', smart: 'opus' },
 }
 
-/** Modelo de cada papel ("fast" = ideias/revisões, "smart" = roteiro final, bíblia e shots). */
+/**
+ * Modelo de cada papel ("fast" = ideias/revisões, "smart" = roteiro, bíblia e shots, "editor" = montagem).
+ * Um modelo salvo que não está mais na lista de texto (ex.: o Gemini Omni, que gera vídeo) volta para o automático;
+ * "replaced" diz qual foi trocado, para a tela avisar. "auto" é o que o automático escolheria em cada papel.
+ */
 export function resolveRoles(models, s) {
   const p = picks(models)
   const preset = PRESETS[s.directorPreset] ?? PRESETS.balanced
-  const smart = s.directorSmart || p[preset.smart]
-  return { fast: s.directorFast || p[preset.fast], smart, editor: s.editorModel || smart }
+  const usable = (id) => !models.length || models.some((m) => m.id === id)
+  const replaced = {}
+  const choose = (role, saved, auto) => {
+    if (!saved) return auto
+    if (usable(saved)) return saved
+    replaced[role] = saved
+    return auto
+  }
+  const smart = choose('smart', s.directorSmart, p[preset.smart])
+  const fast = choose('fast', s.directorFast, p[preset.fast])
+  const editor = choose('editor', s.editorModel, smart)
+  return { fast, smart, editor, auto: { fast: p[preset.fast], smart: p[preset.smart], editor: smart }, replaced }
 }
 
 const FAMS = [
   { key: 'opus', re: /^anthropic\/claude.*opus/, tag: 'Top', note: 'Máxima qualidade' },
   { key: 'sonnet', re: /^anthropic\/claude.*sonnet/, tag: 'Top', note: 'Muito bom e equilibrado' },
   { key: 'haiku', re: /^anthropic\/claude.*haiku/, tag: 'Barato', note: 'Rápido e barato' },
-  { key: 'gem-pro', re: /^google\/gemini.*pro/, not: /image|tts|live|audio/, tag: 'Top', note: 'Muito forte, janela enorme' },
-  { key: 'gem-flash', re: /^google\/gemini.*flash/, not: /image|lite|tts|live|audio|thinking|exp/, tag: 'Barato', note: 'Rápido e barato' },
+  { key: 'gem-pro', re: /^google\/gemini.*pro/, tag: 'Top', note: 'Muito forte, janela enorme' },
+  { key: 'gem-flash', re: /^google\/gemini.*flash/, not: /lite|thinking|exp/, tag: 'Barato', note: 'Rápido e barato' },
   { key: 'gpt', re: /^openai\/gpt-\d+(\.\d+)?$/, tag: 'Top', note: 'Flagship da OpenAI' },
   { key: 'grok', re: /^x-ai\/grok-\d+(\.\d+)?$/, tag: 'Top', note: 'Flagship da xAI' },
   { key: 'deepseek', re: /^deepseek\/deepseek-(chat|r1|v)/, tag: 'Barato', note: 'Muito barato' },
@@ -187,7 +237,7 @@ export function describeText(models) {
   const now = Date.now() / 1000
   const chosen = []
   for (const f of FAMS) {
-    const m = models.filter((x) => f.re.test(x.id) && !(f.not && f.not.test(x.id))).sort((a, b) => b.created - a.created)[0]
+    const m = models.filter((x) => f.re.test(x.id) && !MEDIA_ID.test(x.id) && !(f.not && f.not.test(x.id))).sort((a, b) => b.created - a.created)[0]
     if (m) chosen.push({ ...m, family: f.key, badges: [f.tag], note: f.note })
   }
   const newest = [...chosen].sort((a, b) => b.created - a.created)[0]

@@ -227,6 +227,10 @@ export interface Roles {
   fast: string
   smart: string
   editor: string
+  /** O que o automático escolheria em cada papel. */
+  auto?: { fast: string; smart: string; editor: string }
+  /** Modelos salvos que não servem mais (ex.: um modelo de vídeo) e foram trocados pelo automático. */
+  replaced?: Partial<Record<'fast' | 'smart' | 'editor', string>>
 }
 
 interface StudioState {

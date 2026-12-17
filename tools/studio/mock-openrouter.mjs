@@ -17,6 +17,7 @@ const jobs = new Map()
 
 // MOCK_FAIL_JOB=2 faz o 2º vídeo falhar no provedor (para testar o "Refazer").
 const FAIL_JOB = Number(process.env.MOCK_FAIL_JOB) || 0
+// MOCK_EMPTY_TEXT=1 faz o Diretor receber resposta sem texto (para testar a mensagem e o botão de trocar o Diretor).
 // MOCK_STUCK_JOB=1 deixa o 1º vídeo "gerando" para sempre (para testar o "Descartar" do nó).
 const STUCK_JOB = Number(process.env.MOCK_STUCK_JOB) || 0
 
@@ -49,7 +50,7 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(o))
   }
   console.log(req.method, url.pathname, body.model ?? '')
-  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities:['text','image'], output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
+  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities:['text','image'], output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }, { id: 'google/gemini-omni-1.2-flash', name: 'Google: Gemini Omni 1.2 Flash', created: 5, pricing: { prompt: '0.0000015', completion: '0.000009' }, architecture: { output_modalities: ['text', 'video'] } }] })
   if (url.pathname.endsWith('/videos/models')) {
     const now = Math.floor(Date.now() / 1000)
     return j({ data: [
@@ -61,6 +62,8 @@ createServer(async (req, res) => {
     ] })
   }
   if (url.pathname.endsWith('/chat/completions')) {
+    // MOCK_EMPTY_TEXT=1 imita um modelo que não devolve texto (como um modelo de vídeo usado como Diretor).
+    if (process.env.MOCK_EMPTY_TEXT && !body.modalities) return j({ choices: [{ message: { content: '' }, finish_reason: 'stop' }], usage: { cost: 0.001 } })
     if (body.modalities) return j({ choices: [{ message: { content: '', images: [{ image_url: { url: `data:image/png;base64,${PNG64}` } }] } }], usage: { cost: 0.039 } })
     const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
     const pick = (re) => re.test(sys)

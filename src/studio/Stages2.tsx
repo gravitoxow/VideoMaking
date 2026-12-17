@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronDown, Eye, Exte
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { call, fileUrl, rateOf, readFileAsDataUrl, useStudio, type Project, type Ref, type Shot } from './api'
-import { VideoModelPicker } from './ModelPicker'
+import { DirectorButton, VideoModelPicker } from './ModelPicker'
 import { Field, LintList, Notice, Spin, StageFooter, StaleNotice, TextField, usd, useApi } from './ui'
 
 const MODE: Record<Shot['frameMode'], { label: string; tip: string }> = {
@@ -229,7 +229,9 @@ export function ShotsStage({ p }: { p: Project }) {
         <h3>Planos do roteiro</h3>
         <p className="st-sub">Cada consulta ao Diretor usa créditos e cria até seis planos. Você também pode escrever cada plano à mão.</p>
         {!p.script.trim() && <Notice>Escreva ou cole seu roteiro para usar o Diretor.</Notice>}
+        <div className="st-director">Quem planeja: <DirectorButton /></div>
         {error && <div role="alert"><Notice tone="bad">{error}</Notice></div>}
+        {error && /Diretor|modelo/.test(error) && <div className="st-actions"><DirectorButton label="Trocar o Diretor e tentar de novo" className="btn btn--sm btn--primary" /></div>}
         {busy==='Diretor planejando' && <div role="status"><Notice>O Diretor está lendo o roteiro e a bíblia para planejar as cenas…</Notice></div>}
         {p.continuation && <Notice tone="warn">{p.shots.length} planos na lista · {total}s de {p.idea.targetSeconds}s. O roteiro ainda não terminou. Continue com o Diretor ou conclua manualmente.</Notice>}
         <div className="st-actions">
