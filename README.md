@@ -3,6 +3,18 @@
 Um canvas de nós (estilo ComfyUI) para gerar vídeos com IA usando a sua chave da **OpenRouter**, um **Estúdio de curtas**
 que vai da ideia ao YouTube, e ferramentas para o **Claude** gerar vídeos por você.
 
+## Produção econômica na v0.9
+
+1. Escreva uma ideia ou cole o roteiro. O **Rascunho local** divide o texto pela duração sem chamar IA. Ajuste os cortes e as falas no storyboard.
+2. Em **Planos**, envie uma foto por plano e escolha **Local · zoom sem voz**. Com todos os planos locais, vá a Vídeos para renderizar sem chave e depois a Edição para montar o MP4. Use a trilha local se desejar.
+3. Reserve a IA para ações e diálogos. **Economizar** aparece se houver modelos compatíveis mais baratos na resolução escolhida. Revise antes de gerar.
+4. Na opção **Planejar com IA**, cada clique solicita um lote de até quatro planos. Corrija o motivo de eventual falha antes de retomar. Mudanças no projeto podem exigir descartar o lote parcial.
+5. **Diretor IA** oferece conversa e análise opcional de três quadros. Cada consulta confirmada envia contexto ao provedor e consome créditos. Aplicar o prompt não regenera o vídeo.
+
+O teto inicial do planejamento é US$ 0,50 por projeto e pode ser zerado. Depois da aprovação, vale o orçamento total. Estimativas dependem do catálogo, tokenização e preço configurado das imagens. Confirme cobranças incertas no provedor. A prévia inicial estima apenas o vídeo. Novos perfis usam o Diretor econômico, mantendo escolhas anteriores.
+
+O desktop protege a chave da OpenRouter com safeStorage. Compartilhar com CLI/MCP cria uma cópia legível em .env.local. Desative o compartilhamento para removê-la. Chaves Gemini continuam no arquivo local.
+
 ## 🖥️ Instalar e abrir (Windows)
 
 Baixe o `VideoMaking-Setup-x.y.z.exe` na página de [Releases](https://github.com/gravitoxow/VideoMaking/releases/latest) e dê dois cliques.
@@ -66,7 +78,7 @@ npm run desktop    # abre o app desktop (Electron) a partir do código
 npm run check      # lint + build + testes, o mesmo que o GitHub confere em cada pull request
 ```
 
-No modo desenvolvimento a chave fica no navegador (localStorage) e no `.env.local` desta pasta, e é enviada só para a
+No desenvolvimento a chave do Canvas fica em memória durante a sessão. O Estúdio e as ferramentas usam `.env.local` quando o compartilhamento está ativo. O Canvas envia a chave para a
 OpenRouter através do proxy local do Vite. O que fica só no seu computador (não vai para o GitHub): `.env.local` (chaves),
 `outputs/` (vídeos do Claude/CLI), `studio/` (projetos do Estúdio), `referencias/`, `prompts/` e atalhos `.lnk`.
 

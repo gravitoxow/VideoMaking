@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('vmDesktop', {
   installUpdate: () => ipcRenderer.invoke('vm:install-update'),
   getWhatsNew: () => ipcRenderer.invoke('vm:whats-new'),
   dismissWhatsNew: () => ipcRenderer.invoke('vm:dismiss-whats-new'),
+  saveKey: (value) => ipcRenderer.invoke('vm:save-key', value),
+  shareKey: (enabled) => ipcRenderer.invoke('vm:share-key',enabled),
   getSavedKey: () => ipcRenderer.invoke('vm:get-key'),
   openDataFolder: () => ipcRenderer.invoke('vm:open-data'),
   connectClaude: () => ipcRenderer.invoke('vm:connect-claude'),

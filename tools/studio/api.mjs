@@ -1,7 +1,8 @@
 // API HTTP do Estúdio (usada pelo app React). Só aceita conexões do próprio computador.
+import { batchData, fingerprint, localPlan, offers, restore, splitTime } from './economy.mjs'
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { recordSpendFor, writeEnvValue } from '../core.mjs'
+import { writeEnvValue } from '../core.mjs'
 import { readJsonBody, sendFile, sendJson } from '../http.mjs'
 import { describeModels, findModel, fit, loadVideoModels, priceFor, cachedModels } from './videoModels.mjs'
 import * as director from './director.mjs'
@@ -10,7 +11,7 @@ import { allowedDurations, buildSrt, continuityCuts, fileSlug, lintShots, normal
 import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
 import { describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
-import { addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
+import { copyInto, newId, addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
 import { assertBudget, busyLabel, genRefImage, genStartFrame, isActive, newShotId, pause, planShot, reconcile, runOp, start } from './runner.mjs'
 import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
 
@@ -32,30 +33,37 @@ function view(p) {
   const spec = findModel(s.videoModel)
   const res = p.budget.resolution
   let priceUnknown = false
+  const quotes = Object.fromEntries(p.shots.map(x=>[x.id,offers(p,x,s.videoModel)]))
   const priceOf = (x) => {
-    const f = fit(spec, { duration: x.duration, resolution: res })
-    const c = priceFor(s.videoModel, f.resolution, f.duration)
-    if (c == null) priceUnknown = true
+    const c = quotes[x.id]?.price
+    if (c == null && x.status !== 'done') priceUnknown = true
     return c ?? 0
   }
-  const videos = p.shots.filter((x) => x.status !== 'done').reduce((sum, x) => sum + priceOf(x), 0)
-  const videosAll = p.shots.reduce((sum, x) => sum + priceOf(x), 0)
-  const imgs = p.refs.filter((r) => !r.image).length + p.shots.filter((x) => x.frameMode === 'start_image' && !x.startFrame).length + (p.outputs.thumb ? 0 : 1)
+  const videos = p.shots.filter(x=>x.status!=='done').reduce((sum,x)=>sum+priceOf(x),0)
+  const videosAll = p.shots.reduce((sum,x)=>sum+priceOf(x),0)
+  const preview = !p.shots.length
+  const planned = preview ? splitTime(p.idea.targetSeconds,spec).reduce((a,d)=>{
+    const f=fit(spec,{resolution:res,duration:d})
+    const c=priceFor(s.videoModel,f.resolution,d)
+    if (c==null) priceUnknown=true
+    return a+(c??0)
+  },0) : videos
+  const imgs = p.refs.filter(r=>!r.image).length + p.shots.filter(x=>x.status!=='done' && x.frameMode==='start_image' && !x.startFrame && !x.localStill).length
   const images = imgs * s.imageCostUsd
   const byKind = {}
   for (const e of p.spendLog) byKind[e.kind] = round((byKind[e.kind] ?? 0) + (e.usd ?? 0))
   const already = spent(p)
   // sugestão de orçamento: o que já foi gasto + o que falta + 15% de folga (refazer um bloco ou outro)
-  const suggested = Math.max(1, Math.ceil((already + (videos + images) * 1.15 + 0.25) * 2) / 2)
+  const suggested = Math.max(1, Math.ceil((already + (planned + images) * 1.15) * 2) / 2)
   return {
-    ...p,
+    ...p, quotes,
     spent: already,
     remaining: p.budget.limit ? remaining(p) : 0,
     active: isActive(p.id),
     busy: busyLabel(p.id),
-    lint: lintShots(p, spec),
+    lint: lintShots(p, spec, x=>x.videoModel?findModel(x.videoModel):spec),
     durations: allowedDurations(spec),
-    estimate: { priceUnknown, videos: round(videos), videosAll: round(videosAll), images: round(images), total: round(videos + images + 0.5), byKind, suggested },
+    estimate: { priceUnknown, videos: round(videos), videosAll: round(videosAll), images: round(images), total: round(planned + images), byKind, suggested },
   }
 }
 
@@ -84,40 +92,48 @@ function normShot(x, p, spec) {
   }
 }
 
-function logLlm(id, what, cost) {
-  patchProject(id, (p) => addSpend(p, 'llm', cost ?? 0, what))
-  if (cost) recordSpendFor(cost, `studio-llm-${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'llm')
-}
-
 const compact = (x, i) => ({ n: i + 1, title: x.title, scene: x.scene, duration: x.duration, frameMode: x.frameMode, summary: x.summary })
 
 async function directorAction(id, action, body) {
   const p = loadProject(id)
-  const models = await listTextModels().catch(() => [])
+  const models = action === 'local' ? [] : await listTextModels()
   const roles = resolveRoles(models, getSettings())
   const spec = currentSpec()
   const st = { ...getSettings(), model: roles[ROLE_OF[action] ?? 'fast'], spec }
-  const fb = str(body.feedback, 20000)
-  const what = { ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: rascunho do roteiro', scriptFinal: 'Diretor: roteiro final', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
+  if (action==='inspect' && !models.some(m=>m.id===st.model && m.vision)) throw new Error('Selecione um Diretor rápido que aceite imagens.')
+  const fb = str(body.feedback ?? (action==='shots' ? p.pendingPlan?.feedback : ''), 20000)
+  const what = { local:'Local', consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: rascunho do roteiro', scriptFinal: 'Diretor: roteiro final', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
   if (!what) throw new Error(`ação desconhecida: ${action}`)
-  // uma resposta cortada/inválida também foi cobrada: registra o custo mesmo no erro
-  const call = async (fn) => {
-    try {
-      const r = await fn()
-      logLlm(id, what, r.cost)
-      return r
-    } catch (e) {
-      if (e?.cost) logLlm(id, `${what} (falhou)`, e.cost)
-      throw e
+  st.billing = {
+    check(cost) {
+      const q = loadProject(id)
+      if (!q.budget.approvedAt && q.planningLimit===0) throw new Error('O Diretor está desativado pelo teto zero.')
+      if (q.budget.approvedAt) assertBudget(q,cost)
+      else if (spent(q)+cost > (q.planningLimit ?? 0.5)+1e-9)
+        throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou use o rascunho local.')
+    },
+    record(cost,key,estimated) {
+      patchProject(id,q=>addSpend(q,'llm',cost,what+(estimated?' (reserva estimada)':''),{key}))
     }
   }
   switch (action) {
+    case 'consult':
+    case 'inspect': {
+      const sh = shotOf(p,body.shotId)
+      const answer = await director.consult(p,st,sh,fb,action==='inspect')
+      patchProject(id,q=>{
+        const s=shotOf(q,sh.id)
+        s.thread=[...(s.thread??[]),{question:fb || 'Avaliar o clipe',...answer}].slice(-12)
+        if(action==='inspect') s.analysis=answer.reply
+      })
+      return {}
+    }
     case 'ideas': {
-      const r = await call(() => director.ideas(p, st, { seed: str(body.seed, 500) }))
+      const r = await director.ideas(p, st, { seed: str(body.seed, 500) })
       return { ideas: Array.isArray(r.data) ? r.data.slice(0, 6) : [] }
     }
     case 'develop': {
-      const r = await call(() => director.develop(p, st))
+      const r = await director.develop(p, st)
       patchProject(id, (q) => {
         if (r.data.title) q.title = str(r.data.title, 120)
         q.idea.logline = str(r.data.logline ?? q.idea.logline, 600)
@@ -131,7 +147,7 @@ async function directorAction(id, action, body) {
     }
     case 'script':
     case 'scriptFinal': {
-      const r = await call(() => director.script(p, st, { feedback: action === 'scriptFinal' ? `Refine o RASCUNHO abaixo na versão FINAL: mantenha a história e o que funciona, melhore ritmo, imagens, diálogos e a viabilidade em IA.\n\nRASCUNHO:\n${p.script}\n${fb}` : fb }))
+      const r = await director.script(p, st, { feedback: action === 'scriptFinal' ? `Refine o RASCUNHO abaixo na versão FINAL: mantenha a história e o que funciona, melhore ritmo, imagens, diálogos e a viabilidade em IA.\n\nRASCUNHO:\n${p.script}\n${fb}` : fb })
       patchProject(id, (q) => {
         q.script = r.data
         q.approved.script = false
@@ -141,12 +157,12 @@ async function directorAction(id, action, body) {
       return {}
     }
     case 'scriptReview': {
-      const r = await call(() => director.scriptReview(p, st))
+      const r = await director.scriptReview(p, st)
       patchProject(id, (q) => (q.scriptReview = r.data))
       return {}
     }
     case 'bible': {
-      const r = await call(() => director.bible(p, st))
+      const r = await director.bible(p, st)
       patchProject(id, (q) => {
         q.style = { look: str(r.data.style?.look, 600), negative: str(r.data.style?.negative, 600) }
         const old = new Map(q.refs.map((x) => [x.code, x]))
@@ -178,23 +194,33 @@ async function directorAction(id, action, body) {
       })
       return {}
     }
+    case 'local':
     case 'shots': {
-      // mantém o que já foi pago (gerado ou enviado); replaneja só o resto
-      const keep = p.shots.filter((x) => x.status === 'done' || x.jobId)
-      const planned = []
-      const maxPasses = Math.min(8, Math.ceil((p.idea.targetSeconds || 60) / 120) + 2)
-      for (let pass = 0; pass < maxPasses; pass++) {
-        const before = [...keep, ...planned]
-        const r = await call(() => director.shots(p, st, { feedback: fb, keep: before.map(compact), batch: 12, spec }))
-        const fresh = (Array.isArray(r.data.shots) ? r.data.shots : []).map((x) => normShot(x, p, spec))
+      const keep = p.shots.filter(x=>x.status==='done' || x.jobId || x.uncertain || x.clip)
+      const hash = fingerprint(p,spec?.id,fb)
+      const saved = p.pendingPlan?.hash===hash ? p.pendingPlan : null
+      if(action==='shots' && p.pendingPlan && !saved && !body.restart) throw new Error('O projeto mudou. Descarte o lote antigo para replanejar sem misturar versões.')
+      const planned = action==='local' ? localPlan(p,spec,keep).map(x=>normShot(x,p,spec)) : saved?.shots ?? []
+      let notes = saved?.notes ?? ''
+      if(action==='shots') {
+        if(!p.script.trim())throw new Error('Preencha o roteiro primeiro.')
+        const before=[...keep,...planned]
+        const r=await director.shots(p,st,{feedback:fb,keep:before.map(compact),batch:4,spec})
+        const data=batchData(r.data)
+        const fresh=data.shots.map(x=>normShot(x,p,spec))
+        if (before.length && fresh.every(x=>before.some(y=>x.prompt===y.prompt))) throw new Error('O Diretor repetiu o lote. Revise o roteiro antes de retomar.')
         planned.push(...fresh)
-        if (pass === 0) patchProject(id, (q) => (q.shotNotes = str(r.data.notes, 2000)))
-        if (!r.data.more || !fresh.length) break
-      }
-      if (!planned.length && !keep.length) throw new Error('O Diretor não devolveu nenhum bloco. Tente de novo.')
+        notes = str(data.notes || notes,2000)
+        if(data.more && [...keep,...planned].reduce((a,x)=>a+x.duration,0)<p.idea.targetSeconds) {
+          patchProject(id,q=>{q.pendingPlan={hash,shots:planned,notes,feedback:fb}})
+          return {}
+        }
+      } else notes='Rascunho local sem IA. Revise ações, falas e referências antes de produzir.'
       patchProject(id, (q) => {
-        const kept = q.shots.filter((x) => x.status === 'done' || x.jobId)
-        q.shots = [...kept, ...planned]
+        if(fingerprint(q,spec?.id,fb)!==hash) throw new Error('O projeto mudou durante o planejamento. Os planos atuais foram preservados.')
+        delete q.pendingPlan
+        q.shotNotes=notes
+        q.shots = [...keep, ...planned]
         q.approved.shots = false
         q.reviewNotes = []
         q.stale = { ...q.stale, shots: undefined }
@@ -202,17 +228,17 @@ async function directorAction(id, action, body) {
       return {}
     }
     case 'shotsReview': {
-      const r = await call(() => director.shotsReview(p, st))
+      const r = await director.shotsReview(p, st)
       patchProject(id, (q) => (q.reviewNotes = r.data && typeof r.data === 'object' ? r.data : []))
       return {}
     }
     case 'editPlan': {
-      const r = await call(() => director.editPlan(p, st))
+      const r = await director.editPlan(p, st)
       patchProject(id, (q) => (q.editPlan = normalizeEditPlan(r.data, q.shots).plan))
       return {}
     }
     case 'publish': {
-      const r = await call(() => director.publish(p, st))
+      const r = await director.publish(p, st)
       patchProject(id, (q) => {
         const d = r.data ?? {}
         q.publish = {
@@ -383,16 +409,13 @@ async function outputs(id, what, body) {
     assertBudget(p, s.imageCostUsd)
     const refs = (p.publish.thumbRefs ?? []).map((c) => p.refs.find((r) => r.code === c)).filter((r) => r?.image)
     const prompt = `${str(body.prompt, 3000) || p.publish.thumbPrompt}\nYouTube thumbnail, 16:9, bold composition, high contrast, subject large and readable on a small phone screen.${p.style.look ? ` Style: ${p.style.look}.` : ''} No text, no letters, no logos, no watermark. Keep character faces identical to the reference images.`
-    const img = await generateImage({ prompt, refPaths: refs.map((r) => join(dirOf(id), r.image)), aspect: '16:9', settings: s })
+    const img = await generateImage({ projectId:id,label:'Thumbnail', prompt, refPaths: refs.map((r) => join(dirOf(id), r.image)), aspect: '16:9', settings: s })
     const raw = saveAsset(id, 'frames', `thumb-raw-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     await toThumbnail(join(dirOf(id), raw), join(dir, 'thumbnail-base.jpg'))
     copyFileSync(join(dir, 'thumbnail-base.jpg'), join(dir, 'thumbnail.jpg'))
-    const usd = img.cost ?? s.imageCostUsd
     patchProject(id, (q) => {
       q.outputs.thumb = { file: 'final/thumbnail.jpg', base: 'final/thumbnail-base.jpg', at: Date.now(), text: '' }
-      addSpend(q, 'image', usd, 'Thumbnail')
     })
-    recordSpendFor(usd, `studio-thumb-${id}-${Date.now()}`, s.imageProvider)
   } else if (what === 'thumb-frame') {
     // grátis: usa um quadro que já existe (imagem de partida, último quadro de um bloco ou referência)
     const rel = String(body.rel ?? '')
@@ -464,6 +487,11 @@ export async function handle(req, res, url) {
       return json(res, 200, { models: describeModels(cachedModels(), getSettings().videoModel) })
     }
     await loadVideoModels()
+    if(path[0]==='library' && m==='GET') {
+      return json(res,200,listProjects().flatMap(item=>loadProject(item.id).refs.filter(r=>r.image).map(r=>({
+        project:item.id,title:item.title,code:r.code,name:r.name,image:r.image
+      }))))
+    }
     if (path[0] !== 'projects') return json(res, 404, { error: 'rota desconhecida' })
 
     if (path.length === 1) {
@@ -488,7 +516,7 @@ export async function handle(req, res, url) {
       // o que vai ser enviado de verdade para este bloco (prompt final com descrição fixa e estilo)
       const p = loadProject(id)
       const sh = shotOf(p, path[3])
-      const plan = planShot(p, sh, currentSpec())
+      const plan = planShot(p, sh, sh.videoModel ? findModel(sh.videoModel) : currentSpec())
       return json(res, 200, { prompt: plan.prompt, refs: plan.sent.map((r, i) => ({ n: i + 1, code: r.code, name: r.name })), missing: sh.refs.filter((c) => !plan.sent.some((r) => r.code === c)), first: plan.first?.kind ?? null })
     }
 
@@ -498,8 +526,11 @@ export async function handle(req, res, url) {
       if (b) throw new Error(isActive(id) ? 'Há uma geração em andamento neste projeto. Pause primeiro.' : `Espere terminar: ${b}.`)
     }
 
+    if (['shots','refs'].includes(sub)) busy()
     if (sub === 'fields' && m === 'PUT') {
       patchProject(id, (p) => {
+        if (typeof body.memory==='string') p.memory=str(body.memory,1800)
+        if (Number.isFinite(body.planningLimit)) p.planningLimit=Math.min(10,Math.max(0,body.planningLimit))
         if (typeof body.title === 'string') p.title = str(body.title, 120) || p.title
         if (body.idea && typeof body.idea === 'object') p.idea = { ...p.idea, ...cleanIdea(body.idea) }
         if (typeof body.script === 'string') {
@@ -516,6 +547,32 @@ export async function handle(req, res, url) {
       busy()
       const out = await runOp(id, path[3] === 'editPlan' ? 'Editor pensando' : 'Diretor trabalhando', () => directorAction(id, path[3], body))
       return json(res, 200, { ...out, project: view(loadProject(id)) })
+    } else if (sub==='discard-plan' && m==='POST') {
+      busy()
+      patchProject(id,p=>{delete p.pendingPlan})
+    } else if(sub==='optimize' && m==='POST'){
+      busy()
+      patchProject(id,p=>{
+        for(const sh of p.shots){
+          if(sh.localStill||sh.jobId||sh.uncertain||sh.clip||sh.status!=='todo') continue
+          const quote=offers(p,sh,getSettings().videoModel)
+          const best=quote.options.find(x=>x.resolution===p.budget.resolution)
+          if(best && quote.price!=null && best.cost<quote.price) sh.videoModel=best.id
+        }
+      })
+    } else if (sub==='reuse' && m==='POST') {
+      busy()
+      if(typeof body.project!=='string')throw new Error('Projeto inválido.')
+      const source=loadProject(body.project)
+      const ref=refOf(source,body.code)
+      const ext=extname(ref.image??'')
+      if (!['.jpg','.jpeg','.png','.webp'].includes(ext)) throw new Error('Referência indisponível.')
+      patchProject(id,p=>{
+        if(p.refs.some(r=>r.code===ref.code)) throw new Error('O projeto já possui este código.')
+        const image=copyInto(id,'assets',newId()+ext,safePath(source.id,ref.image))
+        p.refs.push({...ref,image,baseImage:undefined,status:'done',error:''})
+        p.approved.bible=false
+      })
     } else if (sub === 'refs') {
       const code = path[3]
       const act = path[4]
@@ -563,7 +620,22 @@ export async function handle(req, res, url) {
     } else if (sub === 'shots') {
       const sid = path[3]
       const act = path[4]
-      if (!sid && m === 'POST') {
+      if (sid && act==='restore' && m==='POST') {
+        busy()
+        patchProject(id,p=>restore(p,shotOf(p,sid),body.clip))
+      } else if (sid && act==='production' && m==='POST') {
+        busy()
+        patchProject(id,p=>{
+          const sh=shotOf(p,sid)
+          if (sh.uncertain || (sh.status!=='done' && sh.jobId && !sh.jobFailed)) throw new Error('Confira a geração pendente antes de trocar.')
+          const model=str(body.model,150)
+          if (model==='local' && !sh.startFrame) throw new Error('Envie ou gere um quadro inicial.')
+          if(model && model!=='local' && !offers(p,sh,getSettings().videoModel).options.some(x=>x.id===model)) throw new Error('Modelo incompatível.')
+          sh.localStill=model==='local'
+          sh.videoModel=sh.localStill?'':model
+          if(sh.clip) sh.edited=true
+        })
+      } else if (!sid && m === 'POST') {
         patchProject(id, (p) => p.shots.push(normShot({ title: 'Novo bloco', duration: 10, frameMode: 'none', ...body }, p, currentSpec())))
       } else if (sid === 'reorder' && m === 'POST') {
         busy()
@@ -596,7 +668,7 @@ export async function handle(req, res, url) {
           if (patch.duration && patch.duration !== s.duration && patch.prompt === undefined) patch.prompt = rescaleTimings(s.prompt, s.duration, patch.duration)
           const changes = Object.keys(patch).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
           Object.assign(s, patch)
-          if (body.frameMode && body.frameMode !== 'start_image') delete s.startFrame
+          if (body.frameMode && body.frameMode !== 'start_image') { delete s.startFrame; s.localStill=false }
           if (s.status === 'done' && changes.some((k) => AFFECTS_VIDEO.includes(k))) s.edited = true
         })
       } else if (sid && !act && m === 'DELETE') {
@@ -608,7 +680,7 @@ export async function handle(req, res, url) {
       } else if (sid && act === 'upload-start' && m === 'POST') {
         shotOf(loadProject(id), sid)
         const rel = saveDataUrl(id, 'frames', `${sid}-start-up-${Date.now().toString(36)}`, body.dataUrl)
-        patchProject(id, (p) => Object.assign(shotOf(p, sid), { startFrame: rel, startStatus: 'done', error: '' }))
+        patchProject(id, (p) => Object.assign(shotOf(p, sid), { startFrame: rel, startStatus: 'done', error: '', ...(body.activate ? {frameMode:'start_image', edited:!!shotOf(p,sid).clip} : {}) }))
       } else return json(res, 404, { error: 'rota desconhecida' })
     } else if (sub === 'budget' && m === 'POST') {
       busy()
@@ -616,6 +688,7 @@ export async function handle(req, res, url) {
         const limit = Number(body.limit)
         if (!(limit > 0)) throw new Error('Informe um orçamento maior que zero.')
         if (limit > 200) throw new Error('Por segurança o orçamento por projeto vai até US$ 200.')
+        p.recovered=false
         p.budget = {
           ...p.budget,
           limit: round(limit),

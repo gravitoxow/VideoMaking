@@ -2,6 +2,8 @@
 // Dois caminhos: Google AI Studio (chave GEMINI_API_KEY) ou modelos de imagem da OpenRouter (mesma chave dos vídeos).
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
+import { addSpend, patchProject } from './project.mjs'
+import { reserve, commitReservation, settleSpend, releaseReservation, markReservationUncertain } from '../spend.mjs'
 import { config } from '../core.mjs'
 import { geminiKey } from './settings.mjs'
 
@@ -20,9 +22,27 @@ function extFor(mime) {
  * @param {{prompt:string, refPaths?:string[], aspect?:string, settings:object}} o
  * @returns {{buffer:Buffer, ext:string, cost:number|null}}
  */
-export async function generateImage({ prompt, refPaths = [], aspect = '16:9', settings }) {
+export async function generateImage({ prompt, refPaths = [], aspect = '16:9', settings, projectId, label }) {
   const refs = refPaths.map(loadRef)
-  return settings.imageProvider === 'gemini' ? viaGemini(prompt, refs, aspect, settings) : viaOpenRouter(prompt, refs, aspect, settings)
+  const google = settings.imageProvider === 'gemini'
+  if (!(google ? geminiKey() : config().apiKey)) throw new Error('Configure a chave do provedor de imagens.')
+  const key=reserve({usd:settings.imageCostUsd,model:google?settings.imageModelGemini:settings.imageModelOpenrouter,source:'studio-image'})
+  let result
+  try {
+    result=await (google ? viaGemini(prompt,refs,aspect,settings) : viaOpenRouter(prompt,refs,aspect,settings))
+  } catch(error) {
+    if(error.rejected) releaseReservation(key)
+    else {
+      markReservationUncertain(key,'Imagem sem confirmação')
+      patchProject(projectId,q=>addSpend(q,'image',settings.imageCostUsd,label+' (reserva estimada)',{key}))
+    }
+    throw error
+  }
+  const usd=Number.isFinite(result.cost)&&result.cost>=0 ? result.cost : settings.imageCostUsd
+  commitReservation(key,key)
+  settleSpend(key,usd)
+  patchProject(projectId,q=>addSpend(q,'image',usd,label,{key}))
+  return result
 }
 
 async function viaGemini(prompt, refs, aspect, s) {
@@ -31,11 +51,12 @@ async function viaGemini(prompt, refs, aspect, s) {
   const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta'
   const parts = [{ text: prompt }, ...refs.map((r) => ({ inlineData: { mimeType: r.mime, data: r.b64 } }))]
   const res = await fetch(`${base}/models/${s.imageModelGemini}:generateContent`, {
+    signal: AbortSignal.timeout(180000),
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: aspect } } }),
   })
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  if (!res.ok) throw Object.assign(new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`),{rejected:res.status<500})
   const j = await res.json()
   const out = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData
   if (!out) {
@@ -50,11 +71,12 @@ async function viaOpenRouter(prompt, refs, aspect, s) {
   if (!c.apiKey) throw new Error('Chave da OpenRouter não configurada.')
   const content = [{ type: 'text', text: prompt }, ...refs.map((r) => ({ type: 'image_url', image_url: { url: `data:${r.mime};base64,${r.b64}` } }))]
   const res = await fetch(`${c.baseUrl}/chat/completions`, {
+    signal: AbortSignal.timeout(180000),
     method: 'POST',
     headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
     body: JSON.stringify({ model: s.imageModelOpenrouter, messages: [{ role: 'user', content }], modalities: ['image', 'text'], image_config: { aspect_ratio: aspect }, usage: { include: true } }),
   })
-  if (!res.ok) throw new Error(`OpenRouter (imagem) ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  if (!res.ok) throw Object.assign(new Error(`OpenRouter (imagem) ${res.status}: ${(await res.text()).slice(0, 300)}`),{rejected:res.status<500})
   const j = await res.json()
   const url = j.choices?.[0]?.message?.images?.[0]?.image_url?.url
   if (!url) throw new Error('O modelo não devolveu imagem. Verifique o modelo de imagem nas configurações do Estúdio ou suavize o prompt.')

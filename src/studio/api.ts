@@ -5,12 +5,12 @@ export type Stage = 'idea' | 'script' | 'bible' | 'shots' | 'images' | 'videos' 
 export const STAGES: { id: Stage; label: string; short: string }[] = [
   { id: 'idea', label: 'Ideia', short: '1' },
   { id: 'script', label: 'Roteiro', short: '2' },
-  { id: 'bible', label: 'Personagens e cenários', short: '3' },
-  { id: 'shots', label: 'Shots', short: '4' },
+  { id: 'bible', label: 'Universo', short: '3' },
+  { id: 'shots', label: 'Planos', short: '4' },
   { id: 'images', label: 'Imagens', short: '5' },
   { id: 'videos', label: 'Vídeos', short: '6' },
   { id: 'edit', label: 'Edição', short: '7' },
-  { id: 'publish', label: 'Thumb e YouTube', short: '8' },
+  { id: 'publish', label: 'Publicação', short: '8' },
 ]
 
 export interface Ref {
@@ -56,6 +56,10 @@ export interface Shot {
   progress?: number
   detail?: string
   error?: string
+  videoModel?: string
+  localStill?: boolean
+  thread?: {question:string;reply:string;prompt:string}[]
+  takes?: {clip:string; model?:string; cost?:number; clipAt?:number}[]
   clip?: string
   lastFrame?: string
   jobId?: string
@@ -80,6 +84,11 @@ export interface Project {
   title: string
   updatedAt: number
   idea: { text: string; aspect: string; targetSeconds: number; tone: string; language: string; logline: string; premise?: string; warnings?: string[]; suggestedSeconds?: number | null }
+  recovered?:boolean
+  memory?: string
+  planningLimit?: number
+  pendingPlan?: {shots: Shot[]}
+  quotes: Record<string,{price:number|null;options:{id:string;cost:number;resolution:string}[]}>
   script: string
   scriptReview?: string
   style: { look: string; negative: string }
@@ -264,7 +273,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     set({ settings: r.settings })
     await get().loadModels()
   },
-  view: (localStorage.getItem('vm-view') as 'canvas' | 'studio') || 'canvas',
+  view: (localStorage.getItem('vm-view') as 'canvas' | 'studio') || 'studio',
   setView: (v) => {
     localStorage.setItem('vm-view', v)
     set({ view: v })
@@ -290,7 +299,8 @@ export const useStudio = create<StudioState>((set, get) => ({
     const id = get().projectId
     if (!id) return
     try {
-      set({ project: await call('GET', `/projects/${id}`) })
+      const project=await call('GET', `/projects/${id}`)
+      if(get().projectId===id && (get().project?.updatedAt??0)<=project.updatedAt) set({project})
     } catch {
       /* servidor reiniciando */
     }
@@ -299,6 +309,8 @@ export const useStudio = create<StudioState>((set, get) => ({
 
 /** Em qual etapa o projeto está (primeira que ainda não foi aprovada). */
 export function suggestStage(p: Project): Stage {
+  if(p.pendingPlan) return 'shots'
+  if(p.shots.length && p.shots.every(s=>s.localStill)) return p.shots.some(s=>s.status!=='done')?'videos':p.outputs.film?'publish':'edit'
   for (const s of STAGES.slice(0, 4)) if (!p.approved[s.id]) return s.id
   if (p.refs.some((r) => !r.image) || p.shots.some((s) => s.frameMode === 'start_image' && !s.startFrame)) return 'images'
   if (p.shots.some((s) => s.status !== 'done')) return 'videos'
@@ -309,6 +321,8 @@ export function suggestStage(p: Project): Stage {
 /** O próximo passo do projeto, em português, para o botão "Próximo passo" no topo. */
 export function nextAction(p: Project): { stage: Stage; label: string; tone?: 'warn' | 'bad' | 'ok' } {
   const high = p.lint.filter((x) => x.severity === 'alta').length
+  if(p.pendingPlan)return {stage:'shots',label:'Continuar planos salvos'}
+  if(p.shots.length && p.shots.every(s=>s.localStill))return p.shots.some(s=>s.status!=='done')?{stage:'videos',label:'Renderizar localmente'}:p.outputs.film?{stage:'publish',label:'Publicar'}:{stage:'edit',label:'Montar filme'}
   if (!p.idea.text.trim()) return { stage: 'idea', label: 'Escreva a ideia do curta' }
   if (!p.approved.idea) return { stage: 'idea', label: 'Aprove a ideia' }
   if (!p.script.trim()) return { stage: 'script', label: 'Peça o rascunho do roteiro' }

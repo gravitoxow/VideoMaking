@@ -13,6 +13,7 @@ export function useAct() {
     try {
       return await fn()
     } catch (e) {
+      await useStudio.getState().refresh().catch(()=>{})
       toast(e instanceof Error ? e.message : String(e), 'error')
     } finally {
       setBusy(null)
@@ -32,7 +33,7 @@ export function useApi() {
   const run = (label: string, method: string, path: string, body?: unknown) =>
     act(label, async () => {
       const r = await call<Project | { project: Project }>(method, `/projects/${id}${path}`, body)
-      set('project' in r ? r.project : r)
+      if(useStudio.getState().projectId===id) set('project' in r ? r.project : r)
     })
   return { busy, run, act }
 }

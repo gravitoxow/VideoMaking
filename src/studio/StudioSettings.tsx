@@ -20,7 +20,7 @@ interface Picks {
 const callCost = (m?: Model) => (m ? (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6 : null)
 const money = (n: number | null) => (n == null ? '' : n < 0.01 ? '< US$ 0,01' : `≈ US$ ${n.toFixed(2).replace('.', ',')}`)
 const PRESET_INFO: { id: Settings['directorPreset']; title: string; text: string; fast: keyof Picks; smart: keyof Picks }[] = [
-  { id: 'cheap', title: 'Barato', text: 'Gemini Flash em tudo. Bom para testar ideias e rascunhos; shots menos refinados.', fast: 'flash', smart: 'flash' },
+  { id: 'cheap', title: 'Econômico', text: 'Gemini Flash em tudo. Bom para testar ideias e rascunhos; shots menos refinados.', fast: 'flash', smart: 'flash' },
   { id: 'balanced', title: 'Equilibrado (recomendado)', text: 'Gemini Flash para ideias e rascunho; Claude Sonnet para o roteiro final, a bíblia e os shots.', fast: 'flash', smart: 'sonnet' },
   { id: 'max', title: 'Máxima qualidade', text: 'Gemini Flash para ideias; Claude Opus no roteiro final, bíblia e shots. Mais caro.', fast: 'flash', smart: 'opus' },
 ]

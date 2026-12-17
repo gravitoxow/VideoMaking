@@ -6,12 +6,13 @@
 //  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo);
 //  - (0.5.0) uma operação por projeto por vez: dois cliques, duas janelas ou o piloto + um clique manual não
 //    geram (nem cobram) a mesma coisa duas vezes.
+import { remember, stillClip } from './economy.mjs'
 import { copyFileSync, existsSync, linkSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { OUTPUTS, follow, recordSpendFor, startGeneration } from '../core.mjs'
+import { OUTPUTS, follow, startGeneration } from '../core.mjs'
 import { checkBudget } from '../spend.mjs'
 import { buildVideoPrompt } from './continuity.mjs'
-import { extractBestLastFrame } from './edit.mjs'
+import { extractBestLastFrame, probe } from './edit.mjs'
 import { generateImage, refPromptFor } from './images.mjs'
 import { addSpend, dirOf, fixSpend, loadProject, newId, patchProject, remaining, saveAsset, setRun } from './project.mjs'
 import { getSettings } from './settings.mjs'
@@ -87,14 +88,11 @@ export async function genRefImage(id, code) {
   setItem(id, 'ref', code, { status: 'running', error: '' })
   try {
     const aspect = r.kind === 'location' ? p.idea.aspect : '1:1'
-    const img = await generateImage({ prompt: refPromptFor(r, p), refPaths: r.baseImage ? [abs(id, r.baseImage)] : [], aspect, settings: s })
+    const img = await generateImage({ projectId:id,label:'Imagem '+code, prompt: refPromptFor(r, p), refPaths: r.baseImage ? [abs(id, r.baseImage)] : [], aspect, settings: s })
     const rel = saveAsset(id, 'assets', `${code}-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       const x = q.refs.find((y) => y.code === code)
       Object.assign(x, { image: rel, status: 'done', error: '', imageOutdated: false })
-      const usd = img.cost ?? s.imageCostUsd
-      addSpend(q, 'image', usd, `Imagem ${code}`)
-      recordSpendFor(usd, `studio-img-${id}-${code}-${Date.now()}`, s.imageProvider)
     })
   } catch (e) {
     setItem(id, 'ref', code, { status: 'error', error: e.message })
@@ -133,13 +131,10 @@ export async function genStartFrame(id, shotId) {
   if (missing.length) throw new Error(`Faltam as imagens de referência: ${missing.join(', ')}. Gere as imagens antes.`)
   setItem(id, 'shot', shotId, { startStatus: 'running', error: '' })
   try {
-    const img = await generateImage({ prompt: startFramePrompt(sh, refs, p), refPaths: refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
+    const img = await generateImage({ projectId:id,label:'Quadro inicial: '+sh.title, prompt: startFramePrompt(sh, refs, p), refPaths: refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
     const rel = saveAsset(id, 'frames', `${shotId}-start-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       Object.assign(q.shots.find((x) => x.id === shotId), { startFrame: rel, startStatus: 'done', error: '' })
-      const usd = img.cost ?? s.imageCostUsd
-      addSpend(q, 'image', usd, `Quadro inicial: ${sh.title}`)
-      recordSpendFor(usd, `studio-start-${id}-${shotId}-${Date.now()}`, s.imageProvider)
     })
   } catch (e) {
     setItem(id, 'shot', shotId, { startStatus: 'error', error: e.message })
@@ -170,9 +165,21 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const order = p.shots.findIndex((x) => x.id === shotId)
   const sh = p.shots[order]
   if (!sh) throw new Error('Bloco não encontrado.')
-  const model = getSettings().videoModel
+  if (sh.localStill) {
+    const result=await stillClip(p,sh)
+    patchProject(id,q=>{
+      const x=q.shots[order]
+      remember(x)
+      Object.assign(x,result,{quality:[],jobFailed:false,uncertain:false,resolvedPrompt:'Movimento local',seed:null,warnings:[]})
+      if(q.shots[order+1]?.frameMode==='prev_last' && q.shots[order+1].clip) q.shots[order+1].stale=true
+    })
+    return
+  }
+  if (!p.budget.approvedAt) throw new Error('Aprove o orçamento antes de gerar com IA.')
+  const model = sh.videoModel || getSettings().videoModel
   await loadVideoModels()
   const spec = findModel(model)
+  if (sh.videoModel && !spec) throw new Error('Modelo do plano indisponível. Atualize o catálogo.')
   const fitted = fit(spec, { duration: sh.duration, resolution: p.budget.resolution })
   const res = fitted.resolution
   const fail = (msg, extra = {}) => {
@@ -216,6 +223,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
       references: plan.sent.map((r) => ({ path: abs(id, r.image), kind: 'image' })),
       source: 'studio',
     }
+    if (cur.clip) patchProject(id,q=>remember(q.shots[order]))
     setItem(id, 'shot', shotId, { status: 'running', error: '', progress: 0, detail: 'enviando', cost: null, uncertain: false, jobFailed: false })
     let r
     try {
@@ -245,13 +253,16 @@ export async function genShot(id, shotId, { redo = false } = {}) {
     linkInto(src, abs(id, clipRel))
     const lastRel = `frames/${sh.id}-last-${tag}.png`
     const last = await extractBestLastFrame(abs(id, clipRel), abs(id, lastRel))
-    let oldClip = null
+    const media = await probe(abs(id,clipRel))
+    if (!media.duration) throw new Error('Clipe sem duração legível. Retome o download antes de refazer.')
+    const quality=[]
+    if(Math.abs(media.duration-sh.duration)>0.6) quality.push('Duração recebida '+media.duration+'s, planejada '+sh.duration+'s.')
+    if(sh.audio && p.budget.audio && !media.hasAudio) quality.push('O clipe veio sem faixa de áudio. Confira as falas.')
     patchProject(id, (q) => {
       const x = q.shots.find((y) => y.id === shotId)
       if (!x) return
-      oldClip = x.clip && x.clip !== clipRel ? x.clip : null
       const prevLast = x.lastFrame
-      Object.assign(x, { status: 'done', clip: clipRel, clipAt: Date.now(), lastFrame: lastRel, lastFrameAt: last.at, clipDuration: last.duration, cost: rec.cost ?? null, error: '', progress: 100, detail: '', stale: false, edited: false, uncertain: false, jobFailed: false })
+      Object.assign(x, { status: 'done', warnings:[...new Set([...(x.warnings??[]),...quality])], quality, analysis:null, clip: clipRel, clipAt: Date.now(), lastFrame: lastRel, lastFrameAt: last.at, clipDuration: last.duration, cost: rec.cost ?? null, error: '', progress: 100, detail: '', stale: false, edited: false, uncertain: false, jobFailed: false })
       if (rec.cost != null) fixSpend(q, `shot-${shotId}-${jobId}`, rec.cost)
       // refazer um bloco muda o último quadro dele: os blocos seguintes encadeados (já gerados) não casam mais
       if (prevLast && prevLast !== lastRel) {
@@ -262,7 +273,6 @@ export async function genShot(id, shotId, { redo = false } = {}) {
         }
       }
     })
-    if (oldClip) rmSync(abs(id, oldClip), { force: true }) // a versão anterior continua na Galeria (outputs/)
   } catch (e) {
     // terminal = o provedor encerrou o job (falhou, cancelou, expirou): "Continuar" não adianta, só "Refazer".
     setItem(id, 'shot', shotId, { status: 'error', error: e.message, errorAt: Date.now(), jobFailed: !!e.terminal })
@@ -297,7 +307,8 @@ export function start(id, task, { redoShot } = {}) {
   if (cur) throw new Error(cur.kind === 'auto' ? 'Já existe uma geração em andamento neste projeto.' : `Espere terminar: ${cur.label}.`)
   // sem orçamento aprovado nem começa (antes o piloto ligava e só parava no primeiro item)
   const p0 = loadProject(id)
-  if (!p0.budget.approvedAt || !(p0.budget.limit > 0)) throw new Error('Aprove o orçamento do projeto antes de gerar (etapas Imagens ou Vídeos).')
+  const localOnly=task==='videos' && p0.shots.length>0 && p0.shots.every(x=>x.localStill || (x.status==='done' && x.id!==redoShot))
+  if (!localOnly && (!p0.budget.approvedAt || !(p0.budget.limit > 0))) throw new Error('Aprove o orçamento do projeto antes de gerar (etapas Imagens ou Vídeos).')
   const st = { kind: 'auto', pause: false, task, label: task === 'images' ? 'Gerando imagens' : 'Gerando vídeos', startedAt: Date.now() }
   active.set(id, st)
   patchProject(id, (p) => setRun(p, 'running', st.label, task))
@@ -327,6 +338,10 @@ export function start(id, task, { redoShot } = {}) {
           await genShot(id, step.shotId)
           const q = loadProject(id)
           const idx = step.n - 1
+          if (idx < q.shots.length-1 && q.shots[idx].quality?.length) {
+            patchProject(id,z=>setRun(z,'review',q.shots[idx].quality.join(' '),task))
+            return
+          }
           if (idx < q.shots.length - 1 && ((q.budget.reviewFirst && !q.budget.firstApproved) || q.budget.reviewEach)) {
             patchProject(id, (z) => {
               z.budget.firstApproved = true

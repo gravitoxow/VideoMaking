@@ -115,14 +115,20 @@ const sceneKey = (s) => norm(s).replace(/[^a-z0-9à-ú ]/g, '')
  * [{ shot (1..n ou 0 = projeto), id, severity: 'alta'|'media'|'baixa', code, problem, fix }].
  * spec = modelo de vídeo escolhido (pode ser undefined).
  */
-export function lintShots(p, spec) {
+export function lintShots(p, spec, resolveSpec=()=>spec) {
   const out = []
   const add = (i, severity, code, problem, fix) => out.push({ shot: i + 1, id: p.shots[i]?.id ?? null, severity, code, problem, fix })
   const proj = (severity, code, problem, fix) => out.push({ shot: 0, id: null, severity, code, problem, fix })
   const refs = new Map(p.refs.map((r) => [r.code, r]))
-  const durations = allowedDurations(spec)
   let chain = 0
   p.shots.forEach((s, i) => {
+    if(s.localStill) {
+      chain=0
+      if(!s.startFrame) add(i,'alta','local-frame','Plano local sem imagem.','Envie uma imagem.')
+      return
+    }
+    const spec=resolveSpec(s)
+    const durations=allowedDurations(spec)
     const prev = p.shots[i - 1]
     if (s.frameMode === 'prev_last') {
       chain++
@@ -160,8 +166,8 @@ export function lintShots(p, spec) {
     if (s.edited && s.status === 'done') add(i, 'baixa', 'edited', 'Você mudou o bloco depois de gerar o vídeo.', 'Clique em Refazer para gerar com as mudanças (cobra de novo).')
   })
   for (const r of p.refs) if (r.image && r.imageOutdated) proj('baixa', 'ref-outdated', `A descrição de ${r.code} mudou depois que a imagem foi feita.`, 'Refaça a imagem de referência para casar com a descrição.')
-  if (spec) {
-    if (!spec.frames?.includes('first_frame') && p.shots.some((s) => s.frameMode !== 'none'))
+  if (spec && (!p.shots.length || p.shots.some(x=>!x.localStill&&!x.videoModel))) {
+    if (!spec.frames?.includes('first_frame') && p.shots.some((s) => !s.localStill && !s.videoModel && s.frameMode !== 'none'))
       proj('alta', 'model-frames', `${spec.name} não aceita primeiro quadro: sem continuidade entre blocos.`, 'Escolha um modelo com quadro inicial (ex.: HappyWan).')
     if (spec.aspects?.length && !spec.aspects.includes(p.idea.aspect)) proj('alta', 'model-aspect', `${spec.name} não faz ${p.idea.aspect}.`, 'Troque o modelo ou o formato.')
     if (spec.refImages === 0 && p.refs.length) proj('media', 'model-refs', `${spec.name} não aceita imagens de referência: o rosto depende só do primeiro quadro.`, 'Prefira um modelo com referências.')
