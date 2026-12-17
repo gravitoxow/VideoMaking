@@ -1,4 +1,4 @@
-import { Board, Economy } from './Board'
+import { Board, Costs } from './Board'
 import { ArrowRight, Brain, Check, Clapperboard, FileText, Film, Image as ImageIcon, Lightbulb, LayoutList, Plus, Rocket, Scissors, Settings, Trash2, Users, Video } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
@@ -13,16 +13,16 @@ import './studio.css'
 
 const STAGE_INFO: Record<Stage, { icon: typeof Film; title: string; text: string }> = {
   idea: { icon: Lightbulb, title: 'Qual é a história?', text: 'Conte a ideia do seu jeito. O Diretor ajuda a transformá-la em logline e avisa de riscos para fazer em IA.' },
-  script: { icon: FileText, title: 'Roteiro', text: 'Primeiro um rascunho rápido e barato; quando gostar, refine a versão final com o modelo forte.' },
+  script: { icon: FileText, title: 'Roteiro', text: 'Escreva ou cole seu roteiro, ou peça ao Diretor para criá-lo.' },
   bible: { icon: Users, title: 'Personagens e cenários', text: 'Cada personagem e lugar ganha um código e uma descrição fixa. É isso que mantém o rosto igual em todos os blocos.' },
-  shots: { icon: LayoutList, title: 'Planos e continuidade', text: 'O filme vira blocos de até 15 s. Para cada um, o Diretor decide como o primeiro quadro é montado; a checagem automática aponta erros de continuidade antes de gastar.' },
+  shots: { icon: LayoutList, title: 'Planos e continuidade', text: 'Gere os planos a partir do roteiro e da bíblia ou descreva cada cena à mão. Revise antes de gerar as imagens.' },
   images: { icon: ImageIcon, title: 'Imagens de referência', text: 'Gere (ou envie) a imagem de cada personagem, cenário e quadro de partida. Aprove o orçamento para liberar.' },
   videos: { icon: Video, title: 'Gerar os vídeos', text: 'Escolha o modelo, aprove o orçamento e clique em gerar. O resto é automático, com pausa depois do 1º bloco.' },
   edit: { icon: Scissors, title: 'Edição e montagem', text: 'O editor decide cortes e transições; o app emenda os blocos no quadro exato, mixa a trilha e acerta o volume no padrão do YouTube.' },
   publish: { icon: Rocket, title: 'Thumbnail, trailer e YouTube', text: 'Pacote de lançamento: título, descrição, thumbnail 1280x720 com título, trailer e legendas.' },
 }
 
-const STATE_LABEL: Record<StageState, string> = { empty: 'vazio', draft: 'rascunho', approved: 'aprovado', running: 'gerando', done: 'pronto', error: 'erro' }
+const STATE_LABEL: Record<StageState, string> = { empty: 'vazio', draft: 'em revisão', approved: 'aprovado', running: 'gerando', done: 'pronto', error: 'erro' }
 
 const nameOf = (models: { id: string; name: string }[], id?: string) => models.find((m) => m.id === id)?.name ?? id?.split('/').pop() ?? '…'
 
@@ -138,22 +138,12 @@ export function StudioView() {
                   </button>
                 )
               })()}
-              <div className="studio__spent" data-tip={`Diretor ${usd(p.estimate.byKind?.llm ?? 0)} · imagens ${usd(p.estimate.byKind?.image ?? 0)} · vídeos ${usd(p.estimate.byKind?.video ?? 0)}`}>
-                {p.budget.limit > 0 ? (
-                  <>
-                    Projeto: <b>{usd(p.spent)}</b> / {usd(p.budget.limit)}
-                  </>
-                ) : (
-                  <>
-                    Gasto: <b>{usd(p.spent)}</b> · {p.shots.length?'falta produzir':'vídeo previsto'} {p.estimate.priceUnknown?'sem preço':'≈ '+usd(p.estimate.total)}
-                  </>
-                )}
-              </div>
               {(busy ?? p.busy) && <div className="studio__busy">{busy ?? p.busy}…</div>}
               <button className="btn" aria-pressed={pro} onClick={()=>{setPro(!pro);localStorage.setItem('vm-pro',pro?'0':'1')}}>{pro?'Simplificar':'Modo profissional'}</button>
             </header>
+            <Costs key={p.id} p={p}/>
             {pro && <div className="modelbar" aria-label="Modelos em uso">
-              <button onClick={() => setSettings(true)} data-tip="Ideias e rascunhos / roteiro final e shots">
+              <button onClick={() => setSettings(true)} data-tip="Ideias e revisões / roteiro e planos">
                 <Brain size={14} /> <span>Diretor</span> <b>{nameOf(models, roles?.fast)} + {nameOf(models, roles?.smart)}</b>
               </button>
               <button onClick={() => setPicker('video')} data-tip="Modelo que gera os vídeos">
@@ -191,9 +181,8 @@ export function StudioView() {
                   <p>{STAGE_INFO[stage].text}</p>
                 </div>
               </div>
-              {['shots','videos','images'].includes(stage) && !!p.shots.length && <div style={{marginBottom:16}}><Board key={p.id} p={p}/></div>}
+              {stage==='videos' && !!p.shots.length && <div style={{marginBottom:16}}><Board key={p.id} p={p}/></div>}
               {stage === 'idea' && <IdeaStage p={p} />}
-              {['idea','shots','script'].includes(stage) && <div style={{marginBlock:16}}><Economy key={p.id} p={p}/></div>}
               {stage === 'script' && <ScriptStage p={p} />}
               {stage === 'bible' && <BibleStage p={p} />}
               {stage === 'shots' && <ShotsStage p={p} />}

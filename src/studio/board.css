@@ -26,7 +26,6 @@
   height: 5px;
   accent-color: #aa8aff;
 }
-.eco,
 .board {
   display: grid;
   gap: 16px;
@@ -73,14 +72,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-.board-player .anim {
-  animation: push-in linear forwards;
-}
-@keyframes push-in {
-  to {
-    transform: scale(1.1);
-  }
 }
 .board-controls,
 .board-strip {
@@ -179,13 +170,51 @@
   .studio .studio__side {
     width: 164px;
   }
-  .eco,
   .board {
     grid-template-columns: 1fr;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .board-player .anim {
-    animation: none;
-  }
+.costs {
+  flex: none;
+  margin: 6px 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 13px;
+  color: var(--muted);
+}
+.costs > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px 26px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.costs b {
+  display: block;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.costs strong {
+  margin-left: auto;
+  color: #c5b2ff;
+}
+.costs strong::after {
+  content: ' ▾';
+}
+.costs[open] strong::after {
+  content: ' ▴';
+}
+.cost-body {
+  padding: 0 16px 14px;
+  line-height: 1.5;
+}
+.cost-body .st-field {
+  margin-top: 12px;
+}
+.cost-body summary {
+  cursor: pointer;
+  color: #c5b2ff;
 }

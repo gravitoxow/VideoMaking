@@ -3,6 +3,11 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.1 · Planos e gastos do Estúdio
+- O Diretor mostra os planos a cada resposta e permite continuar de onde parou. Também é possível escrever planos à mão.
+- O Estúdio recupera lotes compatíveis ocultos pela versão anterior e separa os gastos registrados da previsão para concluir o curta.
+- Imagens permite gerar apenas as referências da Bíblia. Removemos Animatic, Economia e Rascunho local.
+
 ## 0.9.0 · Diretor econômico
 - Planejamento local, storyboard e animatic. Misture planos locais com zoom e vídeos gerados por IA.
 - Estimativa pela duração, teto de planejamento, escolha de modelo por plano e biblioteca reutilizável.

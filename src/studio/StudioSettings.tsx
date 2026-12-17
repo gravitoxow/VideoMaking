@@ -20,8 +20,7 @@ interface Picks {
 const callCost = (m?: Model) => (m ? (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6 : null)
 const money = (n: number | null) => (n == null ? '' : n < 0.01 ? '< US$ 0,01' : `≈ US$ ${n.toFixed(2).replace('.', ',')}`)
 const PRESET_INFO: { id: Settings['directorPreset']; title: string; text: string; fast: keyof Picks; smart: keyof Picks }[] = [
-  { id: 'cheap', title: 'Econômico', text: 'Gemini Flash em tudo. Bom para testar ideias e rascunhos; shots menos refinados.', fast: 'flash', smart: 'flash' },
-  { id: 'balanced', title: 'Equilibrado (recomendado)', text: 'Gemini Flash para ideias e rascunho; Claude Sonnet para o roteiro final, a bíblia e os shots.', fast: 'flash', smart: 'sonnet' },
+  { id: 'balanced', title: 'Equilibrado (recomendado)', text: 'Gemini Flash para ideias e revisões; Claude Sonnet para o roteiro final, a bíblia e os shots.', fast: 'flash', smart: 'sonnet' },
   { id: 'max', title: 'Máxima qualidade', text: 'Gemini Flash para ideias; Claude Opus no roteiro final, bíblia e shots. Mais caro.', fast: 'flash', smart: 'opus' },
 ]
 
@@ -57,7 +56,7 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
   }
   const byId = (id?: string) => models.find((m) => m.id === id)
   const nice = (id?: string) => byId(id)?.name ?? id ?? '…'
-  const opt = (m: Model) => `${m.name} · ${money(callCost(m))} por rascunho`
+  const opt = (m: Model) => `${m.name} · ${money(callCost(m))} por consulta`
   const sorted = [...models].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -80,7 +79,7 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
                   <b>{x.title}</b>
                   <span>{x.text}</span>
                   <small>
-                    Ideias/rascunhos: {nice(f)} · Final/shots: {nice(sm)}
+                    Ideias/revisões: {nice(f)} · Final/shots: {nice(sm)}
                   </small>
                 </button>
               )
@@ -88,7 +87,7 @@ export function StudioSettings({ onClose }: { onClose: () => void }) {
           </div>
           <details className="st-adv">
             <summary>Escolher modelos um por um</summary>
-            <Field label="Ideias, rascunho do roteiro, revisões e texto do YouTube" hint="Rápido e barato. Automático = Gemini Flash mais novo.">
+            <Field label="Ideias, revisões e texto do YouTube" hint="Rápido e barato. Automático = Gemini Flash mais novo.">
               <select value={s.directorFast} onChange={(e) => setS({ ...s, directorFast: e.target.value })}>
                 <option value="">Automático ({nice(picks?.flash)})</option>
                 {sorted.map((m) => (

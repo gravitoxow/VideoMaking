@@ -131,7 +131,7 @@ export function patchProject(id, fn) {
   return r === undefined ? p : r
 }
 
-export const spent = (p) => Math.round(p.spendLog.reduce((a, e) => a + (e.usd ?? 0), 0) * 10000) / 10000
+export const spent = (p) => Math.round(p.spendLog.reduce((a, e) => a + (e.usd ?? 0), 0) * 1e8) / 1e8
 
 export function addSpend(p, kind, usd, what, extra = {}) {
   p.spendLog.push({ at: Date.now(), kind, usd: usd ?? 0, what, ...extra })
@@ -144,7 +144,7 @@ export function fixSpend(p, key, usd) {
 }
 
 export function remaining(p) {
-  return Math.round((p.budget.limit - spent(p)) * 10000) / 10000
+  return Math.round((p.budget.limit - spent(p)) * 1e8) / 1e8
 }
 
 export function setRun(p, state, detail = '', task = p.run?.task) {

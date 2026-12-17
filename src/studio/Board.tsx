@@ -1,65 +1,93 @@
-import { useEffect, useState } from 'react'
-import { Play, Pause, ImagePlus, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { ImagePlus, Sparkles } from 'lucide-react'
 import { fileUrl, readFileAsDataUrl, useStudio, type Project, type Shot } from './api'
 import { Field, TextField, usd, useApi } from './ui'
 import { useStore } from '../lib/store'
 import './board.css'
 
-export function Economy({ p }: { p: Project }) {
-  const { run, busy } = useApi()
-  const dialog = useStore((s) => s.dialog)
-  const setStage = useStudio((s) => s.setStage)
-  const canPlan = !!(p.script.trim() || p.idea.text.trim()) && !p.shots.some((s) => s.clip || s.jobId || s.uncertain)
-  async function local() {
-    if (
-      (p.shots.length || p.pendingPlan) &&
-      !(await dialog({
-        title: 'Substituir o planejamento?',
-        message: 'O rascunho substituirá os planos e quadros atuais, inclusive o lote salvo.',
-        confirmLabel: 'Substituir',
-      }))
-    )
-      return
-    await run('Criando rascunho', 'POST', '/director/local')
-    if (useStudio.getState().projectId === p.id) setStage('shots')
-  }
+export function Costs({ p }: { p: Project }) {
+  const { run } = useApi()
+  const e = p.estimate
+  const known = !e.priceUnknown && !e.uncertain
+  const exact = (n: number) => 'US$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
   return (
-    <section className="eco st-card">
-      <div>
-        <h3>Produção econômica</h3>
-        <p className="st-sub">
-          Use sua ideia ou roteiro para criar um storyboard sem IA. Envie fotos para produzir planos locais sem créditos ou escolha IA para cenas de ação.
+    <details className="costs">
+      <summary>
+        <span>
+          Já registrado <b>{exact(p.spent)}</b>
+        </span>
+        <span>
+          Falta produzir <b>{known ? '≈ ' + usd(e.total) : 'A confirmar'}</b>
+        </span>
+        <span>
+          Total previsto <b>{known ? '≈ ' + usd(p.spent + e.total) : 'A confirmar'}</b>
+        </span>
+        {!!p.budget.approvedAt && (
+          <span>
+            Saldo do orçamento <b>{exact(p.remaining)}</b>
+          </span>
+        )}
+        <strong>Detalhes</strong>
+      </summary>
+      <div className="cost-body">
+        <p>
+          Registrado no projeto, incluindo reservas · Diretor {exact(e.byKind.llm ?? 0)} · Imagens {exact(e.byKind.image ?? 0)} · Vídeos{' '}
+          {exact(e.byKind.video ?? 0)}
         </p>
-      </div>
-      <button className="btn btn--soft" disabled={!!busy || !canPlan} onClick={local}>
-        Rascunho local · grátis
-      </button>
-      {!p.budget.approvedAt && (
-        <Field label="Teto do Diretor (US$)" hint="Antes de aprovar a produção. Zero bloqueia IA.">
-          <input
-            type="number"
-            min={0}
-            max={10}
-            step={0.05}
-            key={p.planningLimit}
-            defaultValue={p.planningLimit ?? 0.5}
-            onBlur={(e) => {
-              if (e.target.value && Number(e.target.value) !== (p.planningLimit ?? 0.5))
-                void run('Salvando', 'PUT', '/fields', { planningLimit: Number(e.target.value) })
-            }}
+        <p>
+          Faltam {e.missingRefs} referências e {e.missingStarts} quadros iniciais (≈ {usd(e.images)}). Vídeos pendentes{' '}
+          {known ? '≈ ' + usd(e.videos) : 'com custo a confirmar'}.
+        </p>
+        {!!e.uncovered && (
+          <p>
+            Inclui uma projeção de {e.uncovered}s ainda sem planos {known ? '(≈ ' + usd(e.forecast) + ')' : ''}.
+          </p>
+        )}
+        <p>
+          O cálculo considera os itens conhecidos e a duração prevista. Novas consultas ao Diretor, imagens ainda não planejadas, novas tentativas e extras de
+          publicação podem aumentar o total.
+        </p>
+        {e.uncertain && <p className="bad">Envio incerto. Confira a atividade da OpenRouter antes de refazer.</p>}
+        {p.spendLog.length > 0 && (
+          <details>
+            <summary>Histórico de gastos ({p.spendLog.length})</summary>
+            {p.spendLog
+              .slice()
+              .reverse()
+              .map((x, i) => (
+                <p key={i}>
+                  {new Date(x.at).toLocaleString('pt-BR')} · {x.what} · {exact(x.usd)}
+                </p>
+              ))}
+          </details>
+        )}
+        {!p.budget.approvedAt && (
+          <Field label="Teto do Diretor (US$)" hint="Antes de aprovar a produção. Zero bloqueia IA.">
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={0.05}
+              key={p.planningLimit}
+              defaultValue={p.planningLimit ?? 0.5}
+              onBlur={(e) => {
+                if (e.target.value && Number(e.target.value) !== (p.planningLimit ?? 0.5))
+                  void run('Salvando', 'PUT', '/fields', { planningLimit: Number(e.target.value) })
+              }}
+            />
+          </Field>
+        )}
+        <Field label="Memória de continuidade" hint="Usada ao planejar e conversar.">
+          <TextField
+            area
+            rows={2}
+            value={p.memory ?? ''}
+            placeholder="Ex. Casaco vermelho até a cena 3, depois molhado."
+            onSave={(memory) => run('Salvando', 'PUT', '/fields', { memory })}
           />
         </Field>
-      )}
-      <Field label="Memória de continuidade" hint="Usada ao planejar e conversar.">
-        <TextField
-          area
-          rows={2}
-          value={p.memory ?? ''}
-          placeholder="Ex. Casaco vermelho até a cena 3, depois molhado."
-          onSave={(memory) => run('Salvando', 'PUT', '/fields', { memory })}
-        />
-      </Field>
-    </section>
+      </div>
+    </details>
   )
 }
 
@@ -75,20 +103,10 @@ function image(p: Project, s: Shot, i: number) {
 
 export function Board({ p }: { p: Project }) {
   const [selected, select] = useState(0)
-  const [play, playing] = useState(false)
   const i = Math.min(selected, p.shots.length - 1)
   const s = p.shots[i]
   const total = p.shots.reduce((a, x) => a + x.duration, 0)
   const start = p.shots.slice(0, i).reduce((a, x) => a + x.duration, 0)
-  const duration = s?.duration
-  useEffect(() => {
-    if (!play || !duration) return
-    const timer = setTimeout(() => {
-      if (i + 1 === p.shots.length) playing(false)
-      else select(i + 1)
-    }, duration * 1000)
-    return () => clearTimeout(timer)
-  }, [play, i, duration, s?.id, p.shots.length])
   if (!s) return null
   const frame = image(p, s, i)
   return (
@@ -96,25 +114,14 @@ export function Board({ p }: { p: Project }) {
       <div className="board-screen">
         <div className="board-player">
           {s.clip ? (
-            <video key={s.clip + String(play)} controls={!play} autoPlay={play} muted={play} src={fileUrl(p, s.clip, s.clipAt ?? 1)} />
+            <video key={s.clip} controls src={fileUrl(p, s.clip, s.clipAt ?? 1)} />
           ) : frame ? (
-            <img key={s.id} className={play ? 'anim' : ''} style={{ animationDuration: s.duration + 's' }} src={fileUrl(p, frame, 1)} alt={s.title} />
+            <img key={s.id} src={fileUrl(p, frame, 1)} alt={s.title} />
           ) : (
             <p>{s.summary || s.title}</p>
           )}
-          {play && s.dialogue && <strong>{s.dialogue}</strong>}
         </div>
         <div className="board-controls">
-          <button
-            className="btn btn--soft"
-            onClick={() => {
-              if (!play && i === p.shots.length - 1) select(0)
-              playing(!play)
-            }}
-          >
-            {play ? <Pause size={14} /> : <Play size={14} />}
-            {play ? 'Pausar' : 'Animatic'}
-          </button>
           <span>
             {start}s / {total}s · {i + 1} de {p.shots.length}
           </span>
@@ -127,7 +134,6 @@ export function Board({ p }: { p: Project }) {
                 key={x.id}
                 aria-pressed={i === j}
                 onClick={() => {
-                  playing(false)
                   select(j)
                 }}
                 title={x.title}
@@ -190,16 +196,9 @@ function Inspector({ p, s }: { p: Project; s: Shot }) {
           }}
         />
       </label>
-      <Field label="Produção · mais baratos primeiro">
-        <select
-          disabled={!!busy}
-          value={s.localStill ? 'local' : s.videoModel || ''}
-          onChange={(e) => run('Ajustando', 'POST', path + '/production', { model: e.target.value })}
-        >
+      <Field label="Modelo de vídeo">
+        <select disabled={!!busy} value={s.videoModel || ''} onChange={(e) => run('Ajustando', 'POST', path + '/production', { model: e.target.value })}>
           <option value="">IA do projeto</option>
-          <option value="local" disabled={!s.startFrame}>
-            Local · zoom sem voz · grátis
-          </option>
           {q.options.map((o) => (
             <option key={o.id} value={o.id}>
               {usd(o.cost)} · {models.find((m) => m.id === o.id)?.name ?? o.id} · {o.resolution}

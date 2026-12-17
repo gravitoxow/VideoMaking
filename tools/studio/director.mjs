@@ -54,8 +54,8 @@ function ctx(p, spec) {
   return parts.filter(Boolean).join('\n\n')
 }
 
-// Cada ação usa um papel: "fast" (barato: ideias, rascunhos, textos) ou "smart" (roteiro final, bíblia, shots).
-export const ROLE_OF = { ideas: 'fast', develop: 'fast', script: 'fast', scriptFinal: 'smart', scriptReview: 'fast', bible: 'smart', shots: 'smart', shotsReview: 'smart', publish: 'fast', editPlan: 'editor' }
+// Cada ação usa um papel: "fast" (barato: ideias, revisões, textos) ou "smart" (roteiro final, bíblia, shots).
+export const ROLE_OF = { ideas: 'fast', develop: 'fast', script: 'smart', scriptFinal: 'smart', scriptReview: 'fast', bible: 'smart', shots: 'smart', shotsReview: 'smart', publish: 'fast', editPlan: 'editor' }
 const model = (p, s) => s.model || 'openrouter/auto'
 
 export async function ideas(p, s, { seed } = {}) {
@@ -117,8 +117,8 @@ const SHOT_SCHEMA = `{"shots":[{"title":"curto","summary":"PT: o que acontece","
 export async function shots(p, s, { feedback, keep = [], batch = 12, spec } = {}) {
   const r = await chatJson({
     model: model(p, s), billing: s.billing,
-    system: `${CRAFT}\n\nTAREFA: montar a SHOT LIST: o roteiro dividido em blocos de ≤15 s na ordem, cobrindo o roteiro todo e a duração-alvo. Para CADA bloco decida frameMode, refs, duração, áudio e escreva o prompt final de vídeo em inglês. Use somente códigos que existem na bíblia. Devolva NO MÁXIMO ${batch} blocos nesta resposta; se ainda faltar roteiro depois deles, responda "more": true (eu peço o resto em seguida), e se cobriu até o fim, "more": false. Responda SOMENTE JSON neste formato:\n${SHOT_SCHEMA}\nO primeiro bloco do filme quase sempre é "start_image". Marque audio=true apenas se houver fala ou som-chave. Os tempos "Shot N [a-bs]" de cada prompt somam exatamente a duração do bloco.`,
-    user: `${ctx(p, spec)}${keep.length ? `\n\nBLOCOS QUE JÁ EXISTEM (não altere nem repita; devolva APENAS os PRÓXIMOS, continuando do bloco ${keep.length + 1}):\n${JSON.stringify(keep)}` : ''}${feedback ? `\n\nCORREÇÕES A APLICAR:\n${feedback}` : ''}`,
+    system: `${CRAFT}\n\nTAREFA: montar a SHOT LIST: o roteiro dividido em blocos de ≤15 s na ordem, cobrindo o roteiro todo e a duração-alvo. Cada bloco deve avançar a história com uma ação específica, sem repetir a premissa, o resumo ou o prompt de outro bloco. Inclua em refs os códigos de todos os personagens, ambientes e objetos da bíblia presentes naquele plano. Para CADA bloco decida frameMode, refs, duração, áudio e escreva o prompt final de vídeo em inglês. Use somente códigos que existem na bíblia. Devolva NO MÁXIMO ${batch} blocos nesta resposta; se ainda faltar roteiro depois deles, responda "more": true (eu peço o resto em seguida), e se cobriu até o fim, "more": false. Responda SOMENTE JSON neste formato:\n${SHOT_SCHEMA}\nO primeiro bloco do filme quase sempre é "start_image". Marque audio=true apenas se houver fala ou som-chave. Os tempos "Shot N [a-bs]" de cada prompt somam exatamente a duração do bloco.`,
+    user: `${ctx(p, spec)}\nTempo já planejado: ${keep.reduce((a,x)=>a+x.duration,0)}s. Restam aproximadamente ${Math.max(0,p.idea.targetSeconds-keep.reduce((a,x)=>a+x.duration,0))}s para concluir o roteiro.${keep.length ? `\n\nBLOCOS QUE JÁ EXISTEM (não altere nem repita; devolva APENAS os PRÓXIMOS, continuando do bloco ${keep.length + 1}):\n${JSON.stringify(keep)}` : ''}${feedback ? `\n\nCORREÇÕES A APLICAR:\n${feedback}` : ''}`,
     maxTokens: 6500,
   })
   return { data: r.data, cost: r.cost }

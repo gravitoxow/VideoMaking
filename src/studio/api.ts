@@ -57,7 +57,6 @@ export interface Shot {
   detail?: string
   error?: string
   videoModel?: string
-  localStill?: boolean
   thread?: {question:string;reply:string;prompt:string}[]
   takes?: {clip:string; model?:string; cost?:number; clipAt?:number}[]
   clip?: string
@@ -87,6 +86,7 @@ export interface Project {
   recovered?:boolean
   memory?: string
   planningLimit?: number
+  continuation?: {feedback:string}
   pendingPlan?: {shots: Shot[]}
   quotes: Record<string,{price:number|null;options:{id:string;cost:number;resolution:string}[]}>
   script: string
@@ -113,7 +113,7 @@ export interface Project {
   lint: LintIssue[]
   /** durações que o modelo de vídeo escolhido aceita */
   durations: number[]
-  estimate: { priceUnknown?: boolean; videos: number; videosAll: number; images: number; total: number; byKind: Record<string, number>; suggested: number }
+  estimate: { missingRefs:number; missingStarts:number; uncertain:boolean; uncovered:number; forecast:number; priceUnknown?: boolean; videos: number; videosAll: number; images: number; total: number; byKind: Record<string, number>; suggested: number }
 }
 export interface TrailerCut {
   shotId: string
@@ -175,7 +175,7 @@ interface Out {
 
 export interface Settings {
   editorModel: string
-  directorPreset: 'cheap' | 'balanced' | 'max'
+  directorPreset: 'balanced' | 'max'
   directorFast: string
   directorSmart: string
   videoModel: string
@@ -309,8 +309,7 @@ export const useStudio = create<StudioState>((set, get) => ({
 
 /** Em qual etapa o projeto está (primeira que ainda não foi aprovada). */
 export function suggestStage(p: Project): Stage {
-  if(p.pendingPlan) return 'shots'
-  if(p.shots.length && p.shots.every(s=>s.localStill)) return p.shots.some(s=>s.status!=='done')?'videos':p.outputs.film?'publish':'edit'
+  if(p.pendingPlan || p.continuation) return 'shots'
   for (const s of STAGES.slice(0, 4)) if (!p.approved[s.id]) return s.id
   if (p.refs.some((r) => !r.image) || p.shots.some((s) => s.frameMode === 'start_image' && !s.startFrame)) return 'images'
   if (p.shots.some((s) => s.status !== 'done')) return 'videos'
@@ -321,17 +320,16 @@ export function suggestStage(p: Project): Stage {
 /** O próximo passo do projeto, em português, para o botão "Próximo passo" no topo. */
 export function nextAction(p: Project): { stage: Stage; label: string; tone?: 'warn' | 'bad' | 'ok' } {
   const high = p.lint.filter((x) => x.severity === 'alta').length
-  if(p.pendingPlan)return {stage:'shots',label:'Continuar planos salvos'}
-  if(p.shots.length && p.shots.every(s=>s.localStill))return p.shots.some(s=>s.status!=='done')?{stage:'videos',label:'Renderizar localmente'}:p.outputs.film?{stage:'publish',label:'Publicar'}:{stage:'edit',label:'Montar filme'}
+  if(p.pendingPlan || p.continuation)return {stage:'shots',label:'Continuar planos salvos'}
   if (!p.idea.text.trim()) return { stage: 'idea', label: 'Escreva a ideia do curta' }
   if (!p.approved.idea) return { stage: 'idea', label: 'Aprove a ideia' }
-  if (!p.script.trim()) return { stage: 'script', label: 'Peça o rascunho do roteiro' }
+  if (!p.script.trim()) return { stage: 'script', label: 'Crie o roteiro' }
   if (!p.approved.script) return { stage: 'script', label: 'Revise e aprove o roteiro' }
   if (!p.refs.length) return { stage: 'bible', label: 'Crie personagens e cenários' }
   if (!p.approved.bible) return { stage: 'bible', label: 'Aprove personagens e cenários' }
-  if (!p.shots.length) return { stage: 'shots', label: 'Planeje os shots' }
+  if (!p.shots.length) return { stage: 'shots', label: 'Planeje as cenas' }
   if (high) return { stage: 'shots', label: `Resolva ${high} problema${high > 1 ? 's' : ''} grave${high > 1 ? 's' : ''} nos shots`, tone: 'bad' }
-  if (!p.approved.shots) return { stage: 'shots', label: 'Aprove a shot list' }
+  if (!p.approved.shots) return { stage: 'shots', label: 'Aprove os planos' }
   if (!p.budget.approvedAt) return { stage: 'images', label: 'Aprove o orçamento' }
   const imgs = p.refs.filter((r) => !r.image).length + p.shots.filter((s) => s.frameMode === 'start_image' && !s.startFrame).length
   if (imgs) return { stage: 'images', label: `Gere as imagens que faltam (${imgs})` }
