@@ -195,7 +195,7 @@ export const useStore = create<State>()(
       history: [],
       galleryOpen: false,
       galleryTab: 'canvas',
-      shareKeyWithTools: true,
+      shareKeyWithTools: !window.vmDesktop,
       externalSeen: [],
       externalUnseen: 0,
       setExternalUnseen: (externalUnseen) => set({ externalUnseen }),
@@ -369,7 +369,7 @@ export const useStore = create<State>()(
       partialize: (s) => ({
         nodes: s.nodes.map((n) => ({ ...n, selected: false, dragging: false })),
         edges: s.edges,
-        apiKey: s.apiKey,
+        // A chave fica só em memória. O desktop usa o cofre do Windows.
         baseUrl: s.baseUrl,
         syncedModels: s.syncedModels,
         history: s.history,

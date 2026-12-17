@@ -7,7 +7,7 @@ import { STUDIO } from './project.mjs'
 const FILE = join(STUDIO, 'settings.json')
 
 export const DEFAULTS = {
-  directorPreset: 'balanced', // cheap | balanced | max
+  directorPreset: 'cheap', // cheap | balanced | max
   directorFast: '', // vazio = automático (Gemini Flash mais novo)
   directorSmart: '', // vazio = automático (Sonnet mais novo)
   editorModel: '', // vazio = o mesmo do roteiro final/shots

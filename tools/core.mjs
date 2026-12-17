@@ -15,10 +15,12 @@ export const ENV_FILE = ENV_PATH
 // Leitura/gravação do .env.local ficam em env.mjs (uma cópia só, com proteção contra quebra de linha).
 export { readEnvFile, writeEnvValue }
 
+let desktopKey = ''
+export function setDesktopKey(value) { desktopKey = value }
 export function config() {
   const env = { ...readEnvFile(), ...process.env }
   return {
-    apiKey: env.OPENROUTER_API_KEY ?? '',
+    apiKey: desktopKey || env.OPENROUTER_API_KEY || '',
     baseUrl: (env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/$/, ''),
     defaultModel: env.VM_DEFAULT_MODEL || 'alibaba/happywan',
     promptModel: env.VM_PROMPT_MODEL || 'openrouter/auto',

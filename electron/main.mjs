@@ -1,7 +1,8 @@
 // VideoMaking · app desktop (Electron). Mostra a tela de abertura (que atualiza o app antes de abrir, quando tem
 // versão nova), sobe o servidor embutido (site + API local + proxy da OpenRouter) e abre a janela própria.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { app, safeStorage, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { renameSync, rmSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -330,7 +331,14 @@ if (!app.requestSingleInstanceLock()) {
     try {
       await offerLegacyImport()
       const { startServer } = await import(pathToFileURL(join(APP_DIR, 'server', 'server.mjs')).href)
-      server = await startServer({ distDir: join(APP_DIR, 'dist'), port: PORT })
+      const token = randomUUID()
+      server = await startServer({ distDir: join(APP_DIR, 'dist'), port: PORT, token })
+      session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+        const headers = details.requestHeaders
+        if (isAppUrl(details.url)) headers['X-VM-Session'] = token
+        else for (const name of Object.keys(headers)) if (name.toLowerCase()==='x-vm-session') delete headers[name]
+        callback({ requestHeaders: headers })
+      })
     } catch (e) {
       const busy = e?.code === 'EADDRINUSE'
       closeSplash()
@@ -349,10 +357,30 @@ if (!app.requestSingleInstanceLock()) {
     handle('vm:install-update', () => updater.install())
     handle('vm:whats-new', () => updater.whatsNew())
     handle('vm:dismiss-whats-new', () => updater.dismissWhatsNew())
-    // A chave salva em .env.local (feita pelo app antigo ou pela CLI) volta para a tela sozinha.
-    handle('vm:get-key', async () => {
-      const { readEnvFile } = await import(pathToFileURL(join(APP_DIR, 'tools', 'core.mjs')).href)
-      return readEnvFile().OPENROUTER_API_KEY ?? null
+    const core = await import(pathToFileURL(join(APP_DIR,'tools','core.mjs')).href)
+    const vault = join(app.getPath('userData'),'openrouter.enc')
+    const storeKey = (value) => {
+      if (!value) {
+        rmSync(vault,{force:true})
+        core.setDesktopKey('')
+        return
+      }
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Cofre do sistema indisponível.')
+      writeFileSync(vault+'.tmp',safeStorage.encryptString(value))
+      renameSync(vault+'.tmp',vault)
+      core.setDesktopKey(value)
+    }
+    try {
+      if (existsSync(vault)) core.setDesktopKey(safeStorage.decryptString(readFileSync(vault)))
+      else if (core.readEnvFile().OPENROUTER_API_KEY) storeKey(core.readEnvFile().OPENROUTER_API_KEY)
+    } catch { dialog.showErrorBox('VideoMaking','Não consegui abrir o cofre. Salve a chave novamente.') }
+    handle('vm:get-key', () => core.config().apiKey ? 'vm-desktop' : null)
+    handle('vm:save-key', (key) => {
+      if (typeof key !== 'string' || key==='vm-desktop' || key.length>1024 || /\s/.test(key)) throw new Error('Chave inválida.')
+      storeKey(key)
+    })
+    handle('vm:share-key', (enabled) => {
+      core.writeEnvValue('OPENROUTER_API_KEY',enabled===true ? core.config().apiKey : '')
     })
     handle('vm:open-data', openData)
     handle('vm:connect-claude', connectClaude)

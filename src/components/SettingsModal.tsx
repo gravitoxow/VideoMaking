@@ -36,7 +36,7 @@ function SettingsInner() {
   const synced = useStore((s) => s.syncedModels)
   const setSynced = useStore((s) => s.setSyncedModels)
   const toast = useStore((s) => s.toast)
-  const [draft, setDraft] = useState(apiKey)
+  const [draft, setDraft] = useState(apiKey==='vm-desktop'?'':apiKey)
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState<'test' | 'sync' | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -70,6 +70,11 @@ function SettingsInner() {
   }
 
   async function syncToolsKey(k: string) {
+    if (window.vmDesktop) {
+      await window.vmDesktop.shareKey(!!k)
+      setToolsKey(!!k)
+      return
+    }
     if (await shareKey(k)) setToolsKey(!!k)
   }
 
@@ -86,7 +91,11 @@ function SettingsInner() {
       } catch {
         /* chaves sem permissão de créditos */
       }
-      setApiKey(draft)
+      if (window.vmDesktop) {
+        await window.vmDesktop.saveKey(draft.trim())
+        setApiKey('vm-desktop')
+        setDraft('')
+      } else setApiKey(draft)
       if (share) await syncToolsKey(draft.trim())
       setInfo(`✓ Chave válida${k.data.label ? ` (${k.data.label})` : ''}${credits}`)
     } catch (e) {
@@ -156,7 +165,8 @@ function SettingsInner() {
             {apiKey && (
               <button
                 className="btn btn--ghost"
-                onClick={() => {
+                onClick={async () => {
+                  await window.vmDesktop?.saveKey('')
                   setApiKey('')
                   setDraft('')
                   if (share) syncToolsKey('')
@@ -172,7 +182,7 @@ function SettingsInner() {
           </div>
           {info && <p className={`hint ${info.startsWith('✓') ? 'ok' : 'bad'}`}>{info}</p>}
           <p className="hint">
-            A chave fica salva neste navegador (e em .env.local, se você deixar o Claude usar) e só é enviada para a OpenRouter. Ela nunca vai para o repositório.
+            No desktop, a chave fica no cofre do sistema. No navegador, vale para a sessão. Compartilhar com a CLI e as IAs grava uma cópia em texto em .env.local.
           </p>
         </section>
 

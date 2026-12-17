@@ -49,13 +49,28 @@ export function defaultProject(init = {}) {
   }
 }
 
+function readProject(dir) {
+  const file=join(dir,'project.json')
+  try { return JSON.parse(readFileSync(file,'utf8')) }
+  catch(error) {
+    const backup=join(dir,'project.previous.json')
+    if(!existsSync(backup)) throw error
+    const p=JSON.parse(readFileSync(backup,'utf8'))
+    // Um envio pode ter acontecido após o último ponto salvo.
+    p.recovered=true
+    p.budget.approvedAt=null
+    p.planningLimit=0
+    return p
+  }
+}
+
 export function listProjects() {
   if (!existsSync(STUDIO)) return []
   const out = []
   for (const d of readdirSync(STUDIO, { withFileTypes: true })) {
     if (!d.isDirectory()) continue
     try {
-      const p = JSON.parse(readFileSync(join(STUDIO, d.name, 'project.json'), 'utf8'))
+      const p = readProject(join(STUDIO,d.name))
       out.push({
         id: p.id,
         title: p.title,
@@ -74,8 +89,9 @@ export function listProjects() {
 
 export function loadProject(id) {
   const file = join(dirOf(id), 'project.json')
-  if (!existsSync(file)) throw new Error('projeto não encontrado')
-  const p = JSON.parse(readFileSync(file, 'utf8'))
+  if (!existsSync(file) && !existsSync(join(dirOf(id),'project.previous.json'))) throw new Error('projeto não encontrado')
+  const p = readProject(dirOf(id))
+  if(p.id!==id)throw new Error('Identificador de projeto inconsistente.')
   return { ...defaultProject(), ...p }
 }
 
@@ -85,7 +101,15 @@ export function saveProject(p) {
   mkdirSync(dir, { recursive: true })
   const tmp = join(dir, 'project.json.tmp')
   writeFileSync(tmp, JSON.stringify(p, null, 1))
-  renameSync(tmp, join(dir, 'project.json'))
+  const current=join(dir,'project.json')
+  if(existsSync(current)){
+    try {
+      JSON.parse(readFileSync(current,'utf8'))
+      copyFileSync(current,join(dir,'project.previous.tmp'))
+      renameSync(join(dir,'project.previous.tmp'),join(dir,'project.previous.json'))
+    } catch(error) { if(!(error instanceof SyntaxError)) throw error }
+  }
+  renameSync(tmp,current)
   return p
 }
 

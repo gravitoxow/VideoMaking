@@ -49,7 +49,7 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(o))
   }
   console.log(req.method, url.pathname, body.model ?? '')
-  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
+  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities:['text','image'], output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
   if (url.pathname.endsWith('/videos/models')) {
     const now = Math.floor(Date.now() / 1000)
     return j({ data: [
@@ -65,7 +65,8 @@ createServer(async (req, res) => {
     const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
     const pick = (re) => re.test(sys)
     let out
-    if (pick(/propor 3 ideias/)) out = JSON.stringify(IDEAS)
+    if (pick(/Priorize ajustes sem regenerar/)) out=JSON.stringify({reply:'Avaliação simulada. Confira a luz.',prompt:''})
+    else if (pick(/propor 3 ideias/)) out = JSON.stringify(IDEAS)
     else if (pick(/título \+ logline/)) out = JSON.stringify({ title: 'A Última Luz', logline: 'Um robô guarda a última lâmpada.', premise: 'Premissa.', tone: 'melancólico', suggestedSeconds: 30, warnings: [] })
     else if (pick(/BÍBLIA de personagens/)) out = JSON.stringify(BIBLE)
     else if (pick(/montar a SHOT LIST/)) {
@@ -75,7 +76,7 @@ createServer(async (req, res) => {
       if (target <= 40) out = JSON.stringify(SHOTS)
       else {
         const total = Math.ceil(target / 10)
-        const n = Math.min(12, total - have)
+        const n = Math.min(4, total - have)
         const list = Array.from({ length: n }, (_, k) => shot(`Bloco ${have + k + 1}`, have + k === 0 || (have + k) % 3 === 0 ? 'start_image' : 'prev_last', 10))
         out = JSON.stringify({ shots: list, notes: 'lote', more: have + n < total })
       }

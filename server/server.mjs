@@ -4,6 +4,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
+import { config } from '../tools/core.mjs'
 import { localApi } from '../tools/localApi.mjs'
 import { denyIfForeign } from '../tools/security.mjs'
 
@@ -27,12 +28,21 @@ const TARGET = process.env.VM_OPENROUTER_ORIGIN || 'https://openrouter.ai'
 async function proxyOpenRouter(req, res, url) {
   if (denyIfForeign(req, res)) return // só o próprio app usa o proxy
   const upstream = new URL(url.pathname.replace(/^\/openrouter/, '') + url.search, TARGET)
+  if (upstream.origin !== new URL(TARGET).origin || !upstream.pathname.startsWith('/api/v1/')) {
+    res.writeHead(403).end()
+    return
+  }
   const headers = {}
   for (const [k, v] of Object.entries(req.headers)) {
-    if (['host', 'origin', 'referer', 'connection', 'content-length', 'accept-encoding'].includes(k)) continue
+    if (['x-vm-session','cookie','host', 'origin', 'referer', 'connection', 'content-length', 'accept-encoding'].includes(k)) continue
     headers[k] = Array.isArray(v) ? v.join(', ') : v
   }
   try {
+    if (headers.authorization === 'Bearer vm-desktop') {
+      const key=config().apiKey
+      if (!key) return res.writeHead(401).end()
+      headers.authorization='Bearer '+key
+    }
     const hasBody = !['GET', 'HEAD'].includes(req.method)
     const r = await fetch(upstream, { method: req.method, headers, body: hasBody ? Readable.toWeb(req) : undefined, duplex: 'half' })
     res.statusCode = r.status
@@ -64,9 +74,15 @@ function serveStatic(distDir, req, res, url) {
 }
 
 /** Sobe o servidor só em 127.0.0.1. A porta é fixa de propósito: o endereço (origem) guarda seus fluxos e a chave no app. */
-export function startServer({ distDir, port }) {
+export function startServer({ distDir, port, token }) {
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://x')
+    if (token && req.headers['x-vm-session'] !== token) return res.writeHead(403).end()
+    let url
+    try {
+      url = new URL(req.url ?? '/', 'http://x')
+      decodeURIComponent(url.pathname)
+    } catch { return res.writeHead(400).end() }
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
     if (url.pathname.startsWith('/openrouter/') || url.pathname === '/openrouter') return void proxyOpenRouter(req, res, url)
     localApi(req, res, () => serveStatic(distDir, req, res, url))
   })

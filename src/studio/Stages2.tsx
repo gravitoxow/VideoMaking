@@ -195,6 +195,12 @@ export function ShotsStage({ p }: { p: Project }) {
   const { busy, run } = useApi()
   const [openId, setOpenId] = useState<string | null>(null)
   const total = p.shots.reduce((a, s) => a + s.duration, 0)
+  const dialog=useStore(s=>s.dialog)
+  const savings=p.shots.reduce((sum,s)=>{
+    const q=p.quotes[s.id]
+    const best=q.options.find(x=>x.resolution===p.budget.resolution)
+    return sum+(!s.localStill&&!s.jobId&&!s.uncertain&&!s.clip&&s.status==='todo'&&best&&q.price!=null ? Math.max(0,q.price-best.cost):0)
+  },0)
   const rn = p.reviewNotes as { issues?: { shot: number; severity: string; problem: string; fix: string }[]; summary?: string; ok?: boolean }
   const issues = rn.issues ?? []
   const high = p.lint.filter((x) => x.severity === 'alta').length
@@ -203,11 +209,11 @@ export function ShotsStage({ p }: { p: Project }) {
     <div className="st-stack">
       <StaleNotice p={p} which="shots" />
       <div className="st-card">
-        <h3>Shot list</h3>
+        <h3>Planejamento dos planos</h3>
         <p className="st-sub">O roteiro vira blocos de até 15 s. Para cada bloco o Diretor decide se usa o último quadro do bloco anterior, uma imagem de partida ou só referências, e quais referências entram. As durações seguem o modelo de vídeo escolhido.</p>
         <div className="st-actions">
-          <button className="btn btn--soft" disabled={!!busy || !p.refs.length} onClick={() => run('Diretor planejando', 'POST', '/director/shots', {})}>
-            <Spin on={busy === 'Diretor planejando'} /> <Sparkles size={15} /> {p.shots.length ? 'Replanejar blocos não gerados' : 'Planejar shots'}
+          <button className="btn btn--soft" disabled={!!busy || !p.script.trim()} onClick={() => run('Diretor planejando', 'POST', '/director/shots', {})}>
+            <Spin on={busy === 'Diretor planejando'} /> <Sparkles size={15} /> {p.pendingPlan ? 'Continuar lote ('+p.pendingPlan.shots.length+' salvos)' : p.shots.length ? 'Replanejar com IA' : 'Planejar com IA'}
           </button>
           <button className="btn" disabled={!!busy || !p.shots.length} onClick={() => run('Diretor revisando', 'POST', '/director/shotsReview')} data-tip="Um supervisor de continuidade (IA) lê a shot list inteira. Custa uma chamada do Diretor.">
             <Spin on={busy === 'Diretor revisando'} /> Revisão do Diretor (IA)
@@ -221,6 +227,13 @@ export function ShotsStage({ p }: { p: Project }) {
             </span>
           )}
         </div>
+        {savings>0.004 && <button className="btn btn--soft" disabled={!!busy} onClick={async()=>{
+          if(await dialog({title:'Economizar '+usd(savings)+' nos planos pendentes?',message:'Escolhe o modelo compatível mais barato na resolução do projeto. A aparência pode variar entre modelos. Confira cada escolha no storyboard antes de gerar.',confirmLabel:'Ajustar sem gerar'})) await run('Otimizando','POST','/optimize')
+        }}>Economizar ≈ {usd(savings)} · escolher modelos</button>}
+        {p.pendingPlan && <button className="btn" disabled={!!busy} onClick={async()=>{
+          if(await dialog({title:'Descartar planejamento parcial?',message:'Os planos atuais continuam salvos. Para recriar a proposta com IA será preciso pagar uma nova chamada.',confirmLabel:'Descartar'}))await run('Descartando','POST','/discard-plan')
+        }}>Descartar lote</button>}
+        {p.pendingPlan && <Notice>{p.pendingPlan.shots.length} planos salvos. Cada clique em Continuar pede só mais um lote. Alterar o roteiro, referências ou planos reinicia a proposta.</Notice>}
         {p.shotNotes && p.shotNotes.length > 3 && <Notice>{p.shotNotes}</Notice>}
       </div>
       {p.shots.length > 0 && (
@@ -281,10 +294,12 @@ export function BudgetCard({ p }: { p: Project }) {
   const settings = useStudio((s) => s.settings)
   const vmodel = vmodels.find((m) => m.id === settings?.videoModel)
   const resOptions = vmodel?.resolutions.length ? vmodel.resolutions : ['480p', '720p', '1080p']
-  const price = rateOf(vmodel, res)
-  // estimativa do que FALTA na resolução escolhida (blocos já gerados não entram)
-  const todoSec = p.shots.filter((s) => s.status !== 'done').reduce((a, s) => a + s.duration, 0)
-  const vids = price == null ? null : todoSec * price
+  const costs=p.shots.filter(s=>s.status!=='done').map(s=>{
+    if (res===p.budget.resolution) return p.quotes[s.id]?.price
+    const rate=rateOf(vmodels.find(m=>m.id===(s.videoModel||settings?.videoModel)),res)
+    return s.localStill ? 0 : rate==null ? null : s.duration*rate
+  })
+  const vids=costs.some(c=>c==null)?null:costs.reduce<number>((a,c)=>a+(c??0),0)
   const need = p.spent + p.estimate.images + (vids ?? 0)
   const short = lim > 0 && need > lim + 1e-9
   async function approveBudget() {
@@ -449,7 +464,7 @@ export function VideoModelCard({ p }: { p: Project }) {
   const settings = useStudio((s) => s.settings)
   const models = useStudio((s) => s.videoModels)
   const m = models.find((x) => x.id === settings?.videoModel)
-  const total = p.shots.reduce((a, s) => a + s.duration, 0)
+  const total = p.shots.filter(s=>!s.localStill&&!s.videoModel&&s.status!=='done').reduce((a, s) => a + s.duration, 0)
   const r = rateOf(m, p.budget.resolution)
   return (
     <div className="st-card st-modelcard">
@@ -463,7 +478,7 @@ export function VideoModelCard({ p }: { p: Project }) {
           ))}
         </h3>
         <p className="st-sub">
-          {r != null ? `${m?.priceApprox ? '≈ ' : ''}US$ ${r.toFixed(2).replace('.', ',')}/s a ${p.budget.resolution} · ≈ ${usd(r * total)} para os ${total}s do curta. ` : 'Preço desconhecido: o Estúdio não gera sem estimativa. '}
+          {r != null ? `${m?.priceApprox ? '≈ ' : ''}US$ ${r.toFixed(2).replace('.', ',')}/s a ${p.budget.resolution} · ≈ ${usd(r * total)} para ${total}s pendentes neste modelo. ` : 'Preço desconhecido: o Estúdio não gera sem estimativa. '}
           {m && !m.studioCompatible ? 'Este modelo tem menos controle de continuidade e rosto.' : ''}
         </p>
       </div>
@@ -506,8 +521,9 @@ function VideoCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(s.prompt)
   const paidBefore = s.status === 'done' || !!s.jobId
-  const est = s.estimate ?? (p.estimate.videosAll / Math.max(1, p.shots.length))
+  const est = p.quotes[s.id]?.price ?? s.estimate ?? 0
   async function redo() {
+    if (s.localStill) return run('Renderizando','POST','/run',{task:'videos',redoShot:s.id})
     const charged = paidBefore || s.uncertain
     const ok = await dialog({
       title: charged ? `Refazer o bloco ${i + 1}?` : `Tentar o bloco ${i + 1} de novo?`,
@@ -524,7 +540,7 @@ function VideoCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
     setEditing(false)
     await redo()
   }
-  const label = s.status === 'error' && !paidBefore && !s.uncertain ? 'Tentar de novo' : 'Refazer (cobra de novo)'
+  const label = s.localStill?'Refazer local · grátis':s.status === 'error' && !paidBefore && !s.uncertain ? 'Tentar de novo' : 'Refazer (cobra de novo)'
   return (
     <div className={`st-vid ${s.status} ${s.stale || s.edited ? 'stale' : ''}`}>
       <div className="st-vid__media">
@@ -583,7 +599,7 @@ function VideoCard({ p, s, i }: { p: Project; s: Shot; i: number }) {
         )}
         {(s.status === 'error' || s.status === 'done') && !editing && (
           <div className="st-actions">
-            <button className="btn btn--sm" disabled={!!busy || !p.budget.approvedAt} onClick={redo}>
+            <button className="btn btn--sm" disabled={!!busy || (!s.localStill && !p.budget.approvedAt)} onClick={redo}>
               <RotateCcw size={13} /> {label}
             </button>
             <button className="btn btn--sm btn--ghost" disabled={!!busy} onClick={() => (setDraft(s.prompt), setEditing(true))}>
@@ -602,20 +618,20 @@ export function VideosStage({ p }: { p: Project }) {
   const done = p.shots.filter((s) => s.status === 'done').length
   const todo = p.shots.length - done
   const high = p.lint.filter((x) => x.severity === 'alta').length
-  const canGo = !!p.budget.approvedAt && todo > 0 && !p.active && !high
+  const localOnly = p.shots.some(s=>s.localStill) && p.shots.every(s=>s.localStill || s.status==='done')
+  const canGo = (localOnly || !!p.budget.approvedAt) && todo > 0 && !p.active && !high
   return (
     <div className="st-stack">
-      <VideoModelCard p={p} />
-      <BudgetCard p={p} />
+      {!localOnly && <><VideoModelCard p={p} /><BudgetCard p={p} /></>}
       <div className="st-card">
         <h3>Geração dos vídeos</h3>
         <p className="st-sub">Os blocos saem em ordem. O quadro final mais nítido de cada bloco é extraído sozinho e vira o primeiro quadro do próximo quando a shot list pede. Se algo falhar o Estúdio para e avisa; ele nunca reenvia por conta própria.</p>
-        <Preflight p={p} />
+        {localOnly ? <Notice>Produção local sem créditos. Os planos com zoom não geram falas. Você pode adicionar uma trilha na montagem.</Notice> : p.shots.length ? <Preflight p={p} /> : <Notice>Crie os planos antes de verificar a continuidade.</Notice>}
         <div className="st-actions">
           <button className="btn btn--primary btn--lg" disabled={!!busy || !canGo || !!p.estimate.priceUnknown} onClick={() => run('Iniciando', 'POST', '/run', { task: 'videos' })}>
             <Play size={16} /> {done ? 'Continuar geração' : 'Gerar curta'} ({todo} blocos · {p.estimate.priceUnknown ? 'preço desconhecido' : `≈ ${usd(p.estimate.videos)}`})
           </button>
-          {!p.budget.approvedAt && <small className="bad">Aprove o orçamento acima para liberar.</small>}
+          {!localOnly && !p.budget.approvedAt && <small className="bad">Aprove o orçamento acima para liberar.</small>}
           {!!high && <small className="bad">Resolva os problemas graves da checagem (etapa Shots) antes de gerar.</small>}
         </div>
         <RunBanner p={p} task="videos" />

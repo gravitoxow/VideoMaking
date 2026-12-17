@@ -3,6 +3,13 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.0 · Diretor econômico
+- Planejamento local, storyboard e animatic. Misture planos locais com zoom e vídeos gerados por IA.
+- Estimativa pela duração, teto de planejamento, escolha de modelo por plano e biblioteca reutilizável.
+- Respostas do Diretor em partes, falhas específicas e lotes retomáveis sem conserto pago automático.
+- Compare e restaure takes. Converse com o Diretor e avalie três quadros sob demanda.
+- Cofre da OpenRouter no desktop, sessão local e recuperação do arquivo anterior do projeto.
+
 ## 0.8.0 · Instalador novo e atualização antes de abrir
 - Instalador com cara própria: janela escura com a arte do VideoMaking, botão "Instalar" e barra de progresso própria, no lugar da janela padrão do Windows. Continua sem pedir administrador e abre o app sozinho no fim.
 - Atualiza antes de abrir: uma tela de abertura procura versão nova. Se tiver, baixa (com o progresso na tela), instala e abre o app já atualizado. Não precisa mais abrir e depois reiniciar.

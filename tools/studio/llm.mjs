@@ -1,47 +1,102 @@
 // Chamadas de texto (o "Diretor") pela OpenRouter, com a mesma chave do app.
 import { config } from '../core.mjs'
-import { checkBudget } from '../spend.mjs'
+import { reserve, commitReservation, settleSpend, markReservationUncertain, releaseReservation } from '../spend.mjs'
 
-export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 12000 }) {
+export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 6000, billing, images = 0 }) {
   const c = config()
   if (!c.apiKey) throw new Error('Chave da OpenRouter não configurada. Salve a chave nas Configurações do app.')
   const msgs = messages ?? [
     { role: 'system', content: system },
     { role: 'user', content: user },
   ]
-  // O Diretor também respeita o limite diário: confere com o custo MÁXIMO possível desta chamada.
-  checkBudget(chatCostCeiling(model, msgs, maxTokens))
-  const res = await fetch(`${c.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
-    body: JSON.stringify({ model, messages: msgs, temperature, max_tokens: maxTokens, usage: { include: true } }),
-  })
-  if (!res.ok) {
-    const t = await res.text().catch(() => '')
-    let m = t
-    try {
-      m = JSON.parse(t)?.error?.message ?? t
-    } catch {
-      /* texto */
+  const ceiling = chatCostCeiling(model, msgs, maxTokens, images)
+  if (ceiling == null) throw new Error('Preço de texto indisponível. Sincronize os modelos ou escolha um modelo com preço conhecido.')
+  billing?.check(ceiling)
+  const key = reserve({ usd: ceiling, model, source: 'studio-llm' })
+  let res, j
+  try {
+    res = await fetch(`${c.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
+      signal: AbortSignal.timeout(180000),
+      body: JSON.stringify({
+        model,
+        ...(cache.data.find((m) => m.id === model)?.reasoning ? { reasoning: { effort: 'low' } } : {}),
+        messages: msgs,
+        temperature,
+        max_tokens: maxTokens,
+        usage: { include: true },
+      }),
+    })
+    if (!res.ok) {
+      if (res.status >= 500) throw new Error('Falha do provedor')
+      releaseReservation(key)
+      throw new Error(
+        'Diretor (' +
+          model +
+          '): HTTP ' +
+          res.status +
+          '. ' +
+          (res.status === 429 ? 'Limite de requisições atingido. Aguarde antes de retomar.' : 'Confira o modelo, o saldo e a chave.'),
+      )
     }
-    throw new Error(`Diretor (${model}) falhou: ${res.status} ${String(m).slice(0, 300)}`)
+    j = await res.json()
+  } catch (err) {
+    if (res && !res.ok && res.status < 500) throw err
+    markReservationUncertain(key, 'Diretor sem resposta')
+    billing?.record(ceiling, key, true)
+    throw new Error('Envio sem confirmação. Reservei o custo estimado. Confira a atividade da OpenRouter antes de retomar.')
   }
-  const j = await res.json()
-  const text = j.choices?.[0]?.message?.content
-  const finish = j.choices?.[0]?.finish_reason ?? j.choices?.[0]?.native_finish_reason ?? null
-  if (!text) throw new Error('O Diretor não devolveu texto. Tente de novo ou troque o modelo nas configurações do Estúdio.')
-  return { text: String(text).trim(), cost: j.usage?.cost ?? null, truncated: finish === 'length' || finish === 'max_tokens' }
+  const reported = j?.usage?.cost
+  const known = Number.isFinite(reported) && reported >= 0
+  const cost = known ? reported : ceiling
+  commitReservation(key, key)
+  if (known) settleSpend(key, cost)
+  billing?.record(cost, key, !known)
+  return completion(j, model, cost)
+}
+
+export function completion(j, model, cost) {
+  const c = j?.choices?.[0]
+  const finish = [c?.finish_reason, c?.native_finish_reason].filter(Boolean).join(' ').toLowerCase()
+  const content = c?.message?.content
+  const text = (
+    Array.isArray(content)
+      ? content.map((part) => (typeof part === 'string' ? part : ['text', 'output_text'].includes(part?.type) ? part.text : '')).join('')
+      : typeof content === 'string'
+        ? content
+        : typeof c?.text === 'string'
+          ? c.text
+          : ''
+  ).trim()
+  const fail = (msg) => {
+    throw Object.assign(new Error('Diretor (' + model + '): ' + msg), { cost })
+  }
+  if (j?.error || c?.error || finish.includes('error'))
+    fail('falha do provedor ' + (j?.error?.code ?? c?.error?.code ?? '') + '. Confira a atividade antes de retomar.')
+  if (c?.message?.refusal || /filter|safety|refusal|blocked/.test(finish)) fail('resposta bloqueada pelo provedor. Revise o conteúdo do roteiro.')
+  if (/length|max_tokens|max_output_tokens/.test(finish)) fail('limite de tokens atingido. Use lotes menores ou outro modelo.')
+  if (!text)
+    fail(
+      c?.message?.reasoning || j?.usage?.completion_tokens_details?.reasoning_tokens
+        ? 'o modelo consumiu tokens em raciocínio sem entregar o resultado. Use o perfil Econômico ou outro modelo.'
+        : 'resposta vazia do provedor. Nenhum reenvio automático. Para planos, use o rascunho local ou retome com outro modelo.',
+    )
+  return { text, cost, truncated: false }
 }
 
 /**
- * Teto do custo de uma chamada (US$): texto enviado (~3,5 caracteres por token) + todos os tokens de resposta permitidos,
- * pelo preço da lista de modelos. null quando o preço não é conhecido (aí só barra se o dia já estourou).
+ * Reserva estimada (US$): texto, quadros e tokens de resposta permitidos,
+ * pelo preço da lista de modelos. null bloqueia modelos sem preço conhecido.
  */
-export function chatCostCeiling(model, messages, maxTokens) {
+export function chatCostCeiling(model, messages, maxTokens, images = 0) {
   const m = cache.data.find((x) => x.id === model)
-  if (!m || !(m.promptPrice || m.completionPrice)) return null
-  const chars = messages.reduce((a, x) => a + (typeof x.content === 'string' ? x.content.length : JSON.stringify(x.content ?? '').length), 0)
-  return Math.round(((chars / 3.5) * m.promptPrice + maxTokens * m.completionPrice) / 1e4) / 100
+  if (!m?.priced || (images && !m.vision)) return null
+  const chars = messages.reduce(
+    (a, x) => a + (typeof x.content === 'string' ? x.content.length : (x.content ?? []).reduce((n, part) => n + (part.text?.length ?? 0), 0)),
+    0,
+  )
+  return Math.ceil(((chars / 2 + 100 + images * 1800) * m.promptPrice + maxTokens * m.completionPrice) / 100) / 10000
 }
 
 /** Extrai o primeiro objeto/array JSON de uma resposta (aceita ```json ... ``` e texto em volta). */
@@ -56,24 +111,13 @@ export function parseJson(text) {
   return JSON.parse(t)
 }
 
-/** Pede JSON; se vier quebrado, pede uma vez para o modelo consertar. */
+// Uma única tentativa. Nunca pagar novamente para reparar JSON.
 export async function chatJson(opts) {
-  const first = await chat(opts)
+  const r = await chat(opts)
   try {
-    return { data: parseJson(first.text), cost: first.cost }
+    return { data: parseJson(r.text), cost: r.cost }
   } catch {
-    // resposta cortada no limite de tamanho: pedir "conserte o JSON" não adianta (e cobraria de novo)
-    if (first.truncated) throw Object.assign(new Error('A resposta do Diretor foi cortada por ser longa demais. Tente de novo; se repetir, peça um filme mais curto ou troque o modelo do Diretor.'), { cost: first.cost })
-    const base = opts.messages ?? [
-      { role: 'system', content: opts.system },
-      { role: 'user', content: opts.user },
-    ]
-    const second = await chat({
-      ...opts,
-      temperature: 0.2,
-      messages: [...base, { role: 'assistant', content: first.text }, { role: 'user', content: 'Isso não é JSON válido. Devolva SOMENTE o JSON completo e válido, sem comentários nem markdown.' }],
-    })
-    return { data: parseJson(second.text), cost: (first.cost ?? 0) + (second.cost ?? 0) }
+    throw new Error('JSON inválido do Diretor. Nenhuma tentativa extra foi cobrada automaticamente. Retome ou use o planejamento local.')
   }
 }
 
@@ -87,7 +131,16 @@ export async function listTextModels(force = false) {
   const j = await res.json()
   const data = (j.data ?? [])
     .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
-    .map((m) => ({ id: m.id, name: m.name, created: m.created ?? 0, promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6, completionPrice: Number(m.pricing?.completion ?? 0) * 1e6 }))
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      priced: ['prompt', 'completion'].every((k) => m.pricing?.[k] != null && Number.isFinite(Number(m.pricing[k])) && Number(m.pricing[k]) >= 0),
+      vision: m.architecture?.input_modalities?.includes('image'),
+      reasoning: m.supported_parameters?.includes('reasoning'),
+      created: m.created ?? 0,
+      promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6,
+      completionPrice: Number(m.pricing?.completion ?? 0) * 1e6,
+    }))
   cache = { at: Date.now(), data }
   return data
 }
@@ -96,7 +149,10 @@ const newest = (models, re, not) => models.filter((m) => re.test(m.id) && !(not 
 
 /** Sugestões automáticas: o Gemini Flash, o Sonnet e o Opus mais novos da OpenRouter. */
 export function picks(models) {
-  const flash = newest(models, /^google\/gemini.*flash/, /image|lite|tts|live|audio|thinking|exp/) || newest(models, /^google\/gemini/, /image|tts|live|audio/) || 'openrouter/auto'
+  const flash =
+    newest(models, /^google\/gemini.*flash/, /image|lite|tts|live|audio|thinking|exp/) ||
+    newest(models, /^google\/gemini/, /image|tts|live|audio/) ||
+    'openrouter/auto'
   const sonnet = newest(models, /^anthropic\/claude.*sonnet/) || newest(models, /^anthropic\/claude/, /haiku/) || flash
   const opus = newest(models, /^anthropic\/claude.*opus/) || sonnet
   return { flash, sonnet, opus }

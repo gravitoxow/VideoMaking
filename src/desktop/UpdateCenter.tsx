@@ -44,7 +44,12 @@ export function UpdateCenter() {
 
   // Primeira abertura: se o app está sem chave mas existe uma em .env.local, usa essa.
   useEffect(() => {
-    if (!isDesktop || useStore.getState().apiKey) return
+    if (!isDesktop) return
+    const oldKey=useStore.getState().apiKey
+    if(oldKey) {
+      if(oldKey!=='vm-desktop') desktop.saveKey(oldKey).then(()=>useStore.getState().setApiKey('vm-desktop')).catch(()=>useStore.getState().toast('Salve sua chave novamente para usar o cofre.','error'))
+      return
+    }
     desktop.getSavedKey().then((k) => {
       if (k && !useStore.getState().apiKey) {
         useStore.getState().setApiKey(k)

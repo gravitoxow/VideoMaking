@@ -31,7 +31,7 @@ export function IdeaStage({ p }: { p: Project }) {
           </Field>
           <Field label="Duração alvo">
             <select value={p.idea.targetSeconds} onChange={(e) => save({ targetSeconds: Number(e.target.value) })}>
-              {[...new Set([30, 45, 60, 90, 120, 180, 300, 600, p.idea.targetSeconds])].sort((a, b) => a - b).map((s) => (
+              {[...new Set([10, 15, 30, 45, 60, 90, 120, 180, 300, 600, p.idea.targetSeconds])].sort((a, b) => a - b).map((s) => (
                 <option key={s} value={s}>
                   {s < 60 ? `${s} segundos` : `${Math.round(s / 6) / 10} min`.replace('.', ',')}
                 </option>
@@ -204,11 +204,21 @@ function RefCard({ p, r }: { p: Project; r: Ref }) {
 }
 
 export function BibleStage({ p }: { p: Project }) {
-  const { busy, run } = useApi()
+  const { busy, run, act } = useApi()
   const [code, setCode] = useState('')
+  const [library,setLibrary]=useState<{project:string;title:string;code:string;name:string;image:string}[]>()
   return (
     <div className="st-stack">
       <StaleNotice p={p} which="bible" />
+      <div className="st-card">
+        <button className="btn btn--soft" disabled={!!busy} onClick={()=>act('Abrindo biblioteca',async()=>setLibrary(await call('GET','/library')))}>Biblioteca · reutilizar referências grátis</button>
+        {library && <div className="st-actions">{library.filter(x=>x.project!==p.id).map(x=>
+          <button className="btn" key={x.project+x.code} disabled={!!busy||p.refs.some(r=>r.code===x.code)} onClick={()=>run('Copiando','POST','/reuse',{project:x.project,code:x.code})}>
+            <img width="36" height="32" alt="" src={'/local-api/studio/projects/'+x.project+'/file?p='+encodeURIComponent(x.image)}/>{x.name} · {x.title}
+          </button>)}
+          {!library.some(x=>x.project!==p.id)&&<p>Quando outro projeto tiver imagens, elas aparecerão aqui.</p>}
+        </div>}
+      </div>
       <div className="st-card">
         <h3>Estilo do filme</h3>
         <p className="st-sub">Uma linha de visual que vale para tudo (lente, luz, paleta). Entra em todas as imagens.</p>
