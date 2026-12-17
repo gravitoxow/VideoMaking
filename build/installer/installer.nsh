@@ -58,6 +58,13 @@ Var vmBar
   ShowWindow $0 ${SW_HIDE}
 !macroend
 
+; Voltar/Avançar/Cancelar: além de escondidos, ficam fora da janela (o NSIS mostra o "Voltar" de novo no fim da
+; instalação, por um instante, antes de passar para a última etapa).
+!macro vmAway ID
+  GetDlgItem $0 $HWNDPARENT ${ID}
+  System::Call 'user32::SetWindowPos(p r0, p 0, i -3000, i -3000, i 0, i 0, i 0x15)'
+!macroend
+
 ; As funções ficam dentro de customHeader porque o electron-builder pode incluir este arquivo antes de registrar a
 ; pasta de plugins dele (StdUtils, usado por ${isUpdated}); customHeader entra no script depois disso.
 !macro customHeader
@@ -76,6 +83,9 @@ Function vmHideOuter
   !insertmacro vmHide 1039
   !insertmacro vmHide 1045
   !insertmacro vmHide 1046
+  !insertmacro vmAway 1
+  !insertmacro vmAway 2
+  !insertmacro vmAway 3
   Pop $0
 FunctionEnd
 
