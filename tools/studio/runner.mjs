@@ -15,7 +15,7 @@ import { buildVideoPrompt } from './continuity.mjs'
 import { extractBestLastFrame, probe } from './edit.mjs'
 import { generateImage, refPromptFor } from './images.mjs'
 import { addSpend, dirOf, fixSpend, loadProject, newId, patchProject, remaining, saveAsset, setRun } from './project.mjs'
-import { getSettings } from './settings.mjs'
+import { frameSettings, getSettings } from './settings.mjs'
 import { findModel, fit, loadVideoModels, priceFor } from './videoModels.mjs'
 
 // id -> { kind: 'auto' | 'op', label, pause, task, startedAt }
@@ -111,6 +111,9 @@ export function startFramePrompt(sh, refs, p) {
   return [
     sh.startImage?.prompt || sh.summary,
     legend,
+    p.memory && 'Continuity notes: '+p.memory,
+    sh.continuityNote && 'Shot continuity: '+sh.continuityNote,
+    'Treat the location reference as a fixed floor plan. Preserve wall openings, furniture positions, scale, distances and prop placement relative to landmarks. Move the camera, never mirror or rearrange the room. Respect occlusion and eyelines. Only move objects explicitly moved by the action. Render each character once, not a sheet.',
     "Keep each character's face, hair, age and clothing exactly identical to their reference image and keep the location identical to its reference.",
     `Single cinematic still frame, aspect ratio ${p.idea.aspect}, faces clearly visible, natural poses, sharp focus.`,
     p.style.look ? `Style: ${p.style.look.trim().replace(/\.$/, '')}.` : '',
@@ -126,9 +129,10 @@ export async function genStartFrame(id, shotId, change = '') {
   const p = loadProject(id)
   const sh = p.shots.find((x) => x.id === shotId)
   if (!sh) throw new Error('Bloco não encontrado (recarregue a página).')
-  const s = getSettings()
+  const s = frameSettings(getSettings())
   assertBudget(p, s.imageCostUsd)
-  const wanted = sh.startImage?.refs?.length ? sh.startImage.refs : sh.refs
+  const wanted = [...new Set([...(sh.startImage?.refs?.length ? sh.startImage.refs : sh.refs),
+    ...sh.refs.filter(code=>p.refs.some(r=>r.code===code && ['location','prop'].includes(r.kind)))])]
   const refs = numbered(wanted, p)
   const missing = wanted.filter((c) => !refs.some((r) => r.code === c))
   if (change && !sh.startFrame) throw new Error('Quadro original indisponível.')

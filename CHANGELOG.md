@@ -3,6 +3,11 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.4 · Continuidade visual
+- O seletor atualiza o catálogo de imagens ao abrir e inclui geradores como Seedream e Muse Image.
+- Escolha modelos e estimativas separados para elementos e quadros iniciais.
+- Os prompts orientam a IA a manter a disposição do cenário, móveis e objetos entre planos.
+
 ## 0.9.3 · Seletor de imagens
 - Troque o modelo direto na etapa Imagens ou na barra de modelos. Busque por nome e filtre os que aceitam imagens de referência.
 

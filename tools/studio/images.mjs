@@ -1,4 +1,4 @@
-import { imageCatalog } from './llm.mjs'
+import { refreshImages, imageCatalog } from './llm.mjs'
 // Geração de imagens de referência / quadros iniciais / thumbnail.
 // Dois caminhos: Google AI Studio (chave GEMINI_API_KEY) ou modelos de imagem da OpenRouter (mesma chave dos vídeos).
 import { readFileSync } from 'node:fs'
@@ -27,6 +27,7 @@ export async function generateImage({ prompt, refPaths = [], aspect = '16:9', se
   const refs = refPaths.map(loadRef)
   const google = settings.imageProvider === 'gemini'
   if (!(google ? geminiKey() : config().apiKey)) throw new Error('Configure a chave do provedor de imagens.')
+  if(!google && !imageCatalog().some(m=>m.id===settings.imageModelOpenrouter)) await refreshImages().catch(()=>{})
   const model = !google && imageCatalog().find(m=>m.id===settings.imageModelOpenrouter)
   if (model && refs.length && !model.references) throw new Error('Este modelo só aceita texto. Escolha um modelo com referências em Imagens.')
   const key=reserve({usd:settings.imageCostUsd,model:google?settings.imageModelGemini:settings.imageModelOpenrouter,source:'studio-image'})

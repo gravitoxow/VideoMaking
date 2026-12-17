@@ -1,6 +1,6 @@
 import { Check, Search, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { durationLabel, rateOf, useStudio, type TextModel, type VideoModel } from './api'
+import { useEffect, useMemo, useState } from 'react'
+import { call, durationLabel, rateOf, useStudio, type TextModel, type VideoModel } from './api'
 
 const money = (n: number | null | undefined, d = 2) => (n == null ? '—' : n < 0.01 && n > 0 ? '< US$ 0,01' : `US$ ${n.toFixed(d).replace('.', ',')}`)
 
@@ -218,19 +218,40 @@ export function TextModelPicker({
   )
 }
 
-export function ImageModelPicker({ onClose, configure }: { onClose: () => void; configure: () => void }) {
-  const { settings, imageModels, hasGeminiKey, loadModels, saveSettings, busy, project } = useStudio()
+export function ImageModelPicker({ initialFrame, onClose, configure }: { initialFrame: boolean; onClose: () => void; configure: () => void }) {
+  const { settings, imageModels, hasGeminiKey, refresh, saveSettings, busy, project } = useStudio()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState('')
-  const active = settings?.imageProvider === 'gemini'
-  const current = active ? settings.imageModelGemini : settings?.imageModelOpenrouter
+  const [frame, setFrame] = useState(initialFrame)
+  const [cost, setCost] = useState(String(settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0.04)))
+  const [loading, setLoading] = useState(false)
+  async function reload() {
+    setLoading(true)
+    try {
+      const result = await call<{ images: typeof imageModels }>('GET', '/image-models')
+      useStudio.setState({ imageModels: result.images })
+      setError('')
+    } catch {
+      setError('Falha ao atualizar. Mostrando a última lista disponível.')
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => {
+    void reload()
+  }, [])
+  const separate = frame && settings?.frameProvider
+  const active = (separate ? settings?.frameProvider : settings?.imageProvider) === 'gemini'
+  const current = separate ? settings?.frameModel : active ? settings?.imageModelGemini : settings?.imageModelOpenrouter
   const cards = imageModels.map((m) => ({ ...m, google: false, references: m.references as boolean | undefined }))
   if (settings) {
     if (!cards.some((m) => m.id === settings.imageModelOpenrouter))
       cards.push({ id: settings.imageModelOpenrouter, name: settings.imageModelOpenrouter, google: false, created: 0, references: undefined })
-    for (const id of new Set([settings.imageModelGemini, 'gemini-2.5-flash-image'])) {
+    if (settings.frameProvider === 'openrouter' && !cards.some((m) => m.id === settings.frameModel))
+      cards.push({ id: settings.frameModel, name: settings.frameModel, google: false, created: 0, references: undefined })
+    for (const id of new Set([settings.imageModelGemini, 'gemini-2.5-flash-image', ...(settings.frameProvider === 'gemini' ? [settings.frameModel] : [])])) {
       cards.push({ id, name: id, google: true, created: 0, references: id === 'gemini-2.5-flash-image' ? true : undefined })
     }
   }
@@ -241,11 +262,20 @@ export function ImageModelPicker({ onClose, configure }: { onClose: () => void; 
         (filter === 'all' || (filter === 'refs' ? m.references : filter === 'google' ? m.google : !m.google)) &&
         (m.name + ' ' + m.id).toLowerCase().includes(q.trim().toLowerCase()),
     )
-    .sort((a, b) => Number(selected(b)) - Number(selected(a)) || Number(!!b.references) - Number(!!a.references))
-  async function choose(m: (typeof cards)[number]) {
+    .sort((a, b) => Number(selected(b)) - Number(selected(a)) || b.created - a.created)
+  async function choose(m?: (typeof cards)[number]) {
     setWaiting(true)
     try {
-      await saveSettings(m.google ? { imageProvider: 'gemini', imageModelGemini: m.id } : { imageProvider: 'openrouter', imageModelOpenrouter: m.id })
+      await saveSettings(
+        !m
+          ? { frameProvider: '', frameModel: '' }
+          : frame
+            ? { frameProvider: m.google ? 'gemini' : 'openrouter', frameModel: m.id, frameCostUsd: Number(cost) }
+            : m.google
+              ? { imageProvider: 'gemini', imageModelGemini: m.id }
+              : { imageProvider: 'openrouter', imageModelOpenrouter: m.id },
+      )
+      await refresh()
       onClose()
     } catch {
       setError('Não foi possível salvar o modelo. Tente novamente.')
@@ -262,11 +292,32 @@ export function ImageModelPicker({ onClose, configure }: { onClose: () => void; 
       <div className="modal mp" role="dialog" aria-modal="true" aria-label="Escolher modelo de imagem">
         <header>
           <div>
-            <h2>Qual modelo gera as imagens?</h2>
+            <h2>Modelos de imagem</h2>
+            <div className="mp-bar">
+              <button className={'mp-tab ' + (!frame ? 'on' : '')} onClick={() => setFrame(false)}>
+                Elementos da Bíblia
+              </button>
+              <button className={'mp-tab ' + (frame ? 'on' : '')} onClick={() => setFrame(true)}>
+                Quadros iniciais
+              </button>
+              {frame && (
+                <button className="btn btn--sm" disabled={!separate || waiting || !!busy || !!project?.busy} onClick={() => choose()}>
+                  {separate ? 'Usar o mesmo dos elementos' : 'Seguindo os elementos'}
+                </button>
+              )}
+            </div>
             <p className="mp-sub">Para ajustar imagens e combinar personagens nos quadros iniciais, escolha um modelo com referências.</p>
-            <p className="mp-sub">
-              Estimativa configurada · {money(settings?.imageCostUsd)} por imagem. Trocar de modelo mantém essa estimativa e as imagens prontas.
-            </p>
+            {frame ? (
+              <label>
+                Estimativa por quadro (US$){' '}
+                <input type="number" min="0.01" max="2" step="0.01" style={{ width: 90 }} value={cost} onChange={(e) => setCost(e.target.value)} /> · selecione
+                o modelo para salvar
+              </label>
+            ) : (
+              <p className="mp-sub">
+                Estimativa configurada · {money(settings?.imageCostUsd)} por imagem. Trocar de modelo mantém essa estimativa e as imagens prontas.
+              </p>
+            )}
           </div>
           <button className="icon-btn" aria-label="Fechar" disabled={waiting} onClick={onClose}>
             <X size={16} />
@@ -282,19 +333,8 @@ export function ImageModelPicker({ onClose, configure }: { onClose: () => void; 
             <Search size={13} />
             <input autoFocus placeholder="Buscar modelo…" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          <button
-            className="btn btn--sm"
-            disabled={waiting}
-            onClick={async () => {
-              setWaiting(true)
-              try {
-                await loadModels(true)
-              } finally {
-                setWaiting(false)
-              }
-            }}
-          >
-            {waiting ? 'Aguarde…' : 'Atualizar lista'}
+          <button className="btn btn--sm" disabled={waiting || loading} onClick={reload}>
+            {loading || waiting ? 'Aguarde…' : 'Atualizar lista'}
           </button>
           <button className="btn btn--sm" onClick={configure}>
             Chave, custo e ID manual
@@ -325,11 +365,21 @@ export function ImageModelPicker({ onClose, configure }: { onClose: () => void; 
                 </button>
               ) : (
                 <button
-                  disabled={selected(m) || waiting || !!busy || !!project?.busy}
+                  disabled={
+                    (selected(m) && (!frame || (!!separate && Number(cost) === settings?.frameCostUsd))) ||
+                    (frame && (m.references === false || !(Number(cost) >= 0.01 && Number(cost) <= 2))) ||
+                    waiting ||
+                    !!busy ||
+                    !!project?.busy
+                  }
                   className={'btn btn--sm ' + (selected(m) ? '' : 'btn--primary')}
                   onClick={() => choose(m)}
                 >
-                  {selected(m) ? (
+                  {frame && m.references === false ? (
+                    'Sem suporte a referências'
+                  ) : frame && selected(m) && (!separate || Number(cost) !== settings?.frameCostUsd) ? (
+                    'Salvar para quadros'
+                  ) : selected(m) ? (
                     <>
                       <Check size={13} /> Em uso
                     </>

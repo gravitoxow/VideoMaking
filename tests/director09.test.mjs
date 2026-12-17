@@ -17,6 +17,7 @@ const request = globalThis.fetch
 const replies = [],
   calls = []
 globalThis.fetch = async (path, opts) => {
+  if(path.endsWith('/models?output_modalities=image')) return Response.json({data:['meta/muse-image-2','bytedance-seed/seedream-5-5'].map(id=>({id,architecture:{output_modalities:['image'],input_modalities:['text','image']}}))})
   if (path.endsWith('/videos/models')) return Response.json({ data: [] })
   if (path.endsWith('/models'))
     return Response.json({
@@ -259,6 +260,23 @@ test('0.9.0 recupera lote oculto uma vez, preserva centavos e conclui com IA e b
   const applied=await api(base+'/shots/'+shot.id,proposal.thread.at(-1),'PUT')
   assert.equal(applied.shots[0].duration,5)
   assert.equal(applied.shots[0].dialogue,'Oi')
+  const {saveSettings,getSettings,frameSettings}=await import('../tools/studio/settings.mjs')
+  const {refreshImages}=await import('../tools/studio/llm.mjs')
+  assert.equal((await refreshImages()).length,2)
+  const original=getSettings()
+  assert.equal(frameSettings(original),original)
+  saveSettings({frameProvider:'openrouter',frameModel:'meta/muse-image-2',frameCostUsd:0.11})
+  try {
+    const priced=await api(base,{},'GET')
+    assert.equal(priced.estimate.images,0.33)
+    replies.push({message:{images:[{image_url:{url:'data:image/png;base64,iVBORw0KGgo='}}]}})
+    await api(base+'/shots/'+shot.id+'/start-frame')
+    const sent=calls.at(-1)
+    assert.equal(sent.model,'meta/muse-image-2')
+    assert.deepEqual(sent.modalities,['image'])
+    assert.match(JSON.stringify(sent),/fixed floor plan/)
+    assert.equal(getSettings().imageModelOpenrouter,original.imageModelOpenrouter)
+  } finally {saveSettings(original)}
 })
 
 test('catálogo separa geração, edição e modelos que apenas leem imagens', async()=>{

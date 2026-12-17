@@ -182,6 +182,9 @@ export interface Settings {
   imageProvider: 'openrouter' | 'gemini'
   imageModelOpenrouter: string
   imageModelGemini: string
+  frameProvider: ''|'gemini'|'openrouter'
+  frameModel:string
+  frameCostUsd:number
   imageCostUsd: number
 }
 

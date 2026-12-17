@@ -83,6 +83,7 @@ export function buildVideoPrompt(shot, { sent = [], all = [], style = {}, hasFir
   // recebem a descrição travada, para o modelo saber como a pessoa/lugar é.
   const cited = new Set([...String(shot.prompt ?? '').matchAll(/\[\[([A-Z0-9-]+)\]\]/g)].map((m) => m[1]))
   const legend = [
+    ...(all.some(r=>r.kind==='location' && shot.refs?.includes(r.code)) ? ['Preserve the fixed layout, furniture, doors and props throughout camera moves. No mirrored sets or drifting objects.'] : []),
     ...sent.map((r, i) => (r.lock && !has(body, r.lock) ? `${img(i + 1)} is ${r.name}: ${r.lock.trim().replace(/\.$/, '')}.` : '')),
     ...all
       .filter((r) => cited.has(r.code) && !idx.has(r.code))
