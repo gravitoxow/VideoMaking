@@ -125,7 +125,7 @@ async function directorAction(id, action, body) {
     case 'consult':
     case 'inspect': {
       const sh = shotOf(p,body.shotId)
-      const answer = await director.consult(p,st,sh,fb,action==='inspect')
+      const answer = await director.consult(p,{...st,spec:sh.videoModel ? findModel(sh.videoModel) : spec},sh,fb,action==='inspect')
       patchProject(id,q=>{
         const s=shotOf(q,sh.id)
         s.thread=[...(s.thread??[]),{question:fb || 'Avaliar o clipe',...answer}].slice(-12)
@@ -288,13 +288,13 @@ const EDITABLE_SHOT = ['title', 'summary', 'scene', 'duration', 'refs', 'frameMo
 const AFFECTS_VIDEO = ['duration', 'refs', 'frameMode', 'startImage', 'prompt', 'audio']
 
 /** Valida a edição de um bloco com as mesmas regras de um bloco novo (duração do modelo, modo de quadro conhecido, refs existentes). */
-function cleanShotPatch(body, p) {
+function cleanShotPatch(body, p, spec) {
   const codes = new Set(p.refs.map((r) => r.code))
   const out = {}
   for (const k of EDITABLE_SHOT) {
     if (body[k] === undefined) continue
     const v = body[k]
-    if (k === 'duration') out.duration = snapDuration(currentSpec(), v)
+    if (k === 'duration') out.duration = snapDuration(spec, v)
     else if (k === 'frameMode') {
       if (!FRAME_MODES.includes(v)) throw new Error(`Modo de quadro inicial desconhecido: ${v}`)
       out.frameMode = v
@@ -609,7 +609,7 @@ export async function handle(req, res, url) {
         })
       } else if (code && act === 'generate' && m === 'POST') {
         busy()
-        await runOp(id, `Gerando imagem ${code}`, () => genRefImage(id, code))
+        await runOp(id, `Gerando imagem ${code}`, () => genRefImage(id, code, str(body.change,1200).trim()))
       } else if (code && act === 'clear' && m === 'POST') {
         patchProject(id, (p) => {
           const r = refOf(p, code)
@@ -662,7 +662,7 @@ export async function handle(req, res, url) {
         patchProject(id, (p) => {
           const s = shotOf(p, sid)
           if (s.status === 'running') throw new Error('Este bloco está gerando agora. Espere terminar para editar.')
-          const patch = cleanShotPatch(body, p)
+          const patch = cleanShotPatch(body, p, s.videoModel ? findModel(s.videoModel) : currentSpec())
           if (patch.duration && patch.duration !== s.duration && patch.prompt === undefined) patch.prompt = rescaleTimings(s.prompt, s.duration, patch.duration)
           const changes = Object.keys(patch).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
           Object.assign(s, patch)
@@ -675,7 +675,7 @@ export async function handle(req, res, url) {
         patchProject(id, (p) => (p.shots = p.shots.filter((x) => x.id !== sid)))
       } else if (sid && act === 'start-frame' && m === 'POST') {
         busy()
-        await runOp(id, 'Gerando quadro inicial', () => genStartFrame(id, sid))
+        await runOp(id, 'Gerando quadro inicial', () => genStartFrame(id, sid, str(body.change,1200).trim()))
       } else if (sid && act === 'upload-start' && m === 'POST') {
         shotOf(loadProject(id), sid)
         const rel = saveDataUrl(id, 'frames', `${sid}-start-up-${Date.now().toString(36)}`, body.dataUrl)

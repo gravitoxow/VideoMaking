@@ -3,6 +3,11 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.2 · Direção por plano
+- Corrige o erro 400 do HappyWan ao usar um quadro inicial com referências.
+- Converse com o Diretor em Planos e revise as alterações antes de aplicar.
+- Imagens mostra o modelo, gera personagens de frente, de perfil e em close na mesma ficha e permite ajustar uma imagem por vez.
+
 ## 0.9.1 · Planos e gastos do Estúdio
 - O Diretor mostra os planos a cada resposta e permite continuar de onde parou. Também é possível escrever planos à mão.
 - O Estúdio recupera lotes compatíveis ocultos pela versão anterior e separa os gastos registrados da previsão para concluir o curta.

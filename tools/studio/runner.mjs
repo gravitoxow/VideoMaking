@@ -79,7 +79,7 @@ function linkInto(src, dst) {
 
 // ---------------- imagens ----------------
 
-export async function genRefImage(id, code) {
+export async function genRefImage(id, code, change = '') {
   const p = loadProject(id)
   const r = p.refs.find((x) => x.code === code)
   if (!r) throw new Error(`Referência ${code} não existe.`)
@@ -87,8 +87,9 @@ export async function genRefImage(id, code) {
   assertBudget(p, s.imageCostUsd)
   setItem(id, 'ref', code, { status: 'running', error: '' })
   try {
-    const aspect = r.kind === 'location' ? p.idea.aspect : '1:1'
-    const img = await generateImage({ projectId:id,label:'Imagem '+code, prompt: refPromptFor(r, p), refPaths: r.baseImage ? [abs(id, r.baseImage)] : [], aspect, settings: s })
+    if (change && !r.image) throw new Error('Imagem original indisponível.')
+    const aspect = r.kind === 'character' ? '16:9' : r.kind === 'location' ? p.idea.aspect : '1:1'
+    const img = await generateImage({ projectId:id,label:'Imagem '+code, prompt: change ? editPrompt(change) : refPromptFor(r, p), refPaths: change ? [abs(id,r.image)] : r.baseImage ? [abs(id, r.baseImage)] : [], aspect, settings: s })
     const rel = saveAsset(id, 'assets', `${code}-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       const x = q.refs.find((y) => y.code === code)
@@ -119,7 +120,9 @@ export function startFramePrompt(sh, refs, p) {
     .join('\n')
 }
 
-export async function genStartFrame(id, shotId) {
+const editPrompt = change => 'Edit the attached image. Preserve identity, layout, style and all details except the requested changes. Return one image. Request: ' + change
+
+export async function genStartFrame(id, shotId, change = '') {
   const p = loadProject(id)
   const sh = p.shots.find((x) => x.id === shotId)
   if (!sh) throw new Error('Bloco não encontrado (recarregue a página).')
@@ -128,10 +131,11 @@ export async function genStartFrame(id, shotId) {
   const wanted = sh.startImage?.refs?.length ? sh.startImage.refs : sh.refs
   const refs = numbered(wanted, p)
   const missing = wanted.filter((c) => !refs.some((r) => r.code === c))
-  if (missing.length) throw new Error(`Faltam as imagens de referência: ${missing.join(', ')}. Gere as imagens antes.`)
+  if (change && !sh.startFrame) throw new Error('Quadro original indisponível.')
+  if (!change && missing.length) throw new Error(`Faltam as imagens de referência: ${missing.join(', ')}. Gere as imagens antes.`)
   setItem(id, 'shot', shotId, { startStatus: 'running', error: '' })
   try {
-    const img = await generateImage({ projectId:id,label:'Quadro inicial: '+sh.title, prompt: startFramePrompt(sh, refs, p), refPaths: refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
+    const img = await generateImage({ projectId:id,label:'Quadro inicial: '+sh.title, prompt: change ? editPrompt(change) : startFramePrompt(sh, refs, p), refPaths: change ? [abs(id,sh.startFrame)] : refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
     const rel = saveAsset(id, 'frames', `${shotId}-start-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       Object.assign(q.shots.find((x) => x.id === shotId), { startFrame: rel, startStatus: 'done', error: '' })
@@ -155,7 +159,8 @@ export function planShot(p, sh, spec) {
     else if (sh.frameMode === 'start_image') first = { kind: 'start_image', rel: sh.startFrame ?? null }
   }
   const all = numbered(sh.refs, p)
-  const sent = canRefs ? all.slice(0, spec?.refImages || all.length) : []
+  const frameOnly = first && spec?.id?.startsWith('alibaba/')
+  const sent = canRefs && !frameOnly ? all.slice(0, spec?.refImages || all.length) : []
   const prompt = buildVideoPrompt(sh, { sent, all: p.refs, style: p.style, hasFirst: !!first, citation: spec?.citation })
   return { order, first, sent, prompt, canFirst, canRefs, all }
 }

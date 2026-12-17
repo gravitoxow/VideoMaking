@@ -90,7 +90,7 @@ export function refPromptFor(r, p) {
   const look = p.style.look ? ` Overall look: ${p.style.look}.` : ''
   const base = r.imagePrompt || `${r.name}. ${r.lock}`
   if (r.kind === 'character')
-    return `${base}${look} Single adult character, centered, chest-up to waist-up portrait, face clearly visible and evenly lit, neutral plain background, no text, no watermark, no other people.${r.baseImage ? ' Keep exactly the same face and identity as the attached photo.' : ''}`
+    return `${base}${look} Mandatory character sheet overriding any earlier framing instructions: three side-by-side views of the same adult character, full-body front view, full-body side profile and facial close-up. Identical face, hair, outfit and proportions, evenly lit, neutral plain background, no text, no watermark, no other people.${r.baseImage ? ' Keep exactly the same face and identity as the attached photo.' : ''}`
   if (r.kind === 'location') return `${base}${look} Empty establishing view with no people, clear composition, no text, no signs, no watermark.`
   return `${base}${look} Single object, centered, isolated on a neutral plain background, no text, no logos, no watermark.`
 }
