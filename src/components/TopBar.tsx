@@ -122,7 +122,7 @@ export function TopBar(props: Props) {
   return (
     <header className="topbar">
       <div className="brand">
-        <img src="/favicon.svg" alt="" />
+        <img src="/icon-256.png" alt="" />
         <span>
           Video<b>Making</b>
         </span>

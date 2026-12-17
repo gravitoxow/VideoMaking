@@ -3,6 +3,15 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.8.0 · Instalador novo e atualização antes de abrir
+- Instalador com cara própria: janela escura com a arte do VideoMaking, botão "Instalar" e barra de progresso própria, no lugar da janela padrão do Windows. Continua sem pedir administrador e abre o app sozinho no fim.
+- Atualiza antes de abrir: uma tela de abertura procura versão nova. Se tiver, baixa (com o progresso na tela), instala e abre o app já atualizado. Não precisa mais abrir e depois reiniciar.
+- Download demorando? "Abrir agora e atualizar depois" abre o app na hora, e a atualização fica pronta para a próxima vez.
+- Sem internet a tela de abertura não trava: abre o app e procura de novo mais tarde.
+- Com o app aberto, a atualização continua avisando no canto da tela, e agora instala pela tela nova ("Atualizando o VideoMaking…") e reabre sozinha.
+- Ícone novo em todo lugar: atalho, barra de tarefas, instalador, desinstalador, aba do navegador e topo do app.
+- Corrigido: o ícone da bandeja do sistema (perto do relógio) aparecia vazio no app instalado.
+
 ## 0.7.0 · Descartar vídeo pendente e conectar o Codex (ChatGPT)
 - Lixeira no nó "Gerar vídeo": um vídeo que ficou pendente (travado gerando, parado ou com erro) some do nó e para de voltar toda vez que o app abre. Nada é enviado de novo.
 - Antes de descartar, o app olha de graça como o vídeo está na OpenRouter. Se ele já ficou pronto (e já foi pago), oferece buscar em vez de jogar fora.

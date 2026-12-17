@@ -1,5 +1,5 @@
-// VideoMaking · app desktop (Electron). Abre uma janela própria, sobe o servidor embutido
-// (site + API local + proxy da OpenRouter) e cuida das atualizações automáticas.
+// VideoMaking · app desktop (Electron). Mostra a tela de abertura (que atualiza o app antes de abrir, quando tem
+// versão nova), sobe o servidor embutido (site + API local + proxy da OpenRouter) e abre a janela própria.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -8,7 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const APP_DIR = join(HERE, '..')
 const PORT = Number(process.env.VM_PORT) || 47831 // fixa: o endereço guarda seus fluxos e a chave dentro do app
-const ICON = join(APP_DIR, 'build', 'icon.png')
+// Ícones dentro de electron/ (a pasta build/ não vai para o app instalado). No Windows o .ico tem todos os tamanhos.
+const ICON = join(HERE, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png')
+/** Tempo mínimo da tela de abertura, para ela não piscar quando não há atualização. */
+const MIN_SPLASH_MS = 900
 const ORIGIN = `http://127.0.0.1:${PORT}`
 
 /**
@@ -43,17 +46,73 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   let win = null
+  let splash = null
+  let splashShownAt = 0
+  let splashMinMs = MIN_SPLASH_MS
+  let splashState = null
+  let closingSplash = false
   let tray = null
   let server = null
   let updater = null
   let quitting = false
 
   app.on('second-instance', () => {
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.focus()
+    const w = win ?? splash
+    if (w && !w.isDestroyed()) {
+      if (w.isMinimized()) w.restore()
+      w.focus()
     }
   })
+
+  // ---- tela de abertura (procura e instala a atualização antes de abrir a janela) ----
+  /** Abre a tela de abertura. Devolve uma promessa que resolve quando a pessoa clica em "Abrir agora". */
+  function createSplash() {
+    let skip
+    const skipped = new Promise((resolve) => (skip = resolve))
+    splash = new BrowserWindow({
+      width: 440,
+      height: 300,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      center: true,
+      show: false,
+      title: 'VideoMaking',
+      icon: ICON,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    })
+    splash.loadFile(join(HERE, 'splash.html'), { query: { v: app.getVersion() } })
+    splash.once('ready-to-show', () => {
+      splashShownAt = Date.now()
+      splash?.show()
+    })
+    splash.webContents.on('did-finish-load', () => splashState && showSplash(splashState))
+    splash.webContents.on('will-navigate', (e) => e.preventDefault())
+    splash.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    splash.webContents.on('did-navigate-in-page', (_e, url) => {
+      if (url.endsWith('#abrir')) skip()
+    })
+    splash.on('closed', () => {
+      splash = null
+      // fechada pela pessoa (Alt+F4) antes da janela principal: encerra o app
+      if (!closingSplash && !win) {
+        quitting = true
+        app.quit()
+      }
+    })
+    return skipped
+  }
+  function showSplash(state) {
+    splashState = state
+    if (!splash || splash.isDestroyed()) return
+    splash.webContents.executeJavaScript(`window.vmSplash && window.vmSplash(${JSON.stringify(state)})`).catch(() => {})
+  }
+  function closeSplash() {
+    closingSplash = true
+    if (splash && !splash.isDestroyed()) splash.close()
+  }
 
   // ---- pasta de dados (fora do programa, sobrevive às atualizações) ----
   const dataDir = process.env.VM_DATA_DIR || join(app.getPath('documents'), 'VideoMaking')
@@ -106,7 +165,14 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     })
     if (b.maximized) win.maximize()
-    win.once('ready-to-show', () => win.show())
+    win.once('ready-to-show', () => {
+      // a tela de abertura fica um instante mínimo e some quando a janela aparece
+      const wait = splash ? Math.max(0, splashMinMs - (Date.now() - (splashShownAt || Date.now()))) : 0
+      setTimeout(() => {
+        win?.show()
+        closeSplash()
+      }, wait)
+    })
     win.loadURL(`${ORIGIN}/`)
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (isWebUrl(url) && !isAppUrl(url)) shell.openExternal(url)
@@ -193,7 +259,7 @@ if (!app.requestSingleInstanceLock()) {
       { type: 'separator' },
       { label: 'Sair', click: () => app.quit() },
     ]
-    tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }))
+    tray = new Tray(process.platform === 'win32' ? ICON : nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }))
     tray.setToolTip(`VideoMaking ${app.getVersion()}`)
     tray.setContextMenu(Menu.buildFromTemplate(items))
     tray.on('click', () => win?.show())
@@ -207,12 +273,40 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   app.whenReady().then(async () => {
+    // Aberto pelo instalador logo depois de uma atualização (o instalador passa --updated).
+    const justUpdated = process.argv.includes('--updated')
+    const skipped = createSplash()
+
+    const { createUpdater } = await import('./updates.mjs')
+    updater = createUpdater({
+      onState: (s) => win?.webContents.send('vm:update-state', s),
+      beforeInstall: () => {
+        quitting = true
+        server?.close()
+      },
+    })
+
+    if (justUpdated) {
+      showSplash({ phase: 'updated', version: app.getVersion() })
+      splashMinMs = 1800
+    } else {
+      // Tem versão nova? Baixa e instala agora, antes de abrir. O instalador reabre o app já atualizado.
+      const next = await updater.startupCheck({ show: showSplash, skip: skipped })
+      if (quitting) return
+      if (next === 'install') {
+        setTimeout(() => updater.install(), 900) // tempo de ler "Instalando a versão X…"
+        return
+      }
+      showSplash({ phase: 'opening' })
+    }
+
     try {
       await offerLegacyImport()
       const { startServer } = await import(pathToFileURL(join(APP_DIR, 'server', 'server.mjs')).href)
       server = await startServer({ distDir: join(APP_DIR, 'dist'), port: PORT })
     } catch (e) {
       const busy = e?.code === 'EADDRINUSE'
+      closeSplash()
       dialog.showErrorBox('VideoMaking', busy ? `A porta ${PORT} já está em uso (talvez outro VideoMaking ou o modo desenvolvimento aberto). Feche e tente de novo.` : String(e?.stack ?? e))
       app.exit(1)
       return
@@ -223,14 +317,6 @@ if (!app.requestSingleInstanceLock()) {
     })
     session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => ALLOWED_PERMISSIONS.has(permission) && isAppUrl(origin ?? ''))
 
-    const { createUpdater } = await import('./updates.mjs')
-    updater = createUpdater({
-      onState: (s) => win?.webContents.send('vm:update-state', s),
-      beforeInstall: () => {
-        quitting = true
-        server?.close()
-      },
-    })
     handle('vm:info', () => ({ version: app.getVersion(), dataDir, update: updater.state }))
     handle('vm:check-update', () => updater.check())
     handle('vm:install-update', () => updater.install())
@@ -250,7 +336,7 @@ if (!app.requestSingleInstanceLock()) {
 
     buildMenus()
     createWindow()
-    updater.start()
+    updater.start({ checkedAtStartup: updater.enabled && !justUpdated })
   })
 
   app.on('before-quit', () => {
