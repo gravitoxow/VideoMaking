@@ -17,12 +17,17 @@ const HINT: Record<K, string> = {
   audio: 'MP3/WAV — voz, música ou efeito para sincronizar',
 }
 
-export function MediaPreview({ kind, src, compact }: { kind: K; src?: string; compact?: boolean }) {
+export function MediaPreview({ kind, src, compact, onDuration }: { kind: K; src?: string; compact?: boolean; onDuration?: (seconds: number) => void }) {
   if (!src) return null
   if (kind === 'image') return <img className={`vm-preview ${compact ? 'compact' : ''}`} src={src} alt="" draggable={false} />
+  // a duração entra na estimativa de custo (modelos que cobram pelo vídeo enviado, como Muse Video 2 e HappyWan)
+  const loaded = (e: React.SyntheticEvent<HTMLMediaElement>) => {
+    const d = e.currentTarget.duration
+    if (onDuration && Number.isFinite(d) && d > 0) onDuration(Math.round(d * 10) / 10)
+  }
   if (kind === 'video')
-    return <video className={`vm-preview ${compact ? 'compact' : ''}`} src={src} controls={!compact} muted loop playsInline onMouseEnter={(e) => compact && e.currentTarget.play()} onMouseLeave={(e) => compact && e.currentTarget.pause()} />
-  return <audio className="vm-audio nodrag" src={src} controls />
+    return <video className={`vm-preview ${compact ? 'compact' : ''}`} src={src} controls={!compact} muted loop playsInline onLoadedMetadata={loaded} onMouseEnter={(e) => compact && e.currentTarget.play()} onMouseLeave={(e) => compact && e.currentTarget.pause()} />
+  return <audio className="vm-audio nodrag" src={src} controls onLoadedMetadata={loaded} />
 }
 
 export function makeMediaNode(kind: K) {
@@ -41,7 +46,7 @@ export function makeMediaNode(kind: K) {
         return
       }
       const mediaId = await putMedia(f, f.name)
-      updateData(id, { mode: 'file', mediaId, name: f.name, size: f.size, mime: f.type })
+      updateData(id, { mode: 'file', mediaId, name: f.name, size: f.size, mime: f.type, duration: undefined })
     }
 
     function onDrop(e: DragEvent) {
@@ -55,7 +60,7 @@ export function makeMediaNode(kind: K) {
     const showSeg = data.mode === 'url' || !hasContent
 
     function clear() {
-      updateData(id, { mediaId: undefined, name: undefined, size: undefined, mime: undefined, url: undefined })
+      updateData(id, { mediaId: undefined, name: undefined, size: undefined, mime: undefined, url: undefined, duration: undefined })
     }
 
     return (
@@ -74,7 +79,19 @@ export function makeMediaNode(kind: K) {
           <div className="media-mini">
             {hasContent && src && kind !== 'audio' ? (
               <span className="media-mini__thumb">
-                {kind === 'image' ? <img src={src} alt="" draggable={false} /> : <video src={src} muted preload="metadata" />}
+                {kind === 'image' ? (
+                  <img src={src} alt="" draggable={false} />
+                ) : (
+                  <video
+                    src={src}
+                    muted
+                    preload="metadata"
+                    onLoadedMetadata={(e) => {
+                      const d = Math.round(e.currentTarget.duration * 10) / 10
+                      if (Number.isFinite(d) && d > 0 && d !== data.duration) updateData(id, { duration: d })
+                    }}
+                  />
+                )}
               </span>
             ) : (
               <span className="media-mini__thumb media-mini__thumb--empty">
@@ -100,7 +117,7 @@ export function makeMediaNode(kind: K) {
             )}
 
             {data.mode === 'url' ? (
-              <input className="vm-input nodrag" aria-label="Endereço do arquivo" placeholder="https://…" value={data.url ?? ''} onChange={(e) => updateData(id, { url: e.target.value })} />
+              <input className="vm-input nodrag" aria-label="Endereço do arquivo" placeholder="https://…" value={data.url ?? ''} onChange={(e) => updateData(id, { url: e.target.value, duration: undefined })} />
             ) : !hasContent ? (
               <button
                 type="button"
@@ -122,7 +139,7 @@ export function makeMediaNode(kind: K) {
 
             {hasContent && src && (
               <div className="vm-preview-wrap nodrag" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-                <MediaPreview kind={kind} src={src} />
+                <MediaPreview kind={kind} src={src} onDuration={(duration) => duration !== data.duration && updateData(id, { duration })} />
                 {data.mode === 'file' && (
                   <div className="vm-preview__tools">
                     <button className="icon-btn" title="Trocar arquivo" aria-label="Trocar arquivo" onClick={() => fileRef.current?.click()}>

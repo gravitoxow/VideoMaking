@@ -1,4 +1,4 @@
-# HappyWan prompt guide (alibaba/happywan on OpenRouter)
+# Video prompt guide (alibaba/happywan, alibaba/happywan-prime and meta/muse-video-2 on OpenRouter)
 
 Write prompts in **English** (the model follows English best; keep quoted dialogue in the language the user wants spoken).
 Always turn the user's short idea into a full, concrete, cinematic prompt. Never invent references that were not given.
@@ -31,12 +31,24 @@ Always turn the user's short idea into a full, concrete, cinematic prompt. Never
 - Avoid uncontrollable precision ("blinks 3 times per second"), on-screen text (unless requested), and contradictory styles.
 - Keep it tight: ~60–150 words for ≤10 s, up to ~300 words for long multi-shot clips.
 
+## Model differences
+- **HappyWan** (`alibaba/happywan`, default) and **HappyWan Prime** (`alibaba/happywan-prime`, same inputs, finishes faster,
+  costs more): 2–45 s, 480p/720p/1080p, first/last frame, up to 50 reference images, 10 videos, 10 audios, edit/extend a
+  previous job, optional audio, seed. Cite references as `Image 1`, `Video 1`, `Audio 1`.
+- **Muse Video 2** (`meta/muse-video-2`, Meta): 4–30 s, **720p only**, six aspect ratios, **audio is always generated**
+  (describe the sound you want; "no music" may be ignored, so replace the track in post if needed), no seed, **no first/last
+  frame**: pass the image as a reference instead. Up to 20 reference images, 5 videos, 5 audios. Cite them with no space:
+  `@Image1`, `@Image2`, `@Video1`, `@Audio1`. To **edit** a clip, send it as a video reference and start the prompt with
+  `Edit @Video1:` then say exactly what changes and what stays identical (add "keep @Video1's original audio unchanged" if
+  the sound must stay). Input videos: MP4/MOV, 24 fps, 4–30 s, at most 30 s of input per request.
+
 ## Choosing parameters (when the user didn't say)
 - Duration: 5 s for a single moment, 8–10 s for a small scene, 15–45 s only for multi-shot sequences.
-- Resolution: 720p for drafts/tests ($0.10/s), 1080p for finals ($0.20/s), 480p for very cheap previews ($0.05/s).
+- Resolution (HappyWan): 720p for drafts/tests ($0.10/s), 1080p for finals ($0.20/s), 480p for very cheap previews ($0.05/s).
+  HappyWan Prime: $0.068 / $0.14 / $0.28 per second. Muse Video 2: 720p only, $0.08/s (+ $0.08/s of input video when editing).
 - Aspect: 9:16 for Reels/TikTok/Shorts, 16:9 for YouTube/cinema, 1:1 for feed posts.
 - Audio on by default; turn off if the user will add their own soundtrack.
-- Reuse the same `seed` to make small prompt tweaks while keeping the composition.
+- Reuse the same `seed` to make small prompt tweaks while keeping the composition (HappyWan only; Muse has no seed).
 
 ## Example
 Request: "um gato astronauta na lua, 8s, vertical"

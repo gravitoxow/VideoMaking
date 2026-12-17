@@ -16,6 +16,8 @@ export interface MediaData extends Record<string, unknown> {
   name?: string
   size?: number
   mime?: string
+  /** Duração em segundos (vídeo/áudio), lida quando a prévia carrega. Usada na estimativa de custo. */
+  duration?: number
   label?: string
   collapsed?: boolean
 }

@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid'
 import { formatUsd } from './hooks'
 import { checkSpend, commitSpend, getSpend, releaseSpend, reserveSpend, settleSpend, uncertainSpend } from './localApi'
 import { blobToDataUrl, getMedia, putMedia } from './media'
-import { durationBounds, estimateCost, type MediaKind } from './models'
+import { citeRef, durationBounds, estimateCost, type MediaKind } from './models'
 import { OpenRouterClient, OpenRouterError, sleep, type ContentPart, type VideoRequest } from './openrouter'
 import { getModel, useStore } from './store'
 import type { AppNode, GenData, GenRun, MediaData, PromptData } from './types'
@@ -122,8 +122,9 @@ export function validate(nodeId: string): string[] {
   const errs: string[] = []
   const prompt = buildPromptText(nodeId)
   if (!prompt && !inputs.firstFrame) errs.push('Escreva um prompt ou conecte um nó de Texto.')
-  if (inputs.firstFrame && !m.frameImages.includes('first_frame')) errs.push(`${m.name} não aceita primeiro quadro.`)
-  if (inputs.lastFrame && !m.frameImages.includes('last_frame')) errs.push(`${m.name} não aceita último quadro.`)
+  const asRef = (m.references.image ?? 0) > 0 ? ` Ligue a imagem em "Referências" e cite no prompt como ${citeRef(m, 'image', 1)}.` : ''
+  if (inputs.firstFrame && !m.frameImages.includes('first_frame')) errs.push(`${m.name} não aceita primeiro quadro.${asRef}`)
+  if (inputs.lastFrame && !m.frameImages.includes('last_frame')) errs.push(`${m.name} não aceita último quadro.${asRef}`)
   const counts: Record<MediaKind, number> = { image: 0, video: 0, audio: 0 }
   for (const r of inputs.refs) counts[refKind(r)]++
   for (const k of ['image', 'video', 'audio'] as MediaKind[]) {
@@ -133,6 +134,11 @@ export function validate(nodeId: string): string[] {
   }
   if (m.maxReferencesTotal && inputs.refs.length > m.maxReferencesTotal)
     errs.push(`Máximo de ${m.maxReferencesTotal} referências no total.`)
+  if (m.maxInputVideoSeconds && counts.video > 0) {
+    const sent = inputVideoSeconds(nodeId, m)
+    if (sent.known > m.maxInputVideoSeconds)
+      errs.push(`${m.name} aceita no máximo ${m.maxInputVideoSeconds}s de vídeo de referência por pedido (conectados: ${Math.round(sent.known)}s).`)
+  }
   if (d.params.task !== 'generate' && !inputs.source)
     errs.push(`Para ${d.params.task === 'edit' ? 'editar' : 'estender'}, conecte um vídeo gerado na entrada "Vídeo base".`)
   if (d.params.task !== 'generate' && !m.tasks.includes(d.params.task))
@@ -162,7 +168,8 @@ export async function buildRequest(nodeId: string): Promise<VideoRequest> {
   if (p.resolution) body.resolution = p.resolution
   if (p.aspectRatio && !inputs.firstFrame) body.aspect_ratio = p.aspectRatio
   if (p.quality) body.quality = p.quality
-  if (m.audioOutput) body.generate_audio = p.generateAudio
+  // modelos com áudio sempre ligado (Muse Video 2) recusam o campo generate_audio
+  if (m.audioOutput && !m.audioAlways) body.generate_audio = p.generateAudio
 
   if (m.seed) {
     let seed = p.seed
@@ -283,10 +290,35 @@ function failRun(nodeId: string, e: unknown) {
   useStore.getState().toast(msg, 'error')
 }
 
+/**
+ * Segundos de vídeo que o nó vai ENVIAR (vídeo base de editar/estender e referências de vídeo).
+ * known = soma do que tem duração conhecida; total = known + o pior caso dos vídeos sem duração lida ainda.
+ */
+export function inputVideoSeconds(nodeId: string, m = getModel((node(nodeId)?.data as GenData | undefined)?.modelId ?? '')) {
+  const d = node(nodeId)?.data as GenData | undefined
+  if (!d) return { known: 0, total: 0 }
+  const inputs = gatherInputs(nodeId)
+  const videos = inputs.refs.filter((r) => refKind(r) === 'video')
+  if (d.params.task !== 'generate' && inputs.source && !videos.includes(inputs.source)) videos.push(inputs.source)
+  let known = 0
+  let unknown = 0
+  for (const v of videos) {
+    const secs = v.type === 'generate' ? (v.data as GenData).params.duration : (v.data as MediaData).duration
+    if (secs && secs > 0) known += secs
+    else unknown++
+  }
+  // sem a duração, conta o máximo que o modelo aceita (nunca subestimar); sem máximo, 10 s por vídeo
+  const worst = m.maxInputVideoSeconds ? Math.max(0, m.maxInputVideoSeconds - known) : unknown * 10
+  return { known, total: known + (unknown ? worst : 0) }
+}
+
 export function estimateNode(nodeId: string): number | null {
   const d = node(nodeId)?.data as GenData | undefined
   if (!d) return null
-  return estimateCost(getModel(d.modelId), d.params.resolution, d.params.duration)
+  const m = getModel(d.modelId)
+  const b = durationBounds(m)
+  const seconds = Math.min(b.max, Math.max(b.min, d.params.duration))
+  return estimateCost(m, d.params.resolution, seconds, inputVideoSeconds(nodeId, m).total)
 }
 
 /** Retoma o acompanhamento de um job já enviado (não cria um novo, não cobra de novo). */

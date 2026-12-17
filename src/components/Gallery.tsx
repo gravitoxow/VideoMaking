@@ -352,7 +352,7 @@ export function Gallery({
             <div className="gallery__empty">
               <Bot size={28} />
               <strong>API local indisponível</strong>
-              <p className="hint">Abra o app pelo iniciar.bat (ou rode npm run dev) para ver os vídeos do Claude e da CLI.</p>
+              <p className="hint">Abra o VideoMaking pelo atalho do app instalado (ou rode npm run dev) para ver os vídeos do Claude e da CLI.</p>
             </div>
           ) : external.length === 0 ? (
             <div className="gallery__empty">

@@ -67,22 +67,23 @@ const has = (text, piece) => {
 
 /**
  * Monta o prompt que vai para o modelo de vídeo:
- *  - [[CÓDIGO]] vira "Image N" (na ordem das imagens enviadas) ou o nome, se a imagem não vai junto;
+ *  - [[CÓDIGO]] vira "Image N" ("@ImageN" no Muse Video 2, na ordem das imagens enviadas) ou o nome, se a imagem não vai junto;
  *  - "Continue from the first frame." quando há primeiro quadro;
  *  - legenda das referências com a descrição FIXA (lock) de cada uma, se o Diretor não a copiou;
  *  - o estilo do filme e a linha "Avoid:" se faltarem.
  * Assim rosto, roupa, cenário e look ficam iguais em todos os blocos mesmo se o Diretor esquecer.
  */
-export function buildVideoPrompt(shot, { sent = [], all = [], style = {}, hasFirst = false } = {}) {
+export function buildVideoPrompt(shot, { sent = [], all = [], style = {}, hasFirst = false, citation = 'plain' } = {}) {
+  const img = (n) => (citation === 'at' ? `@Image${n}` : `Image ${n}`) // Muse Video 2 cita como @Image1
   const idx = new Map(sent.map((r, i) => [r.code, i + 1]))
   const names = new Map(all.map((r) => [r.code, r.name]))
-  let body = String(shot.prompt ?? '').replace(/\[\[([A-Z0-9-]+)\]\]/g, (_, c) => (idx.has(c) ? `Image ${idx.get(c)}` : names.get(c) ?? c)).trim()
+  let body = String(shot.prompt ?? '').replace(/\[\[([A-Z0-9-]+)\]\]/g, (_, c) => (idx.has(c) ? img(idx.get(c)) : names.get(c) ?? c)).trim()
   body = body.replace(/^continue from the first frame\.?\s*/i, '')
   // Refs citadas mas sem imagem enviada (sem imagem, limite do modelo) ainda
   // recebem a descrição travada, para o modelo saber como a pessoa/lugar é.
   const cited = new Set([...String(shot.prompt ?? '').matchAll(/\[\[([A-Z0-9-]+)\]\]/g)].map((m) => m[1]))
   const legend = [
-    ...sent.map((r, i) => (r.lock && !has(body, r.lock) ? `Image ${i + 1} is ${r.name}: ${r.lock.trim().replace(/\.$/, '')}.` : '')),
+    ...sent.map((r, i) => (r.lock && !has(body, r.lock) ? `${img(i + 1)} is ${r.name}: ${r.lock.trim().replace(/\.$/, '')}.` : '')),
     ...all
       .filter((r) => cited.has(r.code) && !idx.has(r.code))
       .map((r) => (r.lock && !has(body, r.lock) ? `${r.name}: ${r.lock.trim().replace(/\.$/, '')}.` : '')),

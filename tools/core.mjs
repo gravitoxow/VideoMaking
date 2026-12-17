@@ -66,7 +66,7 @@ async function api(path, init = {}) {
 export const HAPPYWAN = {
   id: 'alibaba/happywan',
   name: 'HappyWan',
-  durations: { min: 1, max: 45 },
+  durations: { min: 2, max: 45 },
   resolutions: ['480p', '720p', '1080p'],
   aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
   frameImages: ['first_frame', 'last_frame'],
@@ -74,6 +74,51 @@ export const HAPPYWAN = {
   audio: true,
   tasks: ['generate', 'edit', 'extend'],
   pricePerSecond: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 },
+}
+
+/**
+ * Fatos conferidos dos modelos embutidos (OpenRouter, 16/12/2026). Valem para a CLI, o Claude (MCP) e o Estúdio,
+ * e têm prioridade sobre o que a API não informa. Preços em US$ por segundo, por resolução.
+ *  - seed: false = a API recusa o campo seed;
+ *  - audioAlways: o modelo sempre gera áudio e a API recusa generate_audio;
+ *  - citation: "at" = o prompt cita as referências como @Image1 / @Video1 / @Audio1 (Meta Muse).
+ */
+export const MODEL_FACTS = {
+  'alibaba/happywan': {
+    name: 'HappyWan',
+    vendor: 'Alibaba',
+    price: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 },
+    inputVideoPrice: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 },
+  },
+  'alibaba/happywan-prime': {
+    name: 'HappyWan Prime',
+    vendor: 'Alibaba',
+    price: { '480p': 0.068, '720p': 0.14, '1080p': 0.28 },
+    inputVideoPrice: { '480p': 0.0408, '720p': 0.084, '1080p': 0.168 },
+  },
+  'meta/muse-video-2': {
+    name: 'Muse Video 2',
+    vendor: 'Meta',
+    durations: { min: 4, max: 30 },
+    resolutions: ['720p'],
+    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
+    frameImages: [],
+    references: { image: 20, video: 5, audio: 5 },
+    audio: true,
+    audioAlways: true,
+    seed: false,
+    citation: 'at',
+    tasks: ['generate'],
+    price: { '720p': 0.08 },
+    inputVideoPrice: { '*': 0.08 },
+    maxInputVideoSeconds: 30,
+  },
+}
+
+/** Como o prompt cita a n-ésima referência: "Image 1" (padrão) ou "@Image1" (Meta Muse). */
+export function citeRef(modelId, kind, n) {
+  const word = kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Image'
+  return MODEL_FACTS[modelId]?.citation === 'at' ? `@${word}${n}` : `${word} ${n}`
 }
 
 export async function listModels() {
@@ -96,13 +141,24 @@ export async function listModels() {
   }
 }
 
-/** Estimativa em US$. null = preço desconhecido para esse modelo. */
-export function estimateCost(resolution, seconds, modelId = HAPPYWAN.id) {
-  const s = seconds ?? 5
-  if (modelId === 'alibaba/happywan-prime') return Math.round(0.068 * s * 100) / 100
-  if (modelId !== HAPPYWAN.id) return null
-  const rate = HAPPYWAN.pricePerSecond[resolution ?? '720p'] ?? 0.1
-  return Math.round(rate * s * 100) / 100
+/** Preço por segundo na resolução; sem resolução (ou desconhecida) usa a mais cara, para nunca subestimar. */
+function rateIn(table, resolution) {
+  if (!table) return null
+  const r = String(resolution ?? '').toLowerCase()
+  return table[r] ?? table['*'] ?? (Object.values(table).length ? Math.max(...Object.values(table)) : null)
+}
+
+/**
+ * Estimativa em US$ pela tabela embutida (sem internet). null = preço desconhecido para esse modelo.
+ * inputVideoSeconds = segundos de vídeo enviados (editar/estender/referência), cobrados à parte por alguns modelos.
+ */
+export function estimateCost(resolution, seconds, modelId = HAPPYWAN.id, inputVideoSeconds = 0) {
+  const f = MODEL_FACTS[modelId]
+  if (!f) return null
+  const out = rateIn(f.price, resolution ?? '720p')
+  if (out == null) return null
+  const inp = inputVideoSeconds > 0 ? (rateIn(f.inputVideoPrice, resolution ?? '720p') ?? 0) : 0
+  return Math.round((out * (seconds ?? 5) + inp * inputVideoSeconds) * 100) / 100
 }
 
 /**
@@ -167,6 +223,37 @@ export function toUrl(input) {
   return `data:${mime};base64,${readFileSync(p).toString('base64')}`
 }
 
+/**
+ * Segundos de vídeo que o pedido ENVIA (referências de vídeo + vídeo base de editar/estender), para a estimativa.
+ * Arquivo local: lê a duração com o ffmpeg. URL ou duração ilegível: conta o pior caso (o máximo do modelo, ou 10 s),
+ * para nunca subestimar. O custo real substitui a estimativa quando o vídeo fica pronto.
+ */
+export async function inputVideoSeconds(o) {
+  const model = o.model || config().defaultModel
+  const facts = MODEL_FACTS[model] ?? {}
+  const worst = facts.maxInputVideoSeconds ?? 10
+  let secs = 0
+  const refs = (o.references ?? []).map((r) => (typeof r === 'string' ? { path: r } : r))
+  for (const r of refs) {
+    if ((r.kind || kindOf(r.path)) !== 'video') continue
+    let d = 0
+    if (!/^(https?:|data:)/i.test(r.path) && existsSync(resolve(r.path))) {
+      try {
+        const { probe } = await import('./studio/edit.mjs')
+        d = (await probe(resolve(r.path))).duration
+      } catch {
+        d = 0
+      }
+    }
+    secs += d > 0 ? d : worst
+  }
+  if (o.task && o.task !== 'generate' && o.previousJobId) {
+    const prev = listOutputs(500).find((x) => x.job_id === o.previousJobId)
+    secs += prev?.duration > 0 ? prev.duration : worst
+  }
+  return facts.maxInputVideoSeconds ? Math.min(secs, facts.maxInputVideoSeconds) : secs
+}
+
 function part(kind, url) {
   if (kind === 'image') return { type: 'image_url', image_url: { url } }
   if (kind === 'video') return { type: 'video_url', video_url: { url } }
@@ -195,13 +282,24 @@ function part(kind, url) {
 export function buildRequest(o) {
   const c = config()
   const model = o.model || c.defaultModel
+  const facts = MODEL_FACTS[model] ?? {}
   const body = { model }
   if (o.prompt) body.prompt = o.prompt
   if (o.duration != null) body.duration = Math.round(o.duration)
   if (o.resolution) body.resolution = o.resolution
   if (o.aspectRatio && !o.firstFrame) body.aspect_ratio = o.aspectRatio
-  if (o.audio != null) body.generate_audio = !!o.audio
-  body.seed = o.seed ?? Math.floor(Math.random() * 2_147_483_647)
+  // Muse Video 2 sempre gera áudio e recusa o campo generate_audio (até com true)
+  if (o.audio != null && !facts.audioAlways) body.generate_audio = !!o.audio
+  // seed só para modelos que aceitam (Muse Video 2 recusa)
+  if (facts.seed !== false) body.seed = o.seed ?? Math.floor(Math.random() * 2_147_483_647)
+
+  if (facts.frameImages && (o.firstFrame || o.lastFrame)) {
+    const which = o.firstFrame && !facts.frameImages.includes('first_frame') ? 'primeiro quadro' : o.lastFrame && !facts.frameImages.includes('last_frame') ? 'último quadro' : null
+    if (which)
+      throw new Error(`${facts.name} não aceita ${which}. Envie a imagem como referência e cite no prompt como ${citeRef(model, 'image', 1)}.`)
+  }
+  if (facts.tasks && o.task && o.task !== 'generate' && !facts.tasks.includes(o.task))
+    throw new Error(`${facts.name} não tem o modo "${o.task}". Para editar, envie o vídeo como referência e comece o prompt com "Edit ${citeRef(model, 'video', 1)}: ...".`)
 
   const frames = []
   if (o.firstFrame) frames.push({ ...part('image', toUrl(o.firstFrame)), frame_type: 'first_frame' })
@@ -361,8 +459,12 @@ export const GUIDE = readFileSync(join(ROOT, 'tools', 'prompt-guide.md'), 'utf8'
 
 export async function enhancePrompt(request, ctx = {}) {
   const c = requireKey()
-  const sys = `You are a senior film director and prompt engineer for the HappyWan video model. Rewrite the user's request into ONE production-ready video prompt following this guide strictly. Reply with the prompt only, no commentary.\n\n${GUIDE}`
-  const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, cite them as Image N / Video N / Audio N): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}\nAudio output: ${ctx.audio === false ? 'off' : 'on'}`
+  const modelId = ctx.model || c.defaultModel
+  const facts = MODEL_FACTS[modelId]
+  const at = facts?.citation === 'at'
+  const sys = `You are a senior film director and prompt engineer for the ${facts?.name ?? modelId} video model. Rewrite the user's request into ONE production-ready video prompt following this guide strictly. Reply with the prompt only, no commentary.\n\n${GUIDE}`
+  const cite = at ? 'cite them exactly as @Image1 / @Video1 / @Audio1, no space' : 'cite them as Image N / Video N / Audio N'
+  const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, ${cite}): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}\nAudio output: ${facts?.audioAlways ? 'always on (this model always generates synchronized audio)' : ctx.audio === false ? 'off' : 'on'}`
   const res = await fetch(`${c.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking' },
@@ -373,16 +475,15 @@ export async function enhancePrompt(request, ctx = {}) {
   return j.choices?.[0]?.message?.content?.trim() || request
 }
 
-/** Resumo "Image 1: personagem.png, Audio 1: voz.mp3" para o prompt citar as referências. */
-export function refsSummary(references = []) {
+/** Resumo "Image 1: personagem.png, Audio 1: voz.mp3" (ou "@Image1: ..." no Muse) para o prompt citar as referências. */
+export function refsSummary(references = [], modelId = HAPPYWAN.id) {
   const n = { image: 0, video: 0, audio: 0 }
-  const label = { image: 'Image', video: 'Video', audio: 'Audio' }
   return references
     .map((r) => {
       const path = typeof r === 'string' ? r : r.path
       const kind = (typeof r === 'object' && r.kind) || kindOf(path) || 'image'
       n[kind] = (n[kind] ?? 0) + 1
-      return `${label[kind]} ${n[kind]}: ${basename(path)}`
+      return `${citeRef(modelId, kind, n[kind])}: ${basename(path)}`
     })
     .join(', ')
 }

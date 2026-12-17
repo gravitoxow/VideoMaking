@@ -17,8 +17,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { formatElapsed, formatUsd, useMediaUrl, useNow } from '../lib/hooks'
-import { durationBounds, estimateCost, type VideoTask } from '../lib/models'
-import { gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
+import { citeRef, durationBounds, type VideoModelSpec, type VideoTask } from '../lib/models'
+import { estimateNode, gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
 import { allModels, getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
 import { NodeShell, StatusPill } from './NodeShell'
@@ -46,7 +46,7 @@ function Port({ id, label, kinds, children, hidden }: { id: string; label: strin
   )
 }
 
-function RefThumb({ node, index }: { node: AppNode; index: number }) {
+function RefThumb({ node, index, model }: { node: AppNode; index: number; model: VideoModelSpec }) {
   const kind = refKind(node)
   const d = node.data as MediaData & Partial<GenData>
   const src = useMediaUrl(
@@ -54,10 +54,10 @@ function RefThumb({ node, index }: { node: AppNode; index: number }) {
     d.mode === 'url' ? d.url : undefined,
   )
   return (
-    <div className="ref-chip" style={{ ['--c' as string]: KIND_COLOR[kind] }} title={d.label || d.name || ''}>
+    <div className="ref-chip" style={{ ['--c' as string]: KIND_COLOR[kind] }} title={`${citeRef(model, kind, index)} no prompt${d.label || d.name ? ` · ${d.label || d.name}` : ''}`}>
       {kind === 'image' && src ? <img src={src} alt="" /> : kind === 'video' && src ? <video src={src} muted /> : <span className="ref-chip__glyph">♪</span>}
       <span className="ref-chip__tag">
-        {KIND_LABEL[kind]} {index}
+        {model.citation === 'at' ? citeRef(model, kind, index) : `${KIND_LABEL[kind]} ${index}`}
       </span>
     </div>
   )
@@ -97,7 +97,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   }, [id, model.id, refKinds.length, showFirst, showLast, canSource, data.collapsed, updateInternals])
 
   const b = durationBounds(model)
-  const cost = estimateCost(model, p.resolution, p.duration)
+  const cost = estimateNode(id)
   const setParams = (patch: Partial<GenData['params']>) => updateData<GenData>(id, (d) => ({ params: { ...d.params, ...patch } }))
 
   function changeModel(modelId: string) {
@@ -111,7 +111,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
         resolution: m.resolutions.includes(d.params.resolution ?? '') ? d.params.resolution : m.defaultResolution ?? m.resolutions[0],
         aspectRatio: m.aspectRatios.includes(d.params.aspectRatio ?? '') ? d.params.aspectRatio : m.defaultAspectRatio ?? m.aspectRatios[0],
         task: m.tasks.includes(d.params.task) ? d.params.task : 'generate',
-        generateAudio: m.audioOutput ? d.params.generateAudio : false,
+        generateAudio: m.audioAlways ? true : m.audioOutput ? d.params.generateAudio : false,
       },
     }))
   }
@@ -217,7 +217,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
           {inputs.refs.map((r) => {
             const k = refKind(r)
             refIndex[k]++
-            return <RefThumb key={r.id} node={r} index={refIndex[k]} />
+            return <RefThumb key={r.id} node={r} index={refIndex[k]} model={model} />
           })}
         </div>
       )}
@@ -235,7 +235,11 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
                 promptConnected
                   ? 'Texto adicional (opcional): é somado aos prompts conectados'
                   : inputs.refs.length
-                    ? 'Descreva a cena e cite as referências, ex.: "a pessoa da Imagem 1 dançando ao som do Áudio 1"'
+                    ? model.citation === 'at'
+                      ? refsCount.video > 0 && model.editsByReference
+                        ? 'Para editar: "Edit @Video1: troque o dia por uma noite chuvosa, mantendo o movimento da câmera". Ou cite: "a pessoa de @Image1 andando…"'
+                        : 'Descreva a cena e cite as referências, ex.: "a pessoa de @Image1 dançando ao som de @Audio1"'
+                      : 'Descreva a cena e cite as referências, ex.: "a pessoa da Image 1 dançando ao som do Audio 1"'
                     : 'Descreva o vídeo que você quer gerar…'
               }
               onChange={(e) => updateData(id, { prompt: e.target.value })}
@@ -249,7 +253,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
             {!configOpen && (
               <span className="section-toggle__sum">
                 {p.duration}s · {p.resolution ?? ''} · {p.aspectRatio ?? ''}
-                {model.audioOutput ? (p.generateAudio ? ' · áudio' : ' · mudo') : ''}
+                {model.audioOutput ? (p.generateAudio || model.audioAlways ? ' · áudio' : ' · mudo') : ''}
               </span>
             )}
           </button>
@@ -327,12 +331,16 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
             )}
 
             <div className="field-row">
-              {model.audioOutput && (
+              {model.audioOutput && model.audioAlways ? (
+                <span className="toggle on is-fixed" title={`${model.name} sempre gera o áudio junto com o vídeo (não dá para desligar)`}>
+                  <Volume2 size={14} /> Áudio sempre incluso
+                </span>
+              ) : model.audioOutput ? (
                 <button className={`toggle nodrag ${p.generateAudio ? 'on' : ''}`} aria-pressed={p.generateAudio} onClick={() => setParams({ generateAudio: !p.generateAudio })}>
                   {p.generateAudio ? <Volume2 size={14} /> : <VolumeX size={14} />}
                   {p.generateAudio ? 'Com áudio' : 'Sem áudio'}
                 </button>
-              )}
+              ) : null}
               {model.seed && (
                 <div className="seed nodrag">
                   <Dices size={14} />
@@ -423,7 +431,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       {/* ---------- Rodapé: custo e ação ---------- */}
       <div className="run-bar">
         <div className="run-bar__info">
-          <span className="cost" title="Estimativa com base no preço por segundo">
+          <span className="cost" title="Estimativa: segundos gerados x preço por segundo, mais o vídeo enviado quando o modelo cobra por ele">
             ≈ {formatUsd(cost)}
           </span>
           <span className="muted">{run.status === 'done' && run.cost != null ? `custou ${formatUsd(run.cost)}` : 'estimativa'}</span>
