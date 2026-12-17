@@ -10,7 +10,7 @@ import { ROLE_OF } from './director.mjs'
 import { allowedDurations, buildSrt, continuityCuts, fileSlug, lintShots, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
 import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
-import { describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
+import { imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
 import { copyInto, newId, addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
 import { assertBudget, busyLabel, genRefImage, genStartFrame, isActive, newShotId, pause, planShot, reconcile, runOp, start } from './runner.mjs'
 import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
@@ -479,7 +479,7 @@ export async function handle(req, res, url) {
     }
     if (path[0] === 'models' && m === 'GET') {
       const models = await listTextModels(true)
-      return json(res, 200, { models: models.sort((a, b) => b.created - a.created), featured: describeText(models), picks: picks(models), roles: resolveRoles(models, getSettings()) })
+      return json(res, 200, { images:imageCatalog(), models: models.sort((a, b) => b.created - a.created), featured: describeText(models), picks: picks(models), roles: resolveRoles(models, getSettings()) })
     }
     if (path[0] === 'video-models' && m === 'GET') {
       await loadVideoModels(url.searchParams.has('refresh'))

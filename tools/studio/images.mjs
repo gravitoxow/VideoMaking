@@ -1,3 +1,4 @@
+import { imageCatalog } from './llm.mjs'
 // Geração de imagens de referência / quadros iniciais / thumbnail.
 // Dois caminhos: Google AI Studio (chave GEMINI_API_KEY) ou modelos de imagem da OpenRouter (mesma chave dos vídeos).
 import { readFileSync } from 'node:fs'
@@ -26,6 +27,8 @@ export async function generateImage({ prompt, refPaths = [], aspect = '16:9', se
   const refs = refPaths.map(loadRef)
   const google = settings.imageProvider === 'gemini'
   if (!(google ? geminiKey() : config().apiKey)) throw new Error('Configure a chave do provedor de imagens.')
+  const model = !google && imageCatalog().find(m=>m.id===settings.imageModelOpenrouter)
+  if (model && refs.length && !model.references) throw new Error('Este modelo só aceita texto. Escolha um modelo com referências em Imagens.')
   const key=reserve({usd:settings.imageCostUsd,model:google?settings.imageModelGemini:settings.imageModelOpenrouter,source:'studio-image'})
   let result
   try {
@@ -74,7 +77,7 @@ async function viaOpenRouter(prompt, refs, aspect, s) {
     signal: AbortSignal.timeout(180000),
     method: 'POST',
     headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
-    body: JSON.stringify({ model: s.imageModelOpenrouter, messages: [{ role: 'user', content }], modalities: ['image', 'text'], image_config: { aspect_ratio: aspect }, usage: { include: true } }),
+    body: JSON.stringify({ model: s.imageModelOpenrouter, messages: [{ role: 'user', content }], modalities: imageCatalog().find(m=>m.id===s.imageModelOpenrouter)?.text === false ? ['image'] : ['image', 'text'], image_config: { aspect_ratio: aspect }, usage: { include: true } }),
   })
   if (!res.ok) throw Object.assign(new Error(`OpenRouter (imagem) ${res.status}: ${(await res.text()).slice(0, 300)}`),{rejected:res.status<500})
   const j = await res.json()

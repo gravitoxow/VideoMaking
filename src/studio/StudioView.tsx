@@ -7,7 +7,7 @@ import { BibleStage, IdeaStage, ScriptStage } from './Stages1'
 import { ImagesStage, ShotsStage, VideosStage } from './Stages2'
 import { EditStage, PublishStage } from './Stages3'
 import { StudioSettings } from './StudioSettings'
-import { TextModelPicker, VideoModelPicker } from './ModelPicker'
+import { ImageModelPicker, TextModelPicker, VideoModelPicker } from './ModelPicker'
 import { usd } from './ui'
 import './studio.css'
 
@@ -33,7 +33,7 @@ export function StudioView() {
   const [list, setList] = useState<ProjectSummary[]>([])
   const [pro, setPro] = useState(localStorage.getItem('vm-pro')==='1')
   const [settings, setSettings] = useState(false)
-  const [picker, setPicker] = useState<null | 'video' | 'editor'>(null)
+  const [picker, setPicker] = useState<null | 'image' | 'video' | 'editor'>(null)
   const { settings: cfg, roles, models, videoModels, loadModels } = useStudio()
   const loadList = useCallback(() => call<ProjectSummary[]>('GET', '/projects').then(setList).catch(() => undefined), [])
 
@@ -149,7 +149,7 @@ export function StudioView() {
               <button onClick={() => setPicker('video')} data-tip="Modelo que gera os vídeos">
                 <Video size={14} /> <span>Vídeo</span> <b>{videoModels.find((m) => m.id === cfg?.videoModel)?.name ?? cfg?.videoModel ?? '…'}</b>
               </button>
-              <button onClick={() => setSettings(true)} data-tip="Quem gera as imagens">
+              <button onClick={() => setPicker('image')} data-tip="Escolher modelo de imagem">
                 <ImageIcon size={14} /> <span>Imagens</span> <b>{cfg?.imageProvider === 'gemini' ? cfg.imageModelGemini : cfg?.imageModelOpenrouter}</b>
               </button>
               <button onClick={() => setPicker('editor')} data-tip="Modelo que decide cortes e montagem">
@@ -186,7 +186,7 @@ export function StudioView() {
               {stage === 'script' && <ScriptStage p={p} />}
               {stage === 'bible' && <BibleStage p={p} />}
               {stage === 'shots' && <ShotsStage p={p} />}
-              {stage === 'images' && <ImagesStage p={p} />}
+              {stage === 'images' && <ImagesStage p={p} chooseModel={()=>setPicker('image')} />}
               {stage === 'videos' && <VideosStage p={p} />}
               {stage === 'edit' && <EditStage p={p} />}
               {stage === 'publish' && <PublishStage p={p} />}
@@ -194,7 +194,8 @@ export function StudioView() {
           </>
         )}
       </main>
-      {settings && <StudioSettings onClose={() => setSettings(false)} />}
+      {settings && <StudioSettings onClose={() => {setSettings(false);void loadModels()}} />}
+      {picker === 'image' && <ImageModelPicker onClose={()=>setPicker(null)} configure={()=>{setPicker(null);setSettings(true)}} />}
       {picker === 'video' && p && <VideoModelPicker seconds={p.shots.reduce((a, s) => a + s.duration, 0) || p.idea.targetSeconds} resolution={p.budget.resolution} onClose={() => setPicker(null)} />}
       {picker === 'editor' && <TextModelPicker field="editorModel" title="Qual modelo é o editor?" subtitle="Decide cortes, ordem, transições e cartelas do filme." onClose={() => setPicker(null)} />}
     </div>

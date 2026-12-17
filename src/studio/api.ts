@@ -234,6 +234,8 @@ interface StudioState {
   roles: Roles | null
   models: TextModel[]
   featured: TextModel[]
+  imageModels: {id:string; name:string; references:boolean; created:number}[]
+  hasGeminiKey:boolean
   videoModels: VideoModel[]
   loadModels: (force?: boolean) => Promise<void>
   saveSettings: (patch: Partial<Settings> & { geminiKey?: string }) => Promise<void>
@@ -255,17 +257,18 @@ export const useStudio = create<StudioState>((set, get) => ({
   roles: null,
   models: [],
   featured: [],
+  imageModels: [], hasGeminiKey:false,
   videoModels: [],
   loadModels: async (force) => {
     const [st, vm, tm] = await Promise.allSettled([
-      call<{ settings: Settings }>('GET', '/settings'),
+      call<{ settings: Settings; hasGeminiKey:boolean }>('GET', '/settings'),
       call<{ models: VideoModel[] }>('GET', `/video-models${force ? '?refresh=1' : ''}`),
-      call<{ models: TextModel[]; featured: TextModel[]; roles: Roles }>('GET', '/models'),
+      call<{ images:{id:string; name:string; references:boolean; created:number}[]; models: TextModel[]; featured: TextModel[]; roles: Roles }>('GET', '/models'),
     ])
     set({
-      ...(st.status === 'fulfilled' ? { settings: st.value.settings } : {}),
+      ...(st.status === 'fulfilled' ? { settings: st.value.settings, hasGeminiKey:st.value.hasGeminiKey } : {}),
       ...(vm.status === 'fulfilled' ? { videoModels: vm.value.models } : {}),
-      ...(tm.status === 'fulfilled' ? { models: tm.value.models, featured: tm.value.featured, roles: tm.value.roles } : {}),
+      ...(tm.status === 'fulfilled' ? { imageModels:tm.value.images ?? [], models: tm.value.models, featured: tm.value.featured, roles: tm.value.roles } : {}),
     })
   },
   saveSettings: async (patch) => {
