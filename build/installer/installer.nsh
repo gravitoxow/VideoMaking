@@ -18,7 +18,7 @@ InstProgressFlags smooth
 
 !ifndef BUILD_UNINSTALLER
 
-!define VM_ART "${__FILEDIR__}/art"
+!define VM_ART "${__FILEDIR__}\art" ; barras invertidas: o makensis do Windows não acha *.bmp com "/" (o do Linux converte)
 !define VM_BG_COLOR 0B0B12
 !define MUI_CUSTOMFUNCTION_GUIINIT vmGuiInit
 
@@ -96,15 +96,15 @@ Function vmGuiInit
   InitPluginsDir
   SetOutPath "$PLUGINSDIR\vm"
   ${If} $vmScale == 200
-    File "${VM_ART}/200/*.bmp"
+    File "${VM_ART}\200\*.bmp"
   ${ElseIf} $vmScale == 175
-    File "${VM_ART}/175/*.bmp"
+    File "${VM_ART}\175\*.bmp"
   ${ElseIf} $vmScale == 150
-    File "${VM_ART}/150/*.bmp"
+    File "${VM_ART}\150\*.bmp"
   ${ElseIf} $vmScale == 125
-    File "${VM_ART}/125/*.bmp"
+    File "${VM_ART}\125\*.bmp"
   ${Else}
-    File "${VM_ART}/100/*.bmp"
+    File "${VM_ART}\100\*.bmp"
   ${EndIf}
 
   ; janela sem barra de título e sem borda
