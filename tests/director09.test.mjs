@@ -260,3 +260,13 @@ test('0.9.0 recupera lote oculto uma vez, preserva centavos e conclui com IA e b
   assert.equal(applied.shots[0].duration,5)
   assert.equal(applied.shots[0].dialogue,'Oi')
 })
+
+test('catálogo separa geração, edição e modelos que apenas leem imagens', async()=>{
+  const {imageOptions}=await import('../tools/studio/llm.mjs')
+  const rows=imageOptions([
+    {id:'vision',architecture:{input_modalities:['image'], output_modalities:['text']}},
+    {id:'draw',architecture:{input_modalities:['text'],output_modalities:['image']}},
+    {id:'edit',created:10,architecture:{input_modalities:['text','image'],output_modalities:['text','image']}}
+  ])
+  assert.deepEqual(rows.map(m=>[m.id,m.references,m.text]),[['edit',true,true],['draw',false,false]])
+})

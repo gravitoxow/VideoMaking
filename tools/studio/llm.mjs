@@ -121,6 +121,16 @@ export async function chatJson(opts) {
   }
 }
 
+let images = []
+export const imageCatalog = () => images
+export function imageOptions(rows) {
+  return rows.filter(m=>m.id && m.architecture?.output_modalities?.includes('image')).map(m=>({
+    id:m.id, name:m.name || m.id, created:m.created || 0,
+    references:m.architecture.input_modalities?.includes('image') ?? false,
+    text:m.architecture.output_modalities.includes('text')
+  })).sort((a,b)=>b.created-a.created)
+}
+
 let cache = { at: 0, data: [] }
 
 export async function listTextModels(force = false) {
@@ -129,6 +139,7 @@ export async function listTextModels(force = false) {
   const res = await fetch(`${c.baseUrl}/models`, { headers: c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {} })
   if (!res.ok) throw new Error(`Falha ao listar modelos (${res.status})`)
   const j = await res.json()
+  images = imageOptions(j.data ?? [])
   const data = (j.data ?? [])
     .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
     .map((m) => ({

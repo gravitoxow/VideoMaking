@@ -27,7 +27,8 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
   const list = useMemo(() => {
     let l = [...videoModels]
     if (filter === 'rec') l = l.filter((m) => m.badges.length > 0 || m.studioCompatible)
-    if (filter === 'new') l = l.filter((m) => m.badges.includes('Novo')).concat(l.filter((m) => !m.badges.includes('Novo')).sort((a, b) => (b.created ?? 0) - (a.created ?? 0)))
+    if (filter === 'new')
+      l = l.filter((m) => m.badges.includes('Novo')).concat(l.filter((m) => !m.badges.includes('Novo')).sort((a, b) => (b.created ?? 0) - (a.created ?? 0)))
     if (filter === 'cheap') l.sort((a, b) => (rateOf(a, '480p') ?? 9) - (rateOf(b, '480p') ?? 9))
     if (filter === 'rec') l.sort((a, b) => b.badges.length - a.badges.length)
     if (q.trim()) l = videoModels.filter((m) => `${m.name} ${m.id} ${m.vendor}`.toLowerCase().includes(q.toLowerCase()))
@@ -43,14 +44,23 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
         <header>
           <div>
             <h2>Qual modelo gera os vídeos?</h2>
-            <p className="mp-sub">Lista ao vivo da OpenRouter. O preço mostrado é para os {seconds}s do seu curta em {resolution}. As travas de gasto valem para qualquer modelo.</p>
+            <p className="mp-sub">
+              Lista ao vivo da OpenRouter. O preço mostrado é para os {seconds}s do seu curta em {resolution}. As travas de gasto valem para qualquer modelo.
+            </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Fechar">
             <X size={16} />
           </button>
         </header>
         <div className="mp-bar">
-          {([['rec', '★ Recomendados'], ['new', '✦ Mais novos'], ['cheap', 'Mais baratos'], ['all', 'Todos']] as [Filter, string][]).map(([k, label]) => (
+          {(
+            [
+              ['rec', '★ Recomendados'],
+              ['new', '✦ Mais novos'],
+              ['cheap', 'Mais baratos'],
+              ['all', 'Todos'],
+            ] as [Filter, string][]
+          ).map(([k, label]) => (
             <button key={k} className={`mp-tab ${filter === k && !q ? 'on' : ''}`} onClick={() => (setFilter(k), setQ(''))}>
               {label}
             </button>
@@ -65,7 +75,7 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
         </div>
         <div className="mp-grid">
           {list.map((m) => {
-            const res = m.resolutions.includes(resolution) ? resolution : m.resolutions[0] ?? resolution
+            const res = m.resolutions.includes(resolution) ? resolution : (m.resolutions[0] ?? resolution)
             const r = rateOf(m, res)
             const total = r == null ? null : r * seconds
             const on = settings?.videoModel === m.id
@@ -82,17 +92,35 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
                 <div className="mp-price">
                   <b>{money(total)}</b>
                   <span>
-                    {r == null ? 'não consigo ler o preço deste modelo — não vou gerar com ele' : `para o curta inteiro · ${money(r, 3)}/s a ${res}${m.priceApprox ? ' (estimado)' : ''}`}
+                    {r == null
+                      ? 'não consigo ler o preço deste modelo — não vou gerar com ele'
+                      : `para o curta inteiro · ${money(r, 3)}/s a ${res}${m.priceApprox ? ' (estimado)' : ''}`}
                   </span>
-                  {r == null && m.priceRaw && <small title={Object.entries(m.priceRaw).map(([k, v]) => `${k}: ${v}`).join('\n')}>preço informado em outra unidade (passe o mouse)</small>}
+                  {r == null && m.priceRaw && (
+                    <small
+                      title={Object.entries(m.priceRaw)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join('\n')}
+                    >
+                      preço informado em outra unidade (passe o mouse)
+                    </small>
+                  )}
                 </div>
                 <div className="mp-facts">
                   <span>{durationLabel(m.durations)}</span>
                   <span>{m.resolutions.join(' · ') || '—'}</span>
                 </div>
                 <div className="mp-caps">
-                  <span className={m.frames.includes('first_frame') ? 'yes' : 'no'}>{m.frames.includes('first_frame') ? '✓' : '✕'} Quadro inicial (continuidade)</span>
-                  <span className={m.refImages === 0 ? 'no' : 'yes'}>{m.refImages === 0 ? '✕ Sem referências de rosto' : m.refImages == null ? '✓ Referências (limite não informado)' : `✓ Referências (até ${m.refImages})`}</span>
+                  <span className={m.frames.includes('first_frame') ? 'yes' : 'no'}>
+                    {m.frames.includes('first_frame') ? '✓' : '✕'} Quadro inicial (continuidade)
+                  </span>
+                  <span className={m.refImages === 0 ? 'no' : 'yes'}>
+                    {m.refImages === 0
+                      ? '✕ Sem referências de rosto'
+                      : m.refImages == null
+                        ? '✓ Referências (limite não informado)'
+                        : `✓ Referências (até ${m.refImages})`}
+                  </span>
                   <span className={m.audio ? 'yes' : 'no'}>{m.audio ? '✓' : '✕'} Áudio</span>
                 </div>
                 {!m.studioCompatible && <small className="mp-warn">Funciona, mas com menos controle de continuidade e rosto.</small>}
@@ -116,7 +144,17 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
 }
 
 // ---------------- Texto (Diretor e Editor) ----------------
-export function TextModelPicker({ field, title, subtitle, onClose }: { field: 'directorFast' | 'directorSmart' | 'editorModel'; title: string; subtitle: string; onClose: () => void }) {
+export function TextModelPicker({
+  field,
+  title,
+  subtitle,
+  onClose,
+}: {
+  field: 'directorFast' | 'directorSmart' | 'editorModel'
+  title: string
+  subtitle: string
+  onClose: () => void
+}) {
   const { models, featured, settings, roles, saveSettings } = useStudio()
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
@@ -172,6 +210,134 @@ export function TextModelPicker({ field, title, subtitle, onClose }: { field: 'd
               <button className={`btn ${current === m.id ? '' : 'btn--primary'} btn--sm`} disabled={current === m.id} onClick={() => pick(m.id)}>
                 {current === m.id ? 'Em uso' : 'Usar este modelo'}
               </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ImageModelPicker({ onClose, configure }: { onClose: () => void; configure: () => void }) {
+  const { settings, imageModels, hasGeminiKey, loadModels, saveSettings, busy, project } = useStudio()
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [waiting, setWaiting] = useState(false)
+  const [error, setError] = useState('')
+  const active = settings?.imageProvider === 'gemini'
+  const current = active ? settings.imageModelGemini : settings?.imageModelOpenrouter
+  const cards = imageModels.map((m) => ({ ...m, google: false, references: m.references as boolean | undefined }))
+  if (settings) {
+    if (!cards.some((m) => m.id === settings.imageModelOpenrouter))
+      cards.push({ id: settings.imageModelOpenrouter, name: settings.imageModelOpenrouter, google: false, created: 0, references: undefined })
+    for (const id of new Set([settings.imageModelGemini, 'gemini-2.5-flash-image'])) {
+      cards.push({ id, name: id, google: true, created: 0, references: id === 'gemini-2.5-flash-image' ? true : undefined })
+    }
+  }
+  const selected = (m: (typeof cards)[number]) => m.google === active && m.id === current
+  const list = cards
+    .filter(
+      (m) =>
+        (filter === 'all' || (filter === 'refs' ? m.references : filter === 'google' ? m.google : !m.google)) &&
+        (m.name + ' ' + m.id).toLowerCase().includes(q.trim().toLowerCase()),
+    )
+    .sort((a, b) => Number(selected(b)) - Number(selected(a)) || Number(!!b.references) - Number(!!a.references))
+  async function choose(m: (typeof cards)[number]) {
+    setWaiting(true)
+    try {
+      await saveSettings(m.google ? { imageProvider: 'gemini', imageModelGemini: m.id } : { imageProvider: 'openrouter', imageModelOpenrouter: m.id })
+      onClose()
+    } catch {
+      setError('Não foi possível salvar o modelo. Tente novamente.')
+    } finally {
+      setWaiting(false)
+    }
+  }
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && !waiting && onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && !waiting && onClose()}
+    >
+      <div className="modal mp" role="dialog" aria-modal="true" aria-label="Escolher modelo de imagem">
+        <header>
+          <div>
+            <h2>Qual modelo gera as imagens?</h2>
+            <p className="mp-sub">Para ajustar imagens e combinar personagens nos quadros iniciais, escolha um modelo com referências.</p>
+            <p className="mp-sub">
+              Estimativa configurada · {money(settings?.imageCostUsd)} por imagem. Trocar de modelo mantém essa estimativa e as imagens prontas.
+            </p>
+          </div>
+          <button className="icon-btn" aria-label="Fechar" disabled={waiting} onClick={onClose}>
+            <X size={16} />
+          </button>
+        </header>
+        <div className="mp-bar">
+          {Object.entries({ all: 'Todos', refs: 'Com referências', router: 'OpenRouter', google: 'Google AI Studio' }).map(([key, label]) => (
+            <button key={key} className={'mp-tab ' + (filter === key ? 'on' : '')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {label}
+            </button>
+          ))}
+          <label className="mp-search">
+            <Search size={13} />
+            <input autoFocus placeholder="Buscar modelo…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <button
+            className="btn btn--sm"
+            disabled={waiting}
+            onClick={async () => {
+              setWaiting(true)
+              try {
+                await loadModels(true)
+              } finally {
+                setWaiting(false)
+              }
+            }}
+          >
+            {waiting ? 'Aguarde…' : 'Atualizar lista'}
+          </button>
+          <button className="btn btn--sm" onClick={configure}>
+            Chave, custo e ID manual
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!imageModels.length && <p className="mp-sub">Catálogo da OpenRouter indisponível. Exibindo opções locais.</p>}
+        <div className="mp-grid">
+          {!list.length && <p>Nenhum modelo encontrado. Tente outro nome ou filtro.</p>}
+          {list.map((m) => (
+            <div key={String(m.google) + m.id} className={'mp-card ' + (selected(m) ? 'on' : '')}>
+              <div className="mp-card__head">
+                <div>
+                  <strong>{m.name}</strong>
+                  <small>
+                    {m.google ? 'Google AI Studio' : 'OpenRouter'} · {m.id}
+                  </small>
+                </div>
+              </div>
+              <div className="mp-caps">
+                <span className={m.references ? 'yes' : 'no'}>
+                  {m.references ? '✓ Aceita referências' : m.references === false ? 'Somente texto como entrada' : 'Referências não confirmadas'}
+                </span>
+              </div>
+              {m.google && !hasGeminiKey ? (
+                <button className="btn btn--sm" onClick={configure}>
+                  Configurar chave Google
+                </button>
+              ) : (
+                <button
+                  disabled={selected(m) || waiting || !!busy || !!project?.busy}
+                  className={'btn btn--sm ' + (selected(m) ? '' : 'btn--primary')}
+                  onClick={() => choose(m)}
+                >
+                  {selected(m) ? (
+                    <>
+                      <Check size={13} /> Em uso
+                    </>
+                  ) : (
+                    'Usar modelo'
+                  )}
+                </button>
+              )}
             </div>
           ))}
         </div>

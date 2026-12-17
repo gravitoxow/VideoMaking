@@ -3,6 +3,9 @@
 Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
 Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
 
+## 0.9.3 · Seletor de imagens
+- Troque o modelo direto na etapa Imagens ou na barra de modelos. Busque por nome e filtre os que aceitam imagens de referência.
+
 ## 0.9.2 · Direção por plano
 - Corrige o erro 400 do HappyWan ao usar um quadro inicial com referências.
 - Converse com o Diretor em Planos e revise as alterações antes de aplicar.

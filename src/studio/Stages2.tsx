@@ -479,7 +479,8 @@ export function RunBanner({ p, task }: { p: Project; task: 'images' | 'videos' }
   )
 }
 
-export function ImagesStage({ p }: { p: Project }) {
+export function ImagesStage({ p,chooseModel }: { p: Project; chooseModel:()=>void }) {
+  const cfg=useStudio(s=>s.settings)
   const { busy, run } = useApi()
   const missing = p.refs.filter((r) => !r.image).length + p.shots.filter((s) => s.frameMode === 'start_image' && !s.startFrame).length
   const starts = p.shots.map((s, i) => ({ s, i })).filter((x) => x.s.frameMode === 'start_image')
@@ -488,6 +489,7 @@ export function ImagesStage({ p }: { p: Project }) {
       <BudgetCard p={p} />
       <div className="st-card">
         <h3>Imagens da bíblia</h3>
+        <button className="btn btn--soft" disabled={!!busy} onClick={chooseModel}>Trocar modelo · {cfg?.imageProvider==='gemini'?cfg.imageModelGemini:cfg?.imageModelOpenrouter}</button>
         <p className="st-sub">O app usa as descrições e o estilo da bíblia para gerar personagens, cenários e objetos. Depois combina essas referências nos quadros iniciais dos planos.</p>
         <div className="st-actions">
           {!!p.estimate.missingRefs && <button className="btn btn--soft" disabled={!!busy || !p.budget.approvedAt} onClick={()=>run('Gerando referências','POST','/run',{task:'images',refsOnly:true})}>Gerar só a bíblia ({p.estimate.missingRefs})</button>}
