@@ -16,6 +16,15 @@ export const DEFAULTS = {
   imageModelOpenrouter: 'google/gemini-2.5-flash-image',
   imageModelGemini: 'gemini-2.5-flash-image',
   imageCostUsd: 0.04,
+  frameProvider: '',
+  frameModel: '',
+  frameCostUsd: 0.04,
+}
+
+export function frameSettings(s) {
+  if(!s.frameProvider || !s.frameModel) return s
+  const field=s.frameProvider==='gemini'?'imageModelGemini':'imageModelOpenrouter'
+  return {...s,imageProvider:s.frameProvider,[field]:s.frameModel,imageCostUsd:s.frameCostUsd}
 }
 
 export function getSettings() {
@@ -35,7 +44,8 @@ const PRESET_IDS = ['balanced', 'max']
 
 /** Valida cada campo: um custo de imagem 0 (ou vazio) fazia as imagens parecerem de graça para o orçamento. */
 function clean(k, v, cur) {
-  if (k === 'imageCostUsd') {
+  if(k==='frameProvider') return ['','openrouter','gemini'].includes(v)?v:cur
+  if (k === 'imageCostUsd'||k==='frameCostUsd') {
     const n = Number(v)
     return Number.isFinite(n) ? Math.min(2, Math.max(0.01, n)) : cur
   }

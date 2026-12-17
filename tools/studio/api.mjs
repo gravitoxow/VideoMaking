@@ -10,10 +10,10 @@ import { ROLE_OF } from './director.mjs'
 import { allowedDurations, buildSrt, continuityCuts, fileSlug, lintShots, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
 import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
-import { imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
+import { refreshImages, imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
 import { copyInto, newId, addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
 import { assertBudget, busyLabel, genRefImage, genStartFrame, isActive, newShotId, pause, planShot, reconcile, runOp, start } from './runner.mjs'
-import { getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
+import { frameSettings, getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
 
 const json = sendJson
 const readBody = (req) => readJsonBody(req, 40e6)
@@ -54,7 +54,7 @@ function view(p) {
   const planned = videos + forecast
   const missingRefs=p.refs.filter(r=>!r.image).length
   const missingStarts=p.shots.filter(x=>x.status!=='done' && x.frameMode==='start_image' && !x.startFrame).length
-  const images = (missingRefs+missingStarts) * s.imageCostUsd
+  const images = missingRefs * s.imageCostUsd + missingStarts * frameSettings(s).imageCostUsd
   const byKind = {}
   for (const e of p.spendLog) byKind[e.kind] = (byKind[e.kind] ?? 0) + (e.usd ?? 0)
   const already = spent(p)
@@ -477,6 +477,7 @@ export async function handle(req, res, url) {
       }
       return json(res, 200, { settings: getSettings(), hasGeminiKey: hasGeminiKey() })
     }
+    if(path[0]==='image-models' && m==='GET') return json(res,200,{images:await refreshImages()})
     if (path[0] === 'models' && m === 'GET') {
       const models = await listTextModels(true)
       return json(res, 200, { images:imageCatalog(), models: models.sort((a, b) => b.created - a.created), featured: describeText(models), picks: picks(models), roles: resolveRoles(models, getSettings()) })

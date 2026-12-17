@@ -122,6 +122,15 @@ export async function chatJson(opts) {
 }
 
 let images = []
+export async function refreshImages() {
+  const c=config()
+  const res=await fetch(c.baseUrl+'/models?output_modalities=image',{signal:AbortSignal.timeout(12000),headers:c.apiKey?{Authorization:'Bearer '+c.apiKey}:{}})
+  if(!res.ok) throw new Error('Catálogo de imagens indisponível')
+  const next=imageOptions((await res.json()).data ?? [])
+  if(!next.length) throw new Error('Catálogo de imagens vazio')
+  images=next
+  return images
+}
 export const imageCatalog = () => images
 export function imageOptions(rows) {
   return rows.filter(m=>m.id && m.architecture?.output_modalities?.includes('image')).map(m=>({
@@ -139,7 +148,7 @@ export async function listTextModels(force = false) {
   const res = await fetch(`${c.baseUrl}/models`, { headers: c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {} })
   if (!res.ok) throw new Error(`Falha ao listar modelos (${res.status})`)
   const j = await res.json()
-  images = imageOptions(j.data ?? [])
+  if (!images.length) images = imageOptions(j.data ?? [])
   const data = (j.data ?? [])
     .filter((m) => (m.architecture?.output_modalities ?? ['text']).includes('text'))
     .map((m) => ({
