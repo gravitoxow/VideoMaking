@@ -33,7 +33,7 @@ PINK = (236, 72, 153)
 TRACK = (52, 42, 78)
 
 PANELS = {
-    'inst': ('Instalando o VideoMaking…', 'Leva só alguns segundos. Depois o app abre sozinho.'),
+    'inst': ('Instalando o VideoMaking…', 'Leva menos de um minuto. Depois o app abre sozinho.'),
     'upd': ('Atualizando o VideoMaking…', 'Seus vídeos, chave e projetos continuam como estão.'),
     'done': ('Pronto! Abrindo o VideoMaking…', 'Bons vídeos!'),
 }

@@ -94,7 +94,8 @@ Start-Sleep -Seconds 2
 Get-ChildItem $B | Where-Object { $_.Name -like '* *' } | Rename-Item -NewName { $_.Name -replace ' ', '-' }
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1' -WorkingDirectory $B -PassThru -WindowStyle Hidden
 Start-Sleep -Seconds 2
-Log ((Invoke-WebRequest 'http://127.0.0.1:8099/latest.yml' -UseBasicParsing).Content)
+$code = (Invoke-WebRequest 'http://127.0.0.1:8099/latest.yml' -UseBasicParsing).StatusCode
+Log "servidor de atualização: HTTP $code`n$(Get-Content (Join-Path $B 'latest.yml') -Raw)"
 
 $env:VM_UPDATE_URL = 'http://127.0.0.1:8099/'
 Log "abrindo o app $(InstalledVersion) com atualização $Next disponível"

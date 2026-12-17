@@ -45,6 +45,10 @@ jobs:
       - name: Instala, atualiza e fotografa
         shell: pwsh
         run: ./tests/windows/instalador.ps1 -A e2e/a -B e2e/b -Next $env:NEXT -Out e2e/fotos
+      - name: Fotos no log (JPEG em base64, para conferir sem baixar os artifacts)
+        if: always()
+        shell: pwsh
+        run: ./tests/windows/fotos-no-log.ps1 -Dir e2e/fotos
       - uses: actions/upload-artifact@v4
         if: always()
         with:
