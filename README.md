@@ -6,12 +6,20 @@ que vai da ideia ao YouTube, e ferramentas para o **Claude** gerar vídeos por v
 ## 🖥️ Instalar e abrir (Windows)
 
 Baixe o `VideoMaking-Setup-x.y.z.exe` na página de [Releases](https://github.com/gravitoxow/VideoMaking/releases/latest) e dê dois cliques.
-Ele instala sem pedir administrador, cria o atalho **VideoMaking** no Menu Iniciar e na Área de Trabalho e abre o app numa janela própria.
+O instalador tem tela própria (escura, com a arte do app): clique em **Instalar** e pronto. Ele instala sem pedir administrador,
+cria o atalho **VideoMaking** no Menu Iniciar e na Área de Trabalho e abre o app sozinho no fim.
 Não precisa de Node.js, terminal nem arquivos `.bat`: daí em diante é só abrir pelo atalho.
 
-- **Atualização automática:** o app procura versões novas ao abrir e a cada 4 horas, baixa em segundo plano e mostra um aviso
-  "Reiniciar e atualizar". Se você fechar sem reiniciar, ele instala ao sair. Em atualizações grandes aparece a tela **O que há de novo**
-  (o texto vem do `CHANGELOG.md`). Também dá para forçar em *Configurações → App → Procurar atualizações*.
+| Boas-vindas | Instalando |
+|---|---|
+| ![Instalador: boas-vindas](docs/instalador/boas-vindas.png) | ![Instalador: instalando](docs/instalador/instalando.png) |
+
+- **Atualiza antes de abrir:** ao abrir, uma tela de abertura procura versão nova. Se tiver, baixa (com a barra de progresso), instala
+  e abre o app já atualizado, sem precisar abrir e reiniciar. Se o download demorar, *Abrir agora e atualizar depois* abre na hora.
+  Sem internet, ela não trava: abre o app e procura de novo depois.
+- **Com o app aberto** ele procura a cada 4 horas, baixa em segundo plano e mostra o aviso "Reiniciar e atualizar" (se você fechar sem
+  reiniciar, instala ao sair). Em atualizações grandes aparece a tela **O que há de novo** (o texto vem do `CHANGELOG.md`).
+  Também dá para forçar em *Configurações → App → Procurar atualizações*. O registro fica em `%APPDATA%\videomaking\updates.log`.
 - **Seus dados** ficam em `Documentos\VideoMaking` (`.env.local`, `outputs/`, `studio/`, `referencias/`, `prompts/`), fora do programa:
   atualizar, desinstalar e reinstalar não apagam nada.
 - **Aviso do Windows (SmartScreen):** como o app ainda não tem assinatura digital paga, na primeira instalação o Windows pode mostrar
@@ -232,6 +240,7 @@ Arquivos novos: `tools/studio/` (api, director, craft, runner, images, edit, pro
 | 0.5.0 · Estúdio de curtas caprichado: continuidade no quadro exato, prompt final com descrição fixa e estilo, checagem grátis antes de gastar, edição com ducking e -14 LUFS, legendas, thumbnail grátis, trailer editável, nenhum caminho de cobrança dupla, 57 testes ([detalhes](docs/estudio-0.5.md)) | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.6.0 · Muse Video 2 (Meta) no canvas, HappyWan Prime com preço certo por resolução, custo do vídeo enviado na estimativa, repositório sem `.bat` (abre pelo app instalado), 68 testes | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.7.0 · Lixeira para descartar vídeo pendente no nó (confere o job de graça antes), Parar antes do envio sem cobrar, MCP conectável ao Codex (app do ChatGPT, CLI e VS Code), Cursor, Gemini CLI e VS Code, 78 testes | Claude Opus 5.5 | Claude Opus 5.5 |
+| 0.8.0 · Instalador com tela própria (NSIS personalizado, arte em 5 escalas), tela de abertura que atualiza antes de abrir, ícone novo em todo lugar, teste de ponta a ponta do instalador e da atualização no Windows | Claude Opus 5.5 | Claude Opus 5.5 |
 
 ## Arquitetura
 
@@ -262,10 +271,13 @@ tools/http.mjs      JSON com limite de tamanho e envio de arquivos com Range
 tests/              testes automáticos (npm test), com OpenRouter de mentira
 tools/paths.mjs     onde ficam o código (APP_ROOT) e os seus dados (DATA_DIR / VM_DATA_DIR)
 server/server.mjs   servidor embutido do app instalado (site + /local-api + proxy)
-electron/           janela, bandeja, menu e atualizador automático do app desktop
+electron/           janela, tela de abertura (splash.html), bandeja, menu e atualizador automático do app desktop
+build/installer/    visual do instalador: installer.nsh (NSIS), arte em 5 escalas de tela e gerar-arte.py
+tests/windows/      teste de ponta a ponta do instalador e da atualização (roda no GitHub Actions)
 src/desktop/        avisos de atualização e tela "O que há de novo"
 .github/workflows/release.yml  gera e publica o instalador a cada tag vX.Y.Z
 .github/workflows/ci.yml       lint + build + testes em cada pull request
+.github/workflows/instalador.yml  instala, atualiza e fotografa o instalador no Windows (pull requests que mexem nele)
 docs/               análises e registros de mudanças grandes
 ```
 

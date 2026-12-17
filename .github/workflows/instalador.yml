@@ -1,0 +1,63 @@
+# Testa o instalador e a atualização no Windows de verdade, sem publicar nada:
+# gera o instalador da versão atual (A) e de uma versão seguinte (B), instala A pela tela própria, e confere que o
+# app A, ao abrir, baixa e instala B antes de mostrar a janela (servidor de atualização local).
+# As fotos da tela de cada etapa ficam em "Artifacts" da execução (instalador-fotos).
+name: Teste do instalador (Windows)
+
+on:
+  pull_request:
+    paths:
+      - 'build/**'
+      - 'electron/**'
+      - 'package.json'
+      - 'tests/windows/**'
+      - '.github/workflows/instalador.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Instalador da versão atual (A)
+        shell: bash
+        run: |
+          npx electron-builder --win --publish never
+          mkdir -p e2e/a && mv release/*.exe release/*.blockmap release/latest.yml e2e/a/ && rm -rf release
+      - name: Instalador de uma versão seguinte (B), só para o teste
+        shell: bash
+        run: |
+          NEXT=$(node -p "const v=require('./package.json').version.split('.').map(Number); v[2]++; v.join('.')")
+          npm version "$NEXT" --no-git-tag-version
+          npx electron-builder --win --publish never
+          mkdir -p e2e/b && mv release/*.exe release/*.blockmap release/latest.yml e2e/b/ && rm -rf release
+          echo "NEXT=$NEXT" >> "$GITHUB_ENV"
+      - name: Instala, atualiza e fotografa
+        shell: pwsh
+        run: ./tests/windows/instalador.ps1 -A e2e/a -B e2e/b -Next $env:NEXT -Out e2e/fotos
+      - name: Fotos no log (JPEG em base64, para conferir sem baixar os artifacts)
+        if: always()
+        shell: pwsh
+        run: ./tests/windows/fotos-no-log.ps1 -Dir e2e/fotos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instalador-fotos
+          path: e2e/fotos
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instalador-teste
+          path: e2e/a/*.exe
+          retention-days: 7

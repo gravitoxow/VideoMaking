@@ -1,0 +1,243 @@
+<!doctype html>
+<!--
+  Tela de abertura do VideoMaking. Aparece antes da janela principal enquanto o app procura atualização e, se tiver
+  uma, mostra o download e a instalação (o app abre já na versão nova). O processo principal manda as etapas
+  chamando window.vmSplash({ phase, ... }); o link "Abrir agora" muda o endereço para #abrir.
+-->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>VideoMaking</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        cursor: default;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: #eef0f6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        position: relative;
+        width: 400px;
+        height: 260px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #0b0b12;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        -webkit-app-region: drag;
+        animation: enter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(6px) scale(0.98);
+        }
+      }
+      .glow {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(380px 280px at 8% -18%, rgba(109, 40, 217, 0.62), transparent 70%),
+          radial-gradient(360px 260px at 108% 118%, rgba(219, 39, 119, 0.5), transparent 70%),
+          radial-gradient(160px 120px at 50% 30%, rgba(168, 85, 247, 0.18), transparent 70%);
+      }
+      .logo {
+        position: relative;
+        margin-top: 30px;
+        width: 80px;
+        height: 80px;
+        filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+        animation: breathe 2.6s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        50% {
+          transform: scale(1.04);
+          filter: drop-shadow(0 8px 24px rgba(192, 80, 230, 0.45));
+        }
+      }
+      h1 {
+        position: relative;
+        margin: 12px 0 0;
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      h1 b {
+        background: linear-gradient(90deg, #8b5cf6, #ec4899);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .status {
+        position: relative;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        justify-content: center;
+        margin-top: 18px;
+        min-height: 19px;
+        font-size: 13.5px;
+        font-weight: 500;
+      }
+      .status .pct {
+        color: #a3abc0;
+        font-variant-numeric: tabular-nums;
+      }
+      .status .ok {
+        color: #34d399;
+      }
+      .bar {
+        position: relative;
+        margin-top: 10px;
+        width: 240px;
+        height: 4px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.09);
+        overflow: hidden;
+      }
+      .bar i {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 0;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #8b5cf6, #ec4899);
+        transition: width 0.3s ease;
+      }
+      .bar.busy i {
+        width: 34%;
+        transition: none;
+        animation: slide 1.15s ease-in-out infinite;
+      }
+      @keyframes slide {
+        from {
+          left: -34%;
+        }
+        to {
+          left: 100%;
+        }
+      }
+      .sub {
+        position: relative;
+        margin-top: 9px;
+        min-height: 15px;
+        font-size: 11.5px;
+        color: #7c849b;
+      }
+      .skip {
+        position: relative;
+        margin-top: 6px;
+        padding: 2px 6px;
+        border: 0;
+        background: none;
+        color: #a78bfa;
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        -webkit-app-region: no-drag;
+        visibility: hidden;
+      }
+      .skip:hover {
+        color: #c4b5fd;
+        text-decoration: underline;
+      }
+      .skip.on {
+        visibility: visible;
+      }
+      .ver {
+        position: absolute;
+        right: 14px;
+        bottom: 10px;
+        font-size: 10.5px;
+        color: #5d6479;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="glow"></div>
+      <img class="logo" src="assets/icon.png" alt="" />
+      <h1>Video<b>Making</b></h1>
+      <div class="status"><span id="text">Abrindo…</span><span id="pct" class="pct"></span></div>
+      <div id="bar" class="bar busy"><i></i></div>
+      <div id="sub" class="sub"></div>
+      <button id="skip" class="skip" type="button">Abrir agora e atualizar depois</button>
+      <div id="ver" class="ver"></div>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const mb = (b) => `${(b / 1048576).toFixed(b >= 10 * 1048576 ? 0 : 1).replace('.', ',')} MB`
+      const version = new URLSearchParams(location.search).get('v')
+      if (version) $('ver').textContent = `v${version}`
+
+      let downloadingSince = 0
+      let skipTimer = 0
+
+      function set(text, { pct = '', sub = '', bar = 'busy', ok = false } = {}) {
+        $('text').textContent = text
+        $('text').className = ok ? 'ok' : ''
+        $('pct').textContent = pct
+        $('sub').textContent = sub
+        const el = $('bar')
+        el.classList.toggle('busy', bar === 'busy')
+        el.firstElementChild.style.width = bar === 'busy' ? '' : `${bar}%`
+      }
+
+      window.vmSplash = (s) => {
+        if (s.phase !== 'downloading') {
+          clearTimeout(skipTimer)
+          $('skip').classList.remove('on')
+        }
+        switch (s.phase) {
+          case 'checking':
+            return set('Procurando atualizações…')
+          case 'downloading': {
+            if (!downloadingSince) {
+              downloadingSince = Date.now()
+              // download demorando: dá para abrir o app e deixar a atualização para depois
+              skipTimer = setTimeout(() => $('skip').classList.add('on'), 3000)
+            }
+            const p = Math.max(0, Math.min(100, s.percent ?? 0))
+            return set(`Baixando a versão ${s.version ?? 'nova'}`, {
+              pct: `${p}%`,
+              bar: p,
+              sub: s.total ? `${mb(s.transferred ?? 0)} de ${mb(s.total)}` : 'O app abre já na versão nova.',
+            })
+          }
+          case 'installing':
+            return set(`Instalando a versão ${s.version ?? 'nova'}…`, { bar: 100, sub: 'O VideoMaking reabre sozinho em alguns segundos.' })
+          case 'updated':
+            return set(`✓ Atualizado para a versão ${s.version}`, { bar: 100, ok: true, sub: 'Tudo pronto. Abrindo…' })
+          case 'offline':
+            return set('Sem conexão para procurar atualizações', { sub: 'Abrindo mesmo assim…' })
+          case 'opening':
+          default:
+            return set('Abrindo…')
+        }
+      }
+
+      const first = new URLSearchParams(location.search).get('fase')
+      if (first) window.vmSplash({ phase: first, version })
+
+      $('skip').addEventListener('click', () => {
+        $('skip').classList.remove('on')
+        set('Abrindo…', { sub: 'A atualização continua baixando e fica pronta para depois.' })
+        location.hash = 'abrir'
+      })
+    </script>
+  </body>
+</html>
