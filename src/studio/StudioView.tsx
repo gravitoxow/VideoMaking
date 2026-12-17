@@ -150,7 +150,7 @@ export function StudioView() {
                 <Video size={14} /> <span>Vídeo</span> <b>{videoModels.find((m) => m.id === cfg?.videoModel)?.name ?? cfg?.videoModel ?? '…'}</b>
               </button>
               <button onClick={() => setSettings(true)} data-tip="Quem gera as imagens">
-                <ImageIcon size={14} /> <span>Imagens</span> <b>{cfg?.imageProvider === 'gemini' ? 'Gemini (Google)' : 'OpenRouter'}</b>
+                <ImageIcon size={14} /> <span>Imagens</span> <b>{cfg?.imageProvider === 'gemini' ? cfg.imageModelGemini : cfg?.imageModelOpenrouter}</b>
               </button>
               <button onClick={() => setPicker('editor')} data-tip="Modelo que decide cortes e montagem">
                 <Scissors size={14} /> <span>Editor</span> <b>{nameOf(models, roles?.editor)}</b>

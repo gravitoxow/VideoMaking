@@ -57,7 +57,7 @@ export interface Shot {
   detail?: string
   error?: string
   videoModel?: string
-  thread?: {question:string;reply:string;prompt:string}[]
+  thread?: {question:string;reply:string;prompt:string;duration?:number;dialogue?:string;summary?:string}[]
   takes?: {clip:string; model?:string; cost?:number; clipAt?:number}[]
   clip?: string
   lastFrame?: string

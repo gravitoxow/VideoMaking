@@ -47,6 +47,34 @@ function PromptPreview({ p, s }: { p: Project; s: Shot }) {
 }
 
 // ---------------- 4. Shots ----------------
+function ShotChat({s}:{s:Shot}) {
+  const {busy,run}=useApi()
+  const [request,setRequest]=useState('')
+  const last=s.thread?.at(-1)
+  const patch:Partial<Shot>={}
+  if(last?.prompt.trim() && last.prompt!==s.prompt) patch.prompt=last.prompt
+  for(const key of ['summary','dialogue'] as const) {
+    if(last?.[key]!==undefined && last[key]!==s[key]) patch[key]=last[key]
+  }
+  if(last?.duration && last.duration!==s.duration) patch.duration=last.duration
+  return <details className="st-card">
+    <summary style={{cursor:'pointer'}}>Conversar com o Diretor · ajustar este plano</summary>
+    {s.thread?.map((t,i)=><div key={i}><strong>{t.question}</strong><p>{t.reply}</p></div>)}
+    {!!Object.keys(patch).length && <div>
+      {patch.duration && <p>Duração {s.duration}s → {patch.duration}s</p>}
+      {patch.dialogue!==undefined && <p>Fala · {patch.dialogue || 'Remover'}</p>}
+      {patch.summary && <p>{patch.summary}</p>}
+      {patch.prompt && <pre className="st-pre">{patch.prompt}</pre>}
+      <button className="btn" disabled={!!busy} onClick={()=>run('Aplicando','PUT','/shots/'+s.id,patch)}>Aplicar ao plano sem gerar vídeo</button>
+    </div>}
+    <textarea style={{width:'100%'}} maxLength={1200} value={request} onChange={e=>setRequest(e.target.value)} placeholder="Encurte para 8s e troque a fala por “Corre!”" />
+    <button className="btn btn--soft" disabled={!!busy||!request.trim()} onClick={async()=>{
+      await run('Consultando o Diretor','POST','/director/consult',{shotId:s.id,feedback:request.trim()})
+      if(useStudio.getState().project?.shots.find(x=>x.id===s.id)?.thread?.at(-1)?.question===request.trim())setRequest('')
+    }}>Enviar · usa créditos do Diretor</button>
+  </details>
+}
+
 function ShotCard({ p, s, i, open, setOpen }: { p: Project; s: Shot; i: number; open: boolean; setOpen: (v: boolean) => void }) {
   const { run } = useApi()
   const dialog = useStore((x) => x.dialog)
@@ -109,6 +137,7 @@ function ShotCard({ p, s, i, open, setOpen }: { p: Project; s: Shot; i: number; 
         </div>
         {open && (
           <div className="st-shot__body">
+            <ShotChat s={s} />
             {issues.length > 0 && <LintList issues={issues} />}
             {s.status === 'done' && <Notice>Este bloco já foi gerado. Pode mudar o que quiser: para valer no vídeo, use "Refazer" na etapa Vídeos (cobra de novo).</Notice>}
             <div className="st-grid">
@@ -389,14 +418,22 @@ export function BudgetCard({ p }: { p: Project }) {
 }
 
 // ---------------- 5. Imagens ----------------
-function Thumb({ p, rel, label, sub, onUpload, onGen, onClear, state, err, warn }: { p: Project; rel?: string; label: string; sub?: string; onUpload: (d: string) => void; onGen: () => void; onClear?: () => void; state?: string; err?: string; warn?: string }) {
+function Thumb({ p, rel, label, sub, editPath, onUpload, onGen, onClear, state, err, warn }: { p: Project; rel?: string; label: string; sub?: string; editPath:string; onUpload: (d: string) => void; onGen: () => void; onClear?: () => void; state?: string; err?: string; warn?: string }) {
   const inp = useRef<HTMLInputElement>(null)
-  const { busy } = useApi()
+  const { busy,run } = useApi()
+  const [change,setChange]=useState('')
+  const cost=useStudio(x=>x.settings?.imageCostUsd)
   return (
     <div className={`st-img ${state === 'running' ? 'running' : ''}`}>
       <div className="st-img__pic">{rel ? <img src={fileUrl(p, rel)} alt={label} /> : <span>{state === 'running' ? 'Gerando…' : 'sem imagem'}</span>}</div>
       <strong>{label}</strong>
       {sub && <small>{sub}</small>}
+      {rel && <details key={rel} style={{width:'100%'}}>
+        <summary style={{cursor:'pointer'}}>Ajustar imagem</summary>
+        <textarea style={{width:'100%'}} maxLength={1200} placeholder="Mude só a cor da camisa para azul" value={change} onChange={e=>setChange(e.target.value)} />
+        <small>Usa a imagem atual e substitui só este item.</small>
+        <button className="btn btn--sm" disabled={!!busy||!p.budget.approvedAt||!change.trim()} onClick={()=>run('Ajustando imagem','POST',editPath,{change:change.trim()})}>Aplicar · {cost!=null?usd(cost):'usa créditos'}</button>
+      </details>}
       {warn && <small className="st-warn">⚠ {warn}</small>}
       {err && <small className="bad">{err}</small>}
       <div className="st-actions">
@@ -467,7 +504,7 @@ export function ImagesStage({ p }: { p: Project }) {
           <div className="st-imgs">
           {refs.map((r: Ref) => (
             <Thumb key={r.code} p={p} rel={r.image} label={`${r.code} · ${r.name}`} sub={r.kind === 'character' ? 'personagem' : r.kind === 'location' ? 'cenário' : 'objeto'} state={r.status} err={r.status === 'error' ? r.error : undefined} warn={r.imageOutdated ? 'a descrição mudou: refaça a imagem' : undefined}
-              onUpload={(d) => run('Enviando', 'POST', `/refs/${r.code}/upload`, { as: 'image', dataUrl: d })} onGen={() => run('Gerando imagem', 'POST', `/refs/${r.code}/generate`)} onClear={() => run('Removendo', 'POST', `/refs/${r.code}/clear`)} />
+              editPath={'/refs/'+r.code+'/generate'} onUpload={(d) => run('Enviando', 'POST', `/refs/${r.code}/upload`, { as: 'image', dataUrl: d })} onGen={() => run('Gerando imagem', 'POST', `/refs/${r.code}/generate`)} onClear={() => run('Removendo', 'POST', `/refs/${r.code}/clear`)} />
           ))}
         </div></section>:null})}
       </div>
@@ -478,7 +515,7 @@ export function ImagesStage({ p }: { p: Project }) {
           <div className="st-imgs">
             {starts.map(({ s, i }) => (
               <Thumb key={s.id} p={p} rel={s.startFrame} label={`Bloco ${i + 1}`} sub={s.title} state={s.startStatus} err={s.startStatus === 'error' ? s.error : undefined}
-                onUpload={(d) => run('Enviando', 'POST', `/shots/${s.id}/upload-start`, { dataUrl: d })} onGen={() => run('Gerando quadro', 'POST', `/shots/${s.id}/start-frame`)} />
+                editPath={'/shots/'+s.id+'/start-frame'} onUpload={(d) => run('Enviando', 'POST', `/shots/${s.id}/upload-start`, { dataUrl: d })} onGen={() => run('Gerando quadro', 'POST', `/shots/${s.id}/start-frame`)} />
             ))}
           </div>
         </div>

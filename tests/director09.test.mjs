@@ -240,4 +240,23 @@ test('0.9.0 recupera lote oculto uma vez, preserva centavos e conclui com IA e b
   assert.equal(result.estimate.missingRefs, 0)
   assert.equal(result.estimate.missingStarts, 3)
   assert.equal(calls.length, before + 4)
+  assert.match(JSON.stringify(calls.at(-2)), /character sheet.*front view.*side profile.*close-up/)
+  const {planShot}=await import('../tools/studio/runner.mjs')
+  const shot=result.shots[0]
+  for(const frameMode of ['start_image','prev_last','none']){
+    const plan=planShot(result,{...shot,frameMode,prompt:'[[REF0]] moves'},findModel('alibaba/happywan'))
+    assert.equal(plan.sent.length,frameMode==='none'?2:0)
+    if(frameMode!=='none') assert.doesNotMatch(plan.prompt,/Image 1/)
+  }
+  replies.push({message:{images:[{image_url:{url:'data:image/png;base64,iVBORw0KGgo='}}]}})
+  const edited=await api(base+'/refs/REF0/generate',{change:'Camisa azul'})
+  assert.match(JSON.stringify(calls.at(-1)),/Camisa azul/)
+  assert.match(JSON.stringify(calls.at(-1)),/data:image/)
+  assert.equal(edited.refs[1].image,result.refs[1].image)
+  replies.push({message:{content:JSON.stringify({reply:'Encurtei',duration:5,dialogue:'Oi',prompt:'She says "Oi"'})}})
+  const proposal=(await api(base+'/director/consult',{shotId:shot.id,feedback:'Encurte e diga Oi'})).project.shots[0]
+  assert.equal(proposal.duration,shot.duration)
+  const applied=await api(base+'/shots/'+shot.id,proposal.thread.at(-1),'PUT')
+  assert.equal(applied.shots[0].duration,5)
+  assert.equal(applied.shots[0].dialogue,'Oi')
 })

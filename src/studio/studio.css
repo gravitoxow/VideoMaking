@@ -110,7 +110,7 @@
 .st-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .st-img { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 10px; background: var(--bg-2); }
 .st-img__pic { aspect-ratio: 1; border-radius: 8px; background: var(--card-2); display: grid; place-items: center; overflow: hidden; color: var(--dim); font-size: var(--fs-xs); }
-.st-img__pic img { width: 100%; height: 100%; object-fit: cover; }
+.st-img__pic img { width: 100%; height: 100%; object-fit: contain; }
 .st-img small { color: var(--dim); font-size: var(--fs-xs); }
 
 .st-vids { display: flex; flex-direction: column; gap: 10px; }
