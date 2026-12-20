@@ -2,7 +2,7 @@
 import { config } from '../core.mjs'
 import { reserve, commitReservation, settleSpend, markReservationUncertain, releaseReservation } from '../spend.mjs'
 
-export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 6000, billing, images = 0 }) {
+export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 6000, planning=false, billing, images = 0 }) {
   const c = config()
   if (!c.apiKey) throw new Error('Chave da OpenRouter não configurada. Salve a chave nas Configurações do app.')
   const msgs = messages ?? [
@@ -21,7 +21,7 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
       signal: AbortSignal.timeout(180000),
       body: JSON.stringify({
         model,
-        ...(cache.data.find((m) => m.id === model)?.reasoning ? { reasoning: { effort: 'low' } } : {}),
+        ...(cache.data.find((m) => m.id === model)?.reasoning ? { reasoning: planning && /^deepseek\//i.test(model) ? {enabled:false} : { effort: 'low' } } : {}),
         messages: msgs,
         temperature,
         max_tokens: maxTokens,
@@ -53,10 +53,10 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
   commitReservation(key, key)
   if (known) settleSpend(key, cost)
   billing?.record(cost, key, !known)
-  return completion(j, model, cost)
+  return completion(j, model, cost, planning)
 }
 
-export function completion(j, model, cost) {
+export function completion(j, model, cost, planning=false) {
   const c = j?.choices?.[0]
   const finish = [c?.finish_reason, c?.native_finish_reason].filter(Boolean).join(' ').toLowerCase()
   const content = c?.message?.content
@@ -75,7 +75,11 @@ export function completion(j, model, cost) {
   if (j?.error || c?.error || finish.includes('error'))
     fail('falha do provedor ' + (j?.error?.code ?? c?.error?.code ?? '') + '. Confira a atividade antes de retomar.')
   if (c?.message?.refusal || /filter|safety|refusal|blocked/.test(finish)) fail('resposta bloqueada pelo provedor. Revise o conteúdo do roteiro.')
-  if (/length|max_tokens|max_output_tokens/.test(finish)) fail('limite de tokens atingido. Use lotes menores ou outro modelo.')
+  if (/length|max_tokens|max_output_tokens/.test(finish)){
+    if(planning && text && completeShots(text).length)return {text,cost,truncated:true}
+    const thinking=Number(j?.usage?.completion_tokens_details?.reasoning_tokens)||0
+    throw Object.assign(new Error('Diretor ('+model+'): limite de tokens atingido.'+(thinking?' '+thinking+' tokens usados em raciocínio.':'')+(planning?' Nenhum plano completo. A próxima tentativa pedirá um plano.':' Reduza o pedido.')),{cost,limit:true})
+  }
   if (!text)
     fail(
       c?.message?.reasoning || j?.usage?.completion_tokens_details?.reasoning_tokens
@@ -111,9 +115,41 @@ export function parseJson(text) {
   return JSON.parse(t)
 }
 
+// Aproveite somente objetos inteiros da lista inicial. Nunca complete strings
+// nem invente campos quando o provedor interromper o JSON.
+export function completeShots(text) {
+  const match = text.trim().replace(/^```(?:json)?\s*/i,'').match(/^(?:\{\s*"shots"\s*:\s*)?\[([\s\S]*)$/)
+  if(!match)return []
+  const shots=[]
+  let source=match[1].trimStart()
+  while(source.startsWith('{') && shots.length<12){
+    let depth=0, quoted=false, escaped=false, end=-1
+    for(let i=0;i<source.length;i++){
+      const c=source[i]
+      if(escaped){escaped=false;continue}
+      if(quoted && c==='\\'){escaped=true;continue}
+      if(c==='"')quoted=!quoted
+      if(quoted)continue
+      if(c==='{')depth++
+      if(c==='}' && --depth===0){end=i;break}
+    }
+    if(end<0)break
+    try{
+      const item=JSON.parse(source.slice(0,end+1))
+      if(typeof item.prompt!=='string'||!item.prompt.trim()||!(Number(item.duration)>0))break
+      shots.push(item)
+    }catch{break}
+    source=source.slice(end+1).trimStart()
+    if(!source.startsWith(','))break
+    source=source.slice(1).trimStart()
+  }
+  return shots
+}
+
 // Uma única tentativa. Nunca pagar novamente para reparar JSON.
 export async function chatJson(opts) {
   const r = await chat(opts)
+  if(r.truncated)return {cost:r.cost,data:{shots:completeShots(r.text),more:true,notes:"Resposta cortada. Planos completos recuperados. Continue para pedir o próximo trecho."}}
   try {
     return { data: parseJson(r.text), cost: r.cost }
   } catch {
@@ -156,6 +192,7 @@ export async function listTextModels(force = false) {
       name: m.name,
       priced: ['prompt', 'completion'].every((k) => m.pricing?.[k] != null && Number.isFinite(Number(m.pricing[k])) && Number(m.pricing[k]) >= 0),
       vision: m.architecture?.input_modalities?.includes('image'),
+      outputLimit: Number(m.top_provider?.max_completion_tokens)||null,
       reasoning: m.supported_parameters?.includes('reasoning'),
       created: m.created ?? 0,
       promptPrice: Number(m.pricing?.prompt ?? 0) * 1e6,

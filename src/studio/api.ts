@@ -58,7 +58,7 @@ export interface Shot {
   detail?: string
   error?: string
   videoModel?: string
-  thread?: { question: string; reply: string; prompt: string; duration?: number; dialogue?: string; summary?: string }[]
+  thread?: { model?: string; question: string; reply: string; prompt: string; duration?: number; dialogue?: string; summary?: string }[]
   takes?: { clip: string; model?: string; cost?: number; clipAt?: number }[]
   clip?: string
   lastFrame?: string
@@ -97,6 +97,9 @@ export interface Project {
   recovered?: boolean
   memory?: string
   planningLimit?: number
+  sequenceThread?: { question: string; reply: string; model: string; applied?: boolean; changes: { n: number; patch: Partial<Shot> }[] }[]
+  canApplySequence?: boolean
+  canUndoSequence?: boolean
   continuation?: { feedback: string }
   pendingPlan?: { shots: Shot[] }
   quotes: Record<string, { price: number | null; options: { id: string; cost: number; resolution: string }[] }>
@@ -117,7 +120,7 @@ export interface Project {
     reviewEach: boolean
     firstApproved?: boolean
   }
-  spendLog: { at: number; kind: string; usd: number; what: string }[]
+  spendLog: { model?: string; stage?: string; estimated?: boolean; at: number; kind: string; usd: number; what: string }[]
   run: { state: 'idle' | 'running' | 'paused' | 'review' | 'error' | 'done'; detail: string; task?: 'images' | 'videos'; updatedAt: number }
   publish: {
     youtubeTitle: string

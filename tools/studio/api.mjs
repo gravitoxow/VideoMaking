@@ -1,5 +1,5 @@
 // API HTTP do Estúdio (usada pelo app React). Só aceita conexões do próprio computador.
-import { batchData, fingerprint, recoverPlan, offers, restore, splitTime } from './plans.mjs'
+import { directFrame, batchData, fingerprint, recoverPlan, offers, restore, splitTime } from './plans.mjs'
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { writeEnvValue } from '../core.mjs'
@@ -62,11 +62,20 @@ function describeProject(p) {
   const images = missingRefs * s.imageCostUsd + missingStarts * frameSettings(s).imageCostUsd
   const byKind = {}
   for (const e of p.spendLog) byKind[e.kind] = (byKind[e.kind] ?? 0) + (e.usd ?? 0)
+  // Em versões anteriores só o vídeo tinha modelo persistido por pedido.
+  const legacyModels=new Map()
+  for(const sh of p.shots)for(const take of [sh,...(sh.takes??[])]){
+    if(take.jobId&&take.model)legacyModels.set('shot-'+sh.id+'-'+take.jobId,take.model)
+  }
   const already = spent(p)
   // sugestão de orçamento: o que já foi gasto + o que falta + 15% de folga (refazer um bloco ou outro)
   const suggested = Math.max(1, Math.ceil((already + (planned + images) * 1.15) * 2) / 2)
   return {
     ...p, quotes,
+    spendLog:p.spendLog.map(e=>e.model||!legacyModels.has(e.key)?e:{...e,model:legacyModels.get(e.key)}),
+    sequenceUndo:undefined,
+    canUndoSequence:!!p.sequenceUndo && p.sequenceUndo.hash===fingerprint(p,spec?.id,''),
+    canApplySequence:!!p.sequenceThread?.at(-1)?.changes?.length && !p.sequenceThread.at(-1).applied && p.sequenceThread.at(-1).hash===fingerprint(p,spec?.id,''),
     spent: already,
     remaining: p.budget.limit ? remaining(p) : 0,
     active: isActive(p.id),
@@ -110,9 +119,9 @@ async function directorAction(id, action, body) {
   const roles = resolveRoles(models, getSettings())
   const spec = currentSpec()
   const st = { ...getSettings(), model: roles[ROLE_OF[action] ?? 'fast'], spec }
-  if (action==='inspect' && !models.some(m=>m.id===st.model && m.vision)) throw new Error('Selecione um Diretor rápido que aceite imagens.')
+  if (action==='inspect' && !models.some(m=>m.id===st.model && m.vision)) throw new Error('Selecione um Diretor principal que aceite imagens.')
   const fb = str(body.feedback ?? (action==='shots' ? p.continuation?.feedback : ''), 20000)
-  const what = { consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: roteiro', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
+  const what = { sequence:'Conversa sobre planos', resolve:'Correção de alertas', consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: roteiro', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
   if (!what) throw new Error(`ação desconhecida: ${action}`)
   st.billing = {
     check(cost) {
@@ -123,17 +132,35 @@ async function directorAction(id, action, body) {
         throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou edite os planos manualmente.')
     },
     record(cost,key,estimated) {
-      patchProject(id,q=>addSpend(q,'llm',cost,what+(estimated?' (reserva estimada)':''),{key}))
+      patchProject(id,q=>addSpend(q,'llm',cost,what+(estimated?' (reserva estimada)':''),{key,model:st.model,stage:action,estimated}))
     }
   }
   switch (action) {
+    case 'sequence':
+    case 'resolve': {
+      if(!p.shots.length || p.pendingPlan)throw new Error('Revise os planos antes de consultar a sequência.')
+      const problems=[...lintShots(p,spec,x=>x.videoModel?findModel(x.videoModel):spec),...(p.reviewNotes?.issues??[])]
+      const auto=action==='resolve'
+      if(auto&&!problems.length)throw new Error('Nenhum alerta para resolver.')
+      const question=auto?'Corrija todos os pontos de atenção possíveis com mudanças mínimas nos planos. Preserve a história, o estilo e a duração total.':fb.trim()
+      if(!question)throw new Error('Escreva sua pergunta sobre os planos.')
+      const hash=fingerprint(p,spec?.id,'')
+      const answer=await director.sequence(p,st,question,problems)
+      patchProject(id,q=>{
+        if(hash!==fingerprint(q,currentSpec()?.id,''))throw new Error('Os planos mudaram. Proposta descartada.')
+        const entry={question,reply:answer.reply,model:st.model,hash,changes:answer.changes}
+        q.sequenceThread=[...(q.sequenceThread??[]),entry].slice(-8)
+        if(auto&&entry.changes.length)applySequence(q,entry)
+      })
+      return {}
+    }
     case 'consult':
     case 'inspect': {
       const sh = shotOf(p,body.shotId)
       const answer = await director.consult(p,{...st,spec:sh.videoModel ? findModel(sh.videoModel) : spec},sh,fb,action==='inspect')
       patchProject(id,q=>{
         const s=shotOf(q,sh.id)
-        s.thread=[...(s.thread??[]),{question:fb || 'Avaliar o clipe',...answer}].slice(-12)
+        s.thread=[...(s.thread??[]),{question:fb || 'Avaliar o clipe',model:st.model,...answer}].slice(-12)
         if(action==='inspect') s.analysis=answer.reply
       })
       return {}
@@ -208,9 +235,22 @@ async function directorAction(id, action, body) {
       if (p.pendingPlan) throw new Error('Revise o lote salvo antes de gerar outro.')
       const hash=fingerprint(p,spec?.id,fb)
       const keep=p.shots.filter(x=>p.continuation || x.status==='done' || x.jobId || x.uncertain || x.clip || x.origin==='manual' || x.startFrame)
-      const r=await director.shots(p,st,{feedback:fb,keep:keep.map(compact),batch:6,spec})
+      const info=models.find(m=>m.id===st.model)
+      const target=info?.reasoning || /^deepseek\//i.test(st.model)?2:4
+      const batch=p.smallBatch===st.model?1:Math.min(target,Math.max(1,Math.floor((info?.outputLimit||6500)/1300)))
+      let r
+      try {
+        r=await director.shots(p,{...st,outputLimit:info?.outputLimit},{feedback:fb,keep:keep.map(compact),batch,spec})
+      } catch(err) {
+        if(err.limit)patchProject(id,q=>{q.smallBatch=st.model})
+        throw err
+      }
       const data=batchData(r.data)
-      const fresh=data.shots.map(x=>({...normShot(x,p,spec),origin:'director'}))
+      const fresh=[]
+      for(const x of data.shots){
+        const shot={...normShot(x,p,spec),origin:'director'}
+        fresh.push(directFrame(shot,[...keep,...fresh],spec))
+      }
       const key=x=>String(x??'').trim().toLowerCase().replace(/\s+/g,' ')
       const prompts=new Set(keep.map(x=>key(x.prompt)))
       const summaries=new Set(keep.map(x=>key(x.summary)).filter(Boolean))
@@ -222,6 +262,7 @@ async function directorAction(id, action, body) {
       }
       patchProject(id,q=>{
         if(fingerprint(q,spec?.id,fb)!==hash) throw new Error('O projeto mudou durante o planejamento. Os planos atuais foram preservados.')
+        delete q.smallBatch
         q.shots=[...keep,...fresh]
         q.continuation=data.more ? {feedback:fb} : undefined
         q.shotNotes=str(data.notes || '',2000)
@@ -309,6 +350,35 @@ function cleanShotPatch(body, p, spec) {
     else out[k] = str(v, k === 'prompt' ? 6000 : 1000)
   }
   return out
+}
+
+function applySequence(p,entry){
+  const spec=currentSpec()
+  if(!entry?.changes?.length || entry.applied || entry.hash!==fingerprint(p,spec?.id,''))throw new Error('A sequência mudou. Peça uma nova proposta.')
+  const before=structuredClone(p.shots)
+  const seen=new Set()
+  for(const {n,patch} of entry.changes){
+    const s=p.shots[n-1]
+    if(!s || seen.has(n) || s.status==='running' || (s.jobId&&s.status!=='done'&&!s.jobFailed))throw new Error('Plano duplicado ou em produção. Sequência preservada.')
+    seen.add(n)
+    if(patch.dialogue!==undefined && patch.dialogue!==s.dialogue && !patch.prompt)throw new Error('A nova fala precisa de um prompt atualizado.')
+    const model=s.videoModel?findModel(s.videoModel):spec
+    if([...(patch.refs??[]),...(patch.startImage?.refs??[])].some(code=>!p.refs.some(r=>r.code===code)))throw new Error('O Diretor sugeriu referências fora da Bíblia. Planos preservados.')
+    const changes=cleanShotPatch(patch,p,model)
+    if(s.startFrame && ((changes.frameMode&&changes.frameMode!==s.frameMode)||changes.startImage))throw new Error('O plano '+n+' já tem quadro inicial. Ajuste a imagem em Imagens.')
+    if(changes.duration)changes.prompt=rescaleTimings(changes.prompt??s.prompt,changes.prompt?patch.duration:s.duration,changes.duration)
+    Object.assign(s,changes)
+    if(s.clip && Object.keys(changes).some(k=>AFFECTS_VIDEO.includes(k)))s.edited=true
+  }
+  for(let i=0;i<p.shots.length;i++){
+    const s=p.shots[i]
+    if(seen.has(i+1)&&!s.startFrame)directFrame(s,p.shots.slice(0,i),s.videoModel?findModel(s.videoModel):spec)
+  }
+  p.sequenceUndo={shots:before,reviewNotes:p.reviewNotes,approved:!!p.approved.shots,hash:fingerprint(p,spec?.id,'')}
+  p.approved.shots=false
+  const outstanding=p.reviewNotes?.issues?.filter(x=>!seen.has(x.shot))??[]
+  p.reviewNotes=outstanding.length?{issues:outstanding,summary:'Confira os alertas restantes.'}:[]
+  entry.applied=true
 }
 
 function cleanIdea(b) {
@@ -474,6 +544,15 @@ export async function handle(req, res, url) {
   const path = url.pathname.replace(/^\/local-api\/studio\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
   const m = req.method
   try {
+    if(path[0]==='exchange' && m==='GET'){
+      try{
+        const response=await fetch('https://api.bcb.gov.br/dados/serie/bcdata.sgs.1/dados/ultimos/1?formato=json',{signal:AbortSignal.timeout(5000)})
+        const [row]=await response.json()
+        const rate=Number(row.valor)
+        if(response.ok&&Number.isFinite(rate)&&rate>0&&typeof row.data==='string')return json(res,200,{rate,date:row.data})
+      }catch{}
+      return json(res,503,{error:'Cotação indisponível. Informe o valor do dólar manualmente.'})
+    }
     if (path[0] === 'settings') {
       if (m === 'POST') {
         const b = await readBody(req)
@@ -558,6 +637,17 @@ export async function handle(req, res, url) {
         if (body.editPlan && typeof body.editPlan === 'object') p.editPlan = normalizeEditPlan(body.editPlan, p.shots).plan
         if (body.dismissStale && typeof body.dismissStale === 'string') p.stale = { ...p.stale, [body.dismissStale]: undefined }
       })
+    } else if (sub==='sequence' && m==='POST'){
+      busy()
+      patchProject(id,p=>{
+        if(path[3]==='apply')return applySequence(p,p.sequenceThread?.at(-1))
+        const undo=p.sequenceUndo
+        if(path[3]!=='undo'||!undo||undo.hash!==fingerprint(p,currentSpec()?.id,''))throw new Error('A sequência já mudou. Não é possível desfazer sem perder outras edições.')
+        p.shots=undo.shots
+        p.reviewNotes=undo.reviewNotes
+        p.approved.shots=undo.approved
+        delete p.sequenceUndo
+      })
     } else if (sub === 'director' && m === 'POST') {
       busy()
       const out = await runOp(id, path[3] === 'editPlan' ? 'Editor pensando' : 'Diretor trabalhando', () => directorAction(id, path[3], body))
@@ -614,12 +704,14 @@ export async function handle(req, res, url) {
           for (const s of p.shots) s.refs = s.refs.filter((c) => c !== code)
         })
       } else if (code && act === 'upload' && m === 'POST') {
+        busy()
         const as = body.as === 'base' ? 'baseImage' : 'image'
         refOf(loadProject(id), code)
         const rel = saveDataUrl(id, 'assets', `${code}-${as}-${Date.now().toString(36)}`, body.dataUrl)
         patchProject(id, (p) => {
           const r = refOf(p, code)
           r[as] = rel
+          if(as==='base'&&r.image)r.imageOutdated=true
           if (as === 'image') Object.assign(r, { imageOutdated: false, status: 'done', error: '' })
         })
       } else if (code && act === 'generate' && m === 'POST') {

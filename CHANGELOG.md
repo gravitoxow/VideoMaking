@@ -1,5 +1,11 @@
 # Novidades do VideoMaking
 
+## 0.11.0 · Diretor e relatório do curta
+- Em Planos, converse com o Diretor principal sobre uma cena ou sobre a sequência inteira. Corrija alertas de uma vez e desfaça o ajuste se necessário.
+- O planejamento adapta os lotes ao modelo, recupera planos completos de respostas cortadas e evita usar o último quadro após uma mudança de cena.
+- A foto da Bíblia acompanha a geração e o ajuste da ficha e dos quadros iniciais em que o personagem aparece.
+- Depois de montar o filme, confira o custo em dólares, a conversão em reais e os modelos por etapa em Edição.
+
 ## 0.10.1 · Identidade no Windows e exclusão de projetos
 - O ícone, os atalhos, a tela de abertura e o instalador agora seguem o visual grafite e laranja do Estúdio.
 - Ao excluir um projeto, o app tenta novamente se o Windows estiver usando a pasta. Se algum arquivo continuar ocupado, a biblioteca retoma a limpeza ao reabrir.

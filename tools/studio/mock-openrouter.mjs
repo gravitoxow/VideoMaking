@@ -84,6 +84,7 @@ export const mock = createServer(async (req, res) => {
         out = JSON.stringify({ shots: list, notes: 'lote', more: have + n < total })
       }
     }
+    else if (pick(/consultar a sequência inteira/)) out=JSON.stringify({reply:'Ajustei a sequência.',changes:[{n:2,patch:{summary:'A luz muda.'}}]})
     else if (pick(/auditar a shot list/)) out = JSON.stringify({ ok: false, issues: [{ shot: 3, severity: 'media', problem: 'Três blocos encadeados.', fix: 'Reancorar com start_image.' }], summary: 'Quase lá.' })
     else if (pick(/você agora é o EDITOR/)) out = JSON.stringify({ clips: [{ shot: 1, from: 0, to: null, transition: 'cut' }, { shot: 2, from: 0, to: null, transition: 'cut' }, { shot: 3, from: 0, to: null, transition: 'fade', transitionSec: 0.5 }], titleCard: { text: 'A Última Luz', sub: 'um curta feito com IA', seconds: 2 }, endCard: { text: 'Fim', sub: '', seconds: 2 }, fade: 0.5, music: { mood: 'piano suave', volume: 0.2 }, notes: 'Cortes secos na continuidade.' })
     else if (pick(/pacote de lançamento/)) out = '```json\n' + JSON.stringify(PUBLISH) + '\n```'

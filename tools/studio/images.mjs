@@ -30,7 +30,9 @@ export async function generateImage({ prompt, refPaths = [], aspect = '16:9', se
   if(!google && !imageCatalog().some(m=>m.id===settings.imageModelOpenrouter)) await refreshImages().catch(()=>{})
   const model = !google && imageCatalog().find(m=>m.id===settings.imageModelOpenrouter)
   if (model && refs.length && !model.references) throw new Error('Este modelo só aceita texto. Escolha um modelo com referências em Imagens.')
-  const key=reserve({usd:settings.imageCostUsd,model:google?settings.imageModelGemini:settings.imageModelOpenrouter,source:'studio-image'})
+  const modelId=google?settings.imageModelGemini:settings.imageModelOpenrouter
+  const stage=label.startsWith('Quadro')?'frame':label.startsWith('Thumbnail')?'thumb':'element'
+  const key=reserve({usd:settings.imageCostUsd,model:modelId,source:'studio-image'})
   let result
   try {
     result=await (google ? viaGemini(prompt,refs,aspect,settings) : viaOpenRouter(prompt,refs,aspect,settings))
@@ -38,14 +40,14 @@ export async function generateImage({ prompt, refPaths = [], aspect = '16:9', se
     if(error.rejected) releaseReservation(key)
     else {
       markReservationUncertain(key,'Imagem sem confirmação')
-      patchProject(projectId,q=>addSpend(q,'image',settings.imageCostUsd,label+' (reserva estimada)',{key}))
+      patchProject(projectId,q=>addSpend(q,'image',settings.imageCostUsd,label+' (reserva estimada)',{key,model:modelId,stage,estimated:true}))
     }
     throw error
   }
   const usd=Number.isFinite(result.cost)&&result.cost>=0 ? result.cost : settings.imageCostUsd
   commitReservation(key,key)
   settleSpend(key,usd)
-  patchProject(projectId,q=>addSpend(q,'image',usd,label,{key}))
+  patchProject(projectId,q=>addSpend(q,'image',usd,label,{key,model:modelId,stage,estimated:!(Number.isFinite(result.cost)&&result.cost>=0)}))
   return result
 }
 
@@ -94,7 +96,7 @@ export function refPromptFor(r, p) {
   const look = p.style.look ? ` Overall look: ${p.style.look}.` : ''
   const base = r.imagePrompt || `${r.name}. ${r.lock}`
   if (r.kind === 'character')
-    return `${base}${look} Mandatory character sheet overriding any earlier framing instructions: three side-by-side views of the same adult character, full-body front view, full-body side profile and facial close-up. Identical face, hair, outfit and proportions, evenly lit, neutral plain background, no text, no watermark, no other people.${r.baseImage ? ' Keep exactly the same face and identity as the attached photo.' : ''}`
+    return `${r.baseImage?'IDENTITY PRIORITY: Reference image 1 is the only source of facial identity. Reproduce the actual person in all three views. Match eye spacing, face shape, nose, mouth, complexion and distinctive traits. Ignore conflicting face details in the brief. Use text for wardrobe, pose and style only. ':''}${base}${look} Mandatory character sheet overriding any earlier framing instructions: three side-by-side views of the same adult character, full-body front view, full-body side profile and facial close-up. Identical face, hair, outfit and proportions, evenly lit, neutral plain background, no text, no watermark, no other people.${r.baseImage ? ' Keep exactly the same face and identity as the attached photo.' : ''}`
   if (r.kind === 'location') return `${base}${look} Empty establishing view with no people, clear composition, no text, no signs, no watermark.`
   return `${base}${look} Single object, centered, isolated on a neutral plain background, no text, no logos, no watermark.`
 }

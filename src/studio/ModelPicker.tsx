@@ -347,7 +347,7 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
 type TextFieldId = 'directorFast' | 'directorSmart' | 'editorModel'
 const textTasks: Record<TextFieldId, string> = {
   directorFast: 'Ideias, revisões e textos de publicação.',
-  directorSmart: 'Roteiro, Bíblia visual e planejamento das cenas.',
+  directorSmart: 'Roteiro, Bíblia visual, planos e conversas sobre as cenas.',
   editorModel: 'Ordem dos planos, cortes, transições e cartelas.',
 }
 const textCost = (m: TextModel) => (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6

@@ -89,7 +89,10 @@ export async function genRefImage(id, code, change = '') {
   try {
     if (change && !r.image) throw new Error('Imagem original indisponível.')
     const aspect = r.kind === 'character' ? '16:9' : r.kind === 'location' ? p.idea.aspect : '1:1'
-    const img = await generateImage({ projectId:id,label:'Imagem '+code, prompt: change ? editPrompt(change) : refPromptFor(r, p), refPaths: change ? [abs(id,r.image)] : r.baseImage ? [abs(id, r.baseImage)] : [], aspect, settings: s })
+    const face=r.kind==='character'&&r.baseImage
+    const prompt=change ? editPrompt(change)+(face?' Image 1 is the source to edit. Image 2 is the authoritative face reference. Match that person exactly in every view, overriding any conflicting facial features of image 1.':'') : refPromptFor(r,p)
+    const refPaths=[...(change?[abs(id,r.image)]:[]),...(r.baseImage?[abs(id,r.baseImage)]:[])]
+    const img=await generateImage({projectId:id,label:'Imagem '+code,prompt,refPaths,aspect,settings:s})
     const rel = saveAsset(id, 'assets', `${code}-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       const x = q.refs.find((y) => y.code === code)
@@ -131,17 +134,25 @@ export async function genStartFrame(id, shotId, change = '') {
   const p = loadProject(id)
   const sh = p.shots.find((x) => x.id === shotId)
   if (!sh) throw new Error('Bloco não encontrado (recarregue a página).')
+  const spec=findModel(sh.videoModel||getSettings().videoModel)
+  if(spec&&!spec.frames?.includes('first_frame'))throw new Error('Este modelo não usa quadro inicial. Em Planos, selecione Só referências ou troque o modelo de vídeo.')
   const s = frameSettings(getSettings())
   assertBudget(p, s.imageCostUsd)
   const wanted = [...new Set([...(sh.startImage?.refs?.length ? sh.startImage.refs : sh.refs),
-    ...sh.refs.filter(code=>p.refs.some(r=>r.code===code && ['location','prop'].includes(r.kind)))])]
+    ...sh.refs.filter(code=>p.refs.some(r=>r.code===code && (['location','prop'].includes(r.kind)||r.baseImage)))])]
   const refs = numbered(wanted, p)
   const missing = wanted.filter((c) => !refs.some((r) => r.code === c))
   if (change && !sh.startFrame) throw new Error('Quadro original indisponível.')
   if (!change && missing.length) throw new Error(`Faltam as imagens de referência: ${missing.join(', ')}. Gere as imagens antes.`)
   setItem(id, 'shot', shotId, { startStatus: 'running', error: '' })
   try {
-    const img = await generateImage({ projectId:id,label:'Quadro inicial: '+sh.title, prompt: change ? editPrompt(change) : startFramePrompt(sh, refs, p), refPaths: change ? [abs(id,sh.startFrame)] : refs.map((r) => abs(id, r.image)), aspect: p.idea.aspect, settings: s })
+    const refPaths=change?[abs(id,sh.startFrame)]:refs.map(r=>abs(id,r.image))
+    let prompt=change?editPrompt(change):startFramePrompt(sh,refs,p)
+    for(const r of refs.filter(x=>x.kind==='character'&&x.baseImage)){
+      const n=refPaths.push(abs(id,r.baseImage))
+      prompt+='\nImage '+n+' is the authoritative face photo of '+r.name+'. Match this identity over any conflicting text or character sheet. Use only facial features from this photo, never its pose, background or clothing.'
+    }
+    const img=await generateImage({projectId:id,label:'Quadro inicial: '+sh.title,prompt,refPaths,aspect:p.idea.aspect,settings:s})
     const rel = saveAsset(id, 'frames', `${shotId}-start-${Date.now().toString(36)}.${img.ext}`, img.buffer)
     patchProject(id, (q) => {
       Object.assign(q.shots.find((x) => x.id === shotId), { startFrame: rel, startStatus: 'done', error: '' })
@@ -205,6 +216,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   let jobId = redo || sh.jobFailed ? null : sh.jobId
   if (!jobId) {
     const warnings = [...fitted.warnings]
+    if (spec&&!spec.frames?.includes('first_frame')&&sh.frameMode!=='none')throw fail('Modelo incompatível com quadro inicial. Selecione Só referências em Planos.')
     if (sh.frameMode === 'prev_last') {
       const prev = p.shots[order - 1]
       if (!prev || prev.status !== 'done' || !prev.lastFrame) throw fail(`O bloco ${order + 1} usa o último quadro do anterior, mas o bloco anterior ainda não foi gerado.`)
@@ -250,7 +262,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
     patchProject(id, (q) => {
       const x = q.shots.find((y) => y.id === shotId)
       Object.assign(x, { jobId, cost: null, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model, resolution: res })
-      if (r.job) addSpend(q, 'video', est, `Bloco ${order + 1}: ${sh.title}`, { key: `shot-${shotId}-${jobId}` })
+      if (r.job) addSpend(q, 'video', est, `Bloco ${order + 1}: ${sh.title}`, { key: `shot-${shotId}-${jobId}`,model,stage:'video',estimated:true })
     })
   } else {
     setItem(id, 'shot', shotId, { status: 'running', error: '', detail: 'retomando' })

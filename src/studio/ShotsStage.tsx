@@ -82,10 +82,130 @@ function PromptPreview({ p, s }: { p: Project; s: Shot }) {
   )
 }
 
+function SequenceChat({ p, alerts }: { p: Project; alerts: number }) {
+  const { busy, run } = useApi()
+  const model = useStudio((s) => s.roles?.smart)
+  const [request, write] = useState('')
+  const [open, toggle] = useState(false)
+  const log = useRef<HTMLDivElement>(null)
+  const thread = p.sequenceThread ?? []
+  const last = thread.at(-1)
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [open, last?.reply, thread.length])
+  async function send(resolve: boolean) {
+    toggle(true)
+    if (
+      await run(resolve ? 'Corrigindo alertas' : 'Consultando o Diretor', 'POST', resolve ? '/director/resolve' : '/director/sequence', {
+        feedback: request.trim(),
+      })
+    ) {
+      if (!resolve) write('')
+    }
+  }
+  return (
+    <section className="st-card sequence-chat">
+      <div className="st-actions">
+        <button className="btn btn--soft" aria-expanded={open} onClick={() => toggle(!open)}>
+          <Sparkles size={15} /> Conversar sobre todos os planos
+        </button>
+        {alerts > 0 && (
+          <button className="btn" disabled={!!busy || !!p.pendingPlan} onClick={() => send(true)}>
+            Corrigir alertas com o Diretor ({alerts}) · usa créditos
+          </button>
+        )}
+        {p.canUndoSequence && (
+          <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Desfazendo', 'POST', '/sequence/undo')}>
+            Desfazer alterações
+          </button>
+        )}
+      </div>
+      {alerts > 0 && (
+        <small>Corrigir aplica os ajustes de texto em uma consulta. Você pode desfazer antes de editar novamente. Nenhuma mídia será gerada.</small>
+      )}
+      {open && (
+        <div className="shot-chat">
+          {thread.length > 0 && (
+            <div ref={log} className="thread-log" role="log">
+              {thread.map((t, i) => (
+                <div key={i}>
+                  <strong>Você</strong>
+                  <p>{t.question}</p>
+                  <strong>Diretor · {t.model}</strong>
+                  <p>{t.reply}</p>
+                  {t.changes.length > 0 && (
+                    <small>
+                      {t.applied ? 'Aplicado na ocasião' : 'Proposta'} · planos {t.changes.map((c) => c.n).join(', ')}
+                    </small>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {p.canApplySequence && last && (
+            <div className="suggestion">
+              {last.changes.map(({ n, patch }) => (
+                <details key={n}>
+                  <summary>
+                    Plano {n} · {p.shots[n - 1]?.title}
+                  </summary>
+                  {Object.entries(patch).map(([key, value]) => (
+                    <p key={key}>
+                      <b>
+                        {
+                          (
+                            {
+                              duration: 'Segundos',
+                              summary: 'Ação',
+                              dialogue: 'Fala',
+                              frameMode: 'Início',
+                              refs: 'Referências',
+                              scene: 'Cena',
+                              title: 'Título',
+                              continuityNote: 'Continuidade',
+                              postNotes: 'Notas',
+                              audio: 'Áudio',
+                              prompt: 'Prompt',
+                              startImage: 'Quadro',
+                            } as Record<string, string>
+                          )[key]
+                        }
+                      </b>{' '}
+                      · {typeof value === 'object' ? JSON.stringify(value) : String(value) || 'Remover'}
+                    </p>
+                  ))}
+                </details>
+              ))}
+              <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Aplicando', 'POST', '/sequence/apply')}>
+                Aplicar à sequência sem gerar mídia
+              </button>
+            </div>
+          )}
+          <textarea
+            aria-label="Mensagem sobre a sequência"
+            rows={2}
+            value={request}
+            disabled={!!busy}
+            onChange={(e) => write(e.target.value)}
+            placeholder="Ex.: encurte a abertura e mantenha a luz azul nos planos 2 e 3."
+          />
+          <div className="st-actions">
+            <button className="btn btn--primary" disabled={!request.trim() || !!busy || !!p.pendingPlan} onClick={() => send(false)}>
+              Enviar sobre a sequência
+            </button>
+            <small>{model} · usa créditos</small>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function ShotChat({ s, inspect = false }: { s: Shot; inspect?: boolean }) {
   const { busy, run } = useApi()
   const dialog = useStore((x) => x.dialog)
   const [request, setRequest] = useState('')
+  const model = useStudio((state) => state.roles?.smart)
   const last = s.thread?.at(-1)
   const log = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -119,7 +239,7 @@ export function ShotChat({ s, inspect = false }: { s: Shot; inspect?: boolean })
             <div key={i}>
               <strong>Você</strong>
               <p>{t.question}</p>
-              <strong>Diretor</strong>
+              <strong>Diretor {t.model}</strong>
               <p>{t.reply}</p>
             </div>
           ))}
@@ -172,7 +292,7 @@ export function ShotChat({ s, inspect = false }: { s: Shot; inspect?: boolean })
             Analisar quadros
           </button>
         )}
-        <small>Cada consulta usa créditos.</small>
+        <small>{model} · Cada consulta usa créditos.</small>
       </div>
     </div>
   )
@@ -524,8 +644,8 @@ export function ShotsStage({ p }: { p: Project }) {
           <Clapperboard size={29} />
           <h3>Divida o roteiro em planos</h3>
           <p>
-            O Diretor lê o roteiro e a Bíblia e propõe até seis planos por consulta. Cada plano define uma ação, a câmera e a duração de um trecho do
-            vídeo.
+            O Diretor lê o roteiro e a Bíblia e propõe lotes de até quatro planos por consulta. Cada plano define uma ação, a câmera e a duração de um
+            trecho do vídeo.
           </p>
           <small>Consultas usam créditos. Adicionar e editar à mão é gratuito.</small>
           {!p.script.trim() && (
@@ -585,6 +705,7 @@ export function ShotsStage({ p }: { p: Project }) {
 
       {hasPlans && (
         <>
+          <SequenceChat p={p} alerts={p.lint.length + issues.length} />
           <Sequence p={p} selected={openId} onSelect={go} target={p.idea.targetSeconds} />
           <div className="plan-check">
             {p.lint.length ? (
@@ -622,26 +743,6 @@ export function ShotsStage({ p }: { p: Project }) {
               <b>Plano {x.shot}</b> · {x.problem} <em>→ {x.fix}</em>
             </div>
           ))}
-          {issues.length > 0 && (
-            <button
-              className="btn btn--sm btn--soft"
-              disabled={!!busy || unfinished}
-              onClick={async () => {
-                if (
-                  await dialog({
-                    title: 'Replanejar com as sugestões?',
-                    message: 'O Diretor pode substituir os planos de IA sem mídia. Cada consulta usa créditos.',
-                    confirmLabel: 'Replanejar',
-                  })
-                )
-                  await run('Diretor corrigindo', 'POST', '/director/shots', {
-                    feedback: issues.map((x) => `Bloco ${x.shot}: ${x.problem} Correção: ${x.fix}`).join('\n'),
-                  })
-              }}
-            >
-              <Spin on={busy === 'Diretor corrigindo'} /> Replanejar com correções · usa créditos
-            </button>
-          )}
         </div>
       )}
 
