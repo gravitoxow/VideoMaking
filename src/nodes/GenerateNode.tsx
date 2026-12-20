@@ -135,7 +135,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   ) : problems.length > 0 ? (
     <StatusPill tone="warn">Incompleto</StatusPill>
   ) : (
-    <StatusPill tone="idle">Rascunho</StatusPill>
+    <StatusPill tone="idle">Pendente</StatusPill>
   )
   const step = stepOf(run.detail)
 
@@ -144,7 +144,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       id={id}
       icon={<Clapperboard size={14} />}
       title="Gerar vídeo"
-      accent={KIND_COLOR.video}
+      accent="var(--accent)"
       selected={selected}
       label={data.label}
       width={390}

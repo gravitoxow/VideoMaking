@@ -1,397 +1,582 @@
-import { Check, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { call, durationLabel, rateOf, useStudio, type TextModel, type VideoModel } from './api'
+import { bindDialog } from '../lib/dialog'
+import { Bot, Check, Film, Images, RefreshCw, Scissors, Search, Settings2, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { call, durationLabel, rateOf, useStudio, type Settings, type TextModel } from './api'
+import { Notice, Spin, usd } from './ui'
+import './catalog.css'
 
-const money = (n: number | null | undefined, d = 2) => (n == null ? '—' : n < 0.01 && n > 0 ? '< US$ 0,01' : `US$ ${n.toFixed(d).replace('.', ',')}`)
-
-function Badges({ list }: { list: string[] }) {
-  return (
-    <span className="mp-badges">
-      {list.map((b) => (
-        <i key={b} className={`mp-badge ${b.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
-          {b === 'Top' ? '★ Top' : b === 'Novo' ? '✦ Novo' : b}
-        </i>
-      ))}
-    </span>
-  )
+interface Option {
+  key: string
+  name: string
+  detail: string
+  badges?: string[]
+  price?: string
+  created?: number | null
+  active?: boolean
 }
 
-type Filter = 'rec' | 'new' | 'cheap' | 'all'
+type Facets = Record<string, string>
 
-// ---------------- Vídeo ----------------
-export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: () => void; seconds: number; resolution: string }) {
-  const { videoModels, settings, saveSettings, loadModels } = useStudio()
-  const [filter, setFilter] = useState<Filter>('rec')
-  const [q, setQ] = useState('')
-  const [refreshing, setRefreshing] = useState(false)
-  const list = useMemo(() => {
-    let l = [...videoModels]
-    if (filter === 'rec') l = l.filter((m) => m.badges.length > 0 || m.studioCompatible)
-    if (filter === 'new')
-      l = l.filter((m) => m.badges.includes('Novo')).concat(l.filter((m) => !m.badges.includes('Novo')).sort((a, b) => (b.created ?? 0) - (a.created ?? 0)))
-    if (filter === 'cheap') l.sort((a, b) => (rateOf(a, '480p') ?? 9) - (rateOf(b, '480p') ?? 9))
-    if (filter === 'rec') l.sort((a, b) => b.badges.length - a.badges.length)
-    if (q.trim()) l = videoModels.filter((m) => `${m.name} ${m.id} ${m.vendor}`.toLowerCase().includes(q.toLowerCase()))
-    return l
-  }, [videoModels, filter, q])
-  async function pick(m: VideoModel) {
-    await saveSettings({ videoModel: m.id })
-    onClose()
-  }
+function Tabs({ options, selected, change }: { options: Facets; selected: string; change: (id: string) => void }) {
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal mp" role="dialog" aria-label="Escolher modelo de vídeo">
-        <header>
-          <div>
-            <h2>Qual modelo gera os vídeos?</h2>
-            <p className="mp-sub">
-              Lista ao vivo da OpenRouter. O preço mostrado é para os {seconds}s do seu curta em {resolution}. As travas de gasto valem para qualquer modelo.
-            </p>
-          </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">
-            <X size={16} />
-          </button>
-        </header>
-        <div className="mp-bar">
-          {(
-            [
-              ['rec', '★ Recomendados'],
-              ['new', '✦ Mais novos'],
-              ['cheap', 'Mais baratos'],
-              ['all', 'Todos'],
-            ] as [Filter, string][]
-          ).map(([k, label]) => (
-            <button key={k} className={`mp-tab ${filter === k && !q ? 'on' : ''}`} onClick={() => (setFilter(k), setQ(''))}>
-              {label}
-            </button>
-          ))}
-          <label className="mp-search">
-            <Search size={13} />
-            <input placeholder="Buscar modelo…" value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
-          <button className="btn btn--sm" disabled={refreshing} onClick={async () => (setRefreshing(true), await loadModels(true), setRefreshing(false))}>
-            {refreshing ? 'Atualizando…' : 'Atualizar lista'}
-          </button>
-        </div>
-        <div className="mp-grid">
-          {list.map((m) => {
-            const res = m.resolutions.includes(resolution) ? resolution : (m.resolutions[0] ?? resolution)
-            const r = rateOf(m, res)
-            const total = r == null ? null : r * seconds
-            const on = settings?.videoModel === m.id
-            return (
-              <div key={m.id} className={`mp-card ${on ? 'on' : ''} ${m.badges.includes('Top') ? 'top' : ''}`}>
-                <div className="mp-card__head">
-                  <div>
-                    <strong>{m.name}</strong>
-                    <small>{m.vendor}</small>
-                  </div>
-                  <Badges list={m.badges} />
-                </div>
-                {m.description && <p className="mp-desc">{m.description}</p>}
-                <div className="mp-price">
-                  <b>{money(total)}</b>
-                  <span>
-                    {r == null
-                      ? 'não consigo ler o preço deste modelo — não vou gerar com ele'
-                      : `para o curta inteiro · ${money(r, 3)}/s a ${res}${m.priceApprox ? ' (estimado)' : ''}`}
-                  </span>
-                  {r == null && m.priceRaw && (
-                    <small
-                      title={Object.entries(m.priceRaw)
-                        .map(([k, v]) => `${k}: ${v}`)
-                        .join('\n')}
-                    >
-                      preço informado em outra unidade (passe o mouse)
-                    </small>
-                  )}
-                </div>
-                <div className="mp-facts">
-                  <span>{durationLabel(m.durations)}</span>
-                  <span>{m.resolutions.join(' · ') || '—'}</span>
-                </div>
-                <div className="mp-caps">
-                  <span className={m.frames.includes('first_frame') ? 'yes' : 'no'}>
-                    {m.frames.includes('first_frame') ? '✓' : '✕'} Quadro inicial (continuidade)
-                  </span>
-                  <span className={m.refImages === 0 ? 'no' : 'yes'}>
-                    {m.refImages === 0
-                      ? '✕ Sem referências de rosto'
-                      : m.refImages == null
-                        ? '✓ Referências (limite não informado)'
-                        : `✓ Referências (até ${m.refImages})`}
-                  </span>
-                  <span className={m.audio ? 'yes' : 'no'}>{m.audio ? '✓' : '✕'} Áudio</span>
-                </div>
-                {!m.studioCompatible && <small className="mp-warn">Funciona, mas com menos controle de continuidade e rosto.</small>}
-                <button className={`btn ${on ? '' : 'btn--primary'} btn--sm`} onClick={() => pick(m)} disabled={on}>
-                  {on ? (
-                    <>
-                      <Check size={13} /> Em uso
-                    </>
-                  ) : (
-                    'Usar este modelo'
-                  )}
-                </button>
-              </div>
-            )
-          })}
-          {!list.length && <p className="mp-sub">Nenhum modelo encontrado.</p>}
-        </div>
-      </div>
+    <div className="catalog-tabs">
+      {Object.entries(options).map(([k, label]) => (
+        <button key={k} aria-pressed={selected === k} onClick={() => change(k)}>
+          {label}
+        </button>
+      ))}
     </div>
   )
 }
 
-// ---------------- Texto (Diretor e Editor) ----------------
-export function TextModelPicker({
-  field,
+function Catalog<T extends Option>({
+  options,
+  filters,
+  initial = 'all',
+  filterList,
   title,
   subtitle,
+  icon: Icon,
   onClose,
+  children,
+  choose,
+  disabled,
+  action,
+  reload,
+  mode,
+  extra,
+  auto,
+  autoLabel,
+  configure,
 }: {
-  field: 'directorFast' | 'directorSmart' | 'editorModel'
+  options: T[]
   title: string
   subtitle: string
+  icon: LucideIcon
+  filters: Facets
+  initial?: string
+  filterList: (list: T[], filter: string) => T[]
   onClose: () => void
+  children: (option: T) => ReactNode
+  action: (option: T) => string
+  disabled: (option: T) => boolean
+  choose: (option: T) => Promise<void>
+  reload: () => Promise<void>
+  mode?: ReactNode
+  extra?: ReactNode
+  auto?: () => Promise<void>
+  autoLabel?: string
+  configure?: () => void
 }) {
-  const { models, featured, settings, roles, saveSettings } = useStudio()
-  const [q, setQ] = useState('')
-  const [all, setAll] = useState(false)
-  const current = settings?.[field] || ''
-  const auto = field === 'directorFast' ? roles?.fast : field === 'directorSmart' ? roles?.smart : roles?.editor
-  const base = q.trim() || all ? models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(q.toLowerCase())).slice(0, 80) : featured
-  async function pick(id: string) {
-    await saveSettings({ [field]: id } as never)
-    onClose()
-  }
-  const cost = (m: TextModel) => (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal mp" role="dialog" aria-label={title}>
-        <header>
-          <div>
-            <h2>{title}</h2>
-            <p className="mp-sub">{subtitle}</p>
-          </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">
-            <X size={16} />
-          </button>
-        </header>
-        <div className="mp-bar">
-          <button className={`mp-tab ${!current ? 'on' : ''}`} onClick={() => pick('')}>
-            Automático ({models.find((m) => m.id === auto)?.name ?? auto ?? '…'})
-          </button>
-          <label className="mp-search">
-            <Search size={13} />
-            <input placeholder="Buscar em todos os modelos…" value={q} onChange={(e) => (setQ(e.target.value), setAll(true))} />
-          </label>
-          {all && !q && (
-            <button className="btn btn--sm" onClick={() => setAll(false)}>
-              Só os destaques
-            </button>
-          )}
-        </div>
-        <div className="mp-grid">
-          {base.map((m) => (
-            <div key={m.id} className={`mp-card ${current === m.id ? 'on' : ''} ${m.badges?.includes('Top') ? 'top' : ''}`}>
-              <div className="mp-card__head">
-                <div>
-                  <strong>{m.name}</strong>
-                  <small>{m.id}</small>
-                </div>
-                <Badges list={m.badges ?? []} />
-              </div>
-              {m.note && <p className="mp-desc">{m.note}</p>}
-              <div className="mp-price">
-                <b>≈ {money(cost(m), 3)}</b>
-                <span>por chamada típica (roteiro)</span>
-              </div>
-              <button className={`btn ${current === m.id ? '' : 'btn--primary'} btn--sm`} disabled={current === m.id} onClick={() => pick(m.id)}>
-                {current === m.id ? 'Em uso' : 'Usar este modelo'}
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-export function ImageModelPicker({ initialFrame, onClose, configure }: { initialFrame: boolean; onClose: () => void; configure: () => void }) {
-  const { settings, imageModels, hasGeminiKey, refresh, saveSettings, busy, project } = useStudio()
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState('all')
-  const [waiting, setWaiting] = useState(false)
+  const [query, search] = useState('')
+  const [filter, setFilter] = useState(initial)
+  const [preview, select] = useState<string>()
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [frame, setFrame] = useState(initialFrame)
-  const [cost, setCost] = useState(String(settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0.04)))
-  const [loading, setLoading] = useState(false)
-  async function reload() {
-    setLoading(true)
+  const listRef = useRef<HTMLDivElement>(null)
+  const blocked = useStudio((s) => !!s.busy || !!s.project?.busy || s.project?.active)
+  const q = query.trim().toLowerCase()
+  const list = q ? options.filter((m) => (m.name + ' ' + m.detail + ' ' + m.key).toLowerCase().includes(q)) : filterList([...options], filter)
+  const current = list.find((m) => m.key === preview) ?? list.find((m) => m.active) ?? list[0]
+  const active = options.find((m) => m.active)
+  const change = (key: string) => {
+    setFilter(key)
+    search('')
+    select(undefined)
+    listRef.current?.scrollTo(0, 0)
+  }
+  async function perform(id: string, task: () => Promise<void>) {
+    if (busy) return
+    setError('')
+    setBusy(id)
     try {
-      const result = await call<{ images: typeof imageModels }>('GET', '/image-models')
-      useStudio.setState({ imageModels: result.images })
-      setError('')
-    } catch {
-      setError('Falha ao atualizar. Mostrando a última lista disponível.')
+      await task()
+      if (id === 'save') onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível concluir. Tente novamente.')
     } finally {
-      setLoading(false)
+      setBusy('')
     }
   }
-  useEffect(() => {
-    void reload()
-  }, [])
-  const separate = frame && settings?.frameProvider
-  const active = (separate ? settings?.frameProvider : settings?.imageProvider) === 'gemini'
-  const current = separate ? settings?.frameModel : active ? settings?.imageModelGemini : settings?.imageModelOpenrouter
-  const cards = imageModels.map((m) => ({ ...m, google: false, references: m.references as boolean | undefined }))
-  if (settings) {
-    if (!cards.some((m) => m.id === settings.imageModelOpenrouter))
-      cards.push({ id: settings.imageModelOpenrouter, name: settings.imageModelOpenrouter, google: false, created: 0, references: undefined })
-    if (settings.frameProvider === 'openrouter' && !cards.some((m) => m.id === settings.frameModel))
-      cards.push({ id: settings.frameModel, name: settings.frameModel, google: false, created: 0, references: undefined })
-    for (const id of new Set([settings.imageModelGemini, 'gemini-2.5-flash-image', ...(settings.frameProvider === 'gemini' ? [settings.frameModel] : [])])) {
-      cards.push({ id, name: id, google: true, created: 0, references: id === 'gemini-2.5-flash-image' ? true : undefined })
-    }
-  }
-  const selected = (m: (typeof cards)[number]) => m.google === active && m.id === current
-  const list = cards
-    .filter(
-      (m) =>
-        (filter === 'all' || (filter === 'refs' ? m.references : filter === 'google' ? m.google : !m.google)) &&
-        (m.name + ' ' + m.id).toLowerCase().includes(q.trim().toLowerCase()),
-    )
-    .sort((a, b) => Number(selected(b)) - Number(selected(a)) || b.created - a.created)
-  async function choose(m?: (typeof cards)[number]) {
-    setWaiting(true)
-    try {
-      await saveSettings(
-        !m
-          ? { frameProvider: '', frameModel: '' }
-          : frame
-            ? { frameProvider: m.google ? 'gemini' : 'openrouter', frameModel: m.id, frameCostUsd: Number(cost) }
-            : m.google
-              ? { imageProvider: 'gemini', imageModelGemini: m.id }
-              : { imageProvider: 'openrouter', imageModelOpenrouter: m.id },
-      )
-      await refresh()
-      onClose()
-    } catch {
-      setError('Não foi possível salvar o modelo. Tente novamente.')
-    } finally {
-      setWaiting(false)
-    }
+  function navigate(e: React.KeyboardEvent) {
+    if (!current || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    e.preventDefault()
+    const next = list[list.indexOf(current) + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (!next) return
+    select(next.key)
+    const button = listRef.current?.querySelectorAll('button')[list.indexOf(next)]
+    if (e.target instanceof HTMLButtonElement) button?.focus()
+    button?.scrollIntoView({ block: 'nearest' })
   }
   return (
     <div
       className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && !waiting && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && !waiting && onClose()}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && busy !== 'save') onClose()
+      }}
     >
-      <div className="modal mp" role="dialog" aria-modal="true" aria-label="Escolher modelo de imagem">
+      <div className="modal catalog" ref={bindDialog} role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <div>
-            <h2>Modelos de imagem</h2>
-            <div className="mp-bar">
-              <button className={'mp-tab ' + (!frame ? 'on' : '')} onClick={() => setFrame(false)}>
-                Elementos da Bíblia
-              </button>
-              <button className={'mp-tab ' + (frame ? 'on' : '')} onClick={() => setFrame(true)}>
-                Quadros iniciais
-              </button>
-              {frame && (
-                <button className="btn btn--sm" disabled={!separate || waiting || !!busy || !!project?.busy} onClick={() => choose()}>
-                  {separate ? 'Usar o mesmo dos elementos' : 'Seguindo os elementos'}
-                </button>
-              )}
-            </div>
-            <p className="mp-sub">Para ajustar imagens e combinar personagens nos quadros iniciais, escolha um modelo com referências.</p>
-            {frame ? (
-              <label>
-                Estimativa por quadro (US$){' '}
-                <input type="number" min="0.01" max="2" step="0.01" style={{ width: 90 }} value={cost} onChange={(e) => setCost(e.target.value)} /> · selecione
-                o modelo para salvar
-              </label>
-            ) : (
-              <p className="mp-sub">
-                Estimativa configurada · {money(settings?.imageCostUsd)} por imagem. Trocar de modelo mantém essa estimativa e as imagens prontas.
-              </p>
-            )}
+            <h2>
+              <Icon size={19} />
+              {title}
+            </h2>
+            <p>{subtitle}</p>
           </div>
-          <button className="icon-btn" aria-label="Fechar" disabled={waiting} onClick={onClose}>
-            <X size={16} />
+          <button className="icon-btn" data-dialog-close aria-label="Fechar" disabled={busy === 'save'} onClick={onClose}>
+            <X size={17} />
           </button>
         </header>
-        <div className="mp-bar">
-          {Object.entries({ all: 'Todos', refs: 'Com referências', router: 'OpenRouter', google: 'Google AI Studio' }).map(([key, label]) => (
-            <button key={key} className={'mp-tab ' + (filter === key ? 'on' : '')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-              {label}
-            </button>
-          ))}
-          <label className="mp-search">
-            <Search size={13} />
-            <input autoFocus placeholder="Buscar modelo…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {mode}
+        <div className="catalog-tools">
+          <label className="catalog-search">
+            <Search size={16} />
+            <input
+              data-initial-focus
+              aria-label="Buscar modelo"
+              type="search"
+              value={query}
+              onKeyDown={navigate}
+              placeholder="Buscar por nome ou ID"
+              onChange={(e) => {
+                search(e.target.value)
+                select(undefined)
+                listRef.current?.scrollTo(0, 0)
+              }}
+            />
           </label>
-          <button className="btn btn--sm" disabled={waiting || loading} onClick={reload}>
-            {loading || waiting ? 'Aguarde…' : 'Atualizar lista'}
-          </button>
-          <button className="btn btn--sm" onClick={configure}>
-            Chave, custo e ID manual
+          <Tabs options={filters} selected={q ? '' : filter} change={change} />
+          <button
+            className="icon-btn"
+            disabled={!!busy}
+            title="Atualizar catálogo"
+            aria-label="Atualizar catálogo"
+            onClick={() => perform('load', reload)}
+          >
+            <RefreshCw size={15} className={busy === 'load' ? 'spin' : ''} />
           </button>
         </div>
-        {error && <p role="alert">{error}</p>}
-        {!imageModels.length && <p className="mp-sub">Catálogo da OpenRouter indisponível. Exibindo opções locais.</p>}
-        <div className="mp-grid">
-          {!list.length && <p>Nenhum modelo encontrado. Tente outro nome ou filtro.</p>}
-          {list.map((m) => (
-            <div key={String(m.google) + m.id} className={'mp-card ' + (selected(m) ? 'on' : '')}>
-              <div className="mp-card__head">
-                <div>
-                  <strong>{m.name}</strong>
-                  <small>
-                    {m.google ? 'Google AI Studio' : 'OpenRouter'} · {m.id}
-                  </small>
-                </div>
-              </div>
-              <div className="mp-caps">
-                <span className={m.references ? 'yes' : 'no'}>
-                  {m.references ? '✓ Aceita referências' : m.references === false ? 'Somente texto como entrada' : 'Referências não confirmadas'}
-                </span>
-              </div>
-              {m.google && !hasGeminiKey ? (
-                <button className="btn btn--sm" onClick={configure}>
-                  Configurar chave Google
-                </button>
-              ) : (
-                <button
-                  disabled={
-                    (selected(m) && (!frame || (!!separate && Number(cost) === settings?.frameCostUsd))) ||
-                    (frame && (m.references === false || !(Number(cost) >= 0.01 && Number(cost) <= 2))) ||
-                    waiting ||
-                    !!busy ||
-                    !!project?.busy
-                  }
-                  className={'btn btn--sm ' + (selected(m) ? '' : 'btn--primary')}
-                  onClick={() => choose(m)}
-                >
-                  {frame && m.references === false ? (
-                    'Sem suporte a referências'
-                  ) : frame && selected(m) && (!separate || Number(cost) !== settings?.frameCostUsd) ? (
-                    'Salvar para quadros'
-                  ) : selected(m) ? (
-                    <>
-                      <Check size={13} /> Em uso
-                    </>
-                  ) : (
-                    'Usar modelo'
-                  )}
+        {error && (
+          <div role="alert" className="catalog-error">
+            {error}
+          </div>
+        )}
+        {extra}
+        <div className="catalog-body">
+          <div className="catalog-results">
+            <div className="catalog-counter" role="status">
+              <span>
+                {list.length} {list.length === 1 ? 'modelo' : 'modelos'}
+                {q ? ' · busca em todo o catálogo' : ''}
+              </span>
+              {q && (
+                <button className="text-action" onClick={() => change(filter)}>
+                  Limpar busca
                 </button>
               )}
             </div>
-          ))}
+            <div className="catalog-list" ref={listRef} onKeyDown={navigate}>
+              {list.map((m) => (
+                <button key={m.key} title={m.detail} className="catalog-row" aria-pressed={m.key === current?.key} onClick={() => select(m.key)}>
+                  <div>
+                    <strong>{m.name}</strong>
+                    <small>{m.detail}</small>
+                  </div>
+                  <div>
+                    {m.active ? (
+                      <span className="catalog-on">
+                        <Check size={12} />
+                        Em uso
+                      </span>
+                    ) : m.badges?.[0] ? (
+                      <span>{m.badges[0]}</span>
+                    ) : null}
+                    {m.price && <small>{m.price}</small>}
+                  </div>
+                </button>
+              ))}
+              {!list.length && <div className="no-models">Nenhum resultado. Tente outro nome ou atualize o catálogo.</div>}
+            </div>
+          </div>
+          {current && (
+            <aside className="catalog-preview">
+              <div className="catalog-data" key={current.key}>
+                <div className="kicker">{current.active ? 'Em uso' : 'Modelo selecionado'}</div>
+                <h3>{current.name}</h3>
+                <code>{current.detail}</code>
+                {!!current.badges?.length && (
+                  <div className="catalog-tags">
+                    {current.badges.map((b) => (
+                      <span key={b}>{b}</span>
+                    ))}
+                  </div>
+                )}
+                {children(current)}
+              </div>
+              <div className="catalog-apply">
+                <button
+                  className="btn btn--primary"
+                  disabled={!!busy || blocked || disabled(current)}
+                  onClick={() => perform('save', () => choose(current))}
+                >
+                  <Spin on={busy === 'save'} />
+                  {action(current)}
+                </button>
+              </div>
+            </aside>
+          )}
+        </div>
+        <div className="catalog-footer">
+          <span title={active?.detail}>
+            Em uso · <b>{active?.name ?? 'Automático'}</b>
+          </span>
+          {auto && (
+            <button className="btn btn--sm" disabled={!!busy || blocked} onClick={() => perform('save', auto)}>
+              {autoLabel ?? 'Usar automático'}
+            </button>
+          )}
+          {configure && (
+            <button className="btn btn--sm" disabled={!!busy} onClick={configure}>
+              <Settings2 size={14} />
+              Chave e ID manual
+            </button>
+          )}
+          <small>A escolha vale para todo o Estúdio.</small>
         </div>
       </div>
     </div>
+  )
+}
+
+export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: () => void; seconds: number; resolution: string }) {
+  const { videoModels, settings, saveSettings, loadModels, project } = useStudio()
+  const aspect = project?.idea.aspect
+  const options = videoModels.map((m) => {
+    const res = m.resolutions.includes(resolution) ? resolution : (m.resolutions[0] ?? resolution)
+    const rate = rateOf(m, res)
+    return {
+      ...m,
+      key: m.id,
+      detail: m.vendor + ' · ' + m.id,
+      active: m.id === settings?.videoModel,
+      res,
+      rate,
+      price: rate == null ? 'Sem preço' : usd(rate) + '/s',
+    }
+  })
+  return (
+    <Catalog
+      title="Modelo de vídeo"
+      icon={Film}
+      subtitle={
+        'Compare o custo para ' + seconds + 's em ' + resolution + '. O cálculo final considera a duração e a resolução aceitas em cada plano.'
+      }
+      options={options}
+      filters={{ all: 'Todos', rec: 'Recomendados', new: 'Recentes', cheap: 'Menor preço' }}
+      initial="all"
+      filterList={(l, k) => {
+        if (k === 'rec') return l.filter((m) => m.badges.length || m.studioCompatible).sort((a, b) => b.badges.length - a.badges.length)
+        if (k === 'new') return l.sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+        if (k === 'cheap') return l.sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity))
+        return l.sort((a, b) => Number(b.active) - Number(a.active))
+      }}
+      reload={() => loadModels(true)}
+      onClose={onClose}
+      choose={(m) => saveSettings({ videoModel: m.id })}
+      action={(m) => (m.active ? 'Modelo em uso' : 'Usar para vídeos')}
+      disabled={(m) => m.active}
+    >
+      {(m) => (
+        <>
+          <div className="catalog-price">
+            <b>{m.rate == null ? 'Sem preço' : '≈ ' + usd(m.rate * seconds)}</b>
+            <span>
+              {m.price} · {m.res}
+              {m.priceApprox ? ' · estimativa' : ''}
+            </span>
+          </div>
+          <dl>
+            <div>
+              <dt>Duração</dt>
+              <dd>{durationLabel(m.durations)}</dd>
+            </div>
+            <div>
+              <dt>Resolução</dt>
+              <dd>{m.resolutions.join(' · ') || 'Não informada'}</dd>
+            </div>
+            <div>
+              <dt>Formato</dt>
+              <dd>{m.aspects.join(' · ') || 'Não informado'}</dd>
+            </div>
+            <div>
+              <dt>Quadro inicial</dt>
+              <dd>{m.frames.includes('first_frame') ? 'Sim' : 'Não'}</dd>
+            </div>
+            <div>
+              <dt>Referências</dt>
+              <dd>{m.refImages == null ? 'Limite não informado' : m.refImages === 0 ? 'Não' : 'Até ' + m.refImages}</dd>
+            </div>
+            <div>
+              <dt>Áudio</dt>
+              <dd>{m.audio ? 'Sim' : 'Não'}</dd>
+            </div>
+          </dl>
+          {m.rate == null && <Notice tone="warn">Sem estimativa, a geração fica bloqueada.</Notice>}
+          {aspect && m.aspects.length > 0 && !m.aspects.includes(aspect) && (
+            <Notice tone="warn">O projeto está em {aspect}. Este modelo exige outro formato.</Notice>
+          )}
+          {!m.studioCompatible && <Notice tone="warn">Controle limitado da continuidade visual.</Notice>}
+          {m.description && <p>{m.description}</p>}
+          {m.priceRaw && m.rate == null && (
+            <details>
+              <summary>Dados de preço</summary>
+              {Object.entries(m.priceRaw).map(([k, v]) => (
+                <p key={k}>
+                  {k} · {v}
+                </p>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+    </Catalog>
+  )
+}
+
+type TextFieldId = 'directorFast' | 'directorSmart' | 'editorModel'
+const textTasks: Record<TextFieldId, string> = {
+  directorFast: 'Ideias, revisões e textos de publicação.',
+  directorSmart: 'Roteiro, Bíblia visual e planejamento das cenas.',
+  editorModel: 'Ordem dos planos, cortes, transições e cartelas.',
+}
+const textCost = (m: TextModel) => (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6
+
+export function TextModelPicker({ field: initial, onClose }: { field: TextFieldId; onClose: () => void }) {
+  const { models, featured, settings, roles, saveSettings, loadModels } = useStudio()
+  const [field, setField] = useState(initial)
+  const editor = field === 'editorModel'
+  const current = settings?.[field] || ''
+  const used = current || (field === 'directorFast' ? roles?.fast : editor ? roles?.editor : roles?.smart)
+  const highlights = new Map(featured.map((m) => [m.id, m]))
+  const options = models.map((m) => ({
+    ...m,
+    ...highlights.get(m.id),
+    key: m.id,
+    active: m.id === used,
+    detail: m.id,
+    price: '≈ ' + usd(textCost(m)),
+  }))
+  return (
+    <Catalog
+      key={field}
+      title={editor ? 'Modelo de edição' : 'Modelos do Diretor'}
+      icon={editor ? Scissors : Bot}
+      subtitle={textTasks[field]}
+      mode={
+        !editor ? (
+          <Tabs
+            options={{ directorSmart: 'Roteiro e planos', directorFast: 'Ideias e revisões' }}
+            selected={field}
+            change={(key) => setField(key as TextFieldId)}
+          />
+        ) : null
+      }
+      options={options}
+      filters={{ all: 'Todos', rec: 'Destaques', cheap: 'Menor preço', new: 'Recentes' }}
+      filterList={(l, k) => {
+        if (k === 'rec') return l.filter((m) => highlights.has(m.id))
+        if (k === 'new') return l.sort((a, b) => b.created - a.created)
+        if (k === 'cheap') return l.sort((a, b) => textCost(a) - textCost(b))
+        return l.sort((a, b) => Number(b.active) - Number(a.active) || Number(highlights.has(b.id)) - Number(highlights.has(a.id)))
+      }}
+      reload={() => loadModels(true)}
+      onClose={onClose}
+      choose={(m) => saveSettings({ [field]: m.id })}
+      auto={current ? () => saveSettings({ [field]: '' }) : undefined}
+      disabled={(m) => current === m.id}
+      action={(m) => (current === m.id ? 'Modelo em uso' : m.active ? 'Fixar este modelo' : editor ? 'Usar na edição' : 'Usar no Diretor')}
+    >
+      {(m) => (
+        <>
+          <div className="catalog-price">
+            <b>{m.price}</b>
+            <span>por consulta de exemplo</span>
+          </div>
+          <p>Estimativa para 3 mil tokens de entrada e 4 mil de saída. O gasto real varia com o roteiro.</p>
+          <dl>
+            <div>
+              <dt>Entrada / 1M</dt>
+              <dd>{usd(m.promptPrice)}</dd>
+            </div>
+            <div>
+              <dt>Saída / 1M</dt>
+              <dd>{usd(m.completionPrice)}</dd>
+            </div>
+          </dl>
+          {m.note && <p>{m.note}</p>}
+          {!current && <Notice>Seleção automática ativa. O modelo pode mudar conforme o catálogo.</Notice>}
+        </>
+      )}
+    </Catalog>
+  )
+}
+
+export function ImageModelPicker({ initialFrame, onClose, configure }: { initialFrame: boolean; onClose: () => void; configure: () => void }) {
+  const { settings, imageModels, hasGeminiKey, saveSettings } = useStudio()
+  const [frame, setFrame] = useState(initialFrame)
+  const [imageCost, setImageCost] = useState(String(settings?.imageCostUsd ?? 0.04))
+  const [frameCost, setFrameCost] = useState(String(settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0.04)))
+  const [offline, setOffline] = useState(false)
+  useEffect(() => {
+    let active = true
+    call<{ images: typeof imageModels }>('GET', '/image-models').then(
+      ({ images }) => {
+        if (active && images.length) useStudio.setState({ imageModels: images })
+      },
+      () => {
+        if (active) setOffline(true)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+  async function reload() {
+    const { images } = await call<{ images: typeof imageModels }>('GET', '/image-models')
+    if (images.length) useStudio.setState({ imageModels: images })
+    setOffline(!images.length)
+  }
+  const separate = frame && !!settings?.frameProvider
+  const google = (separate ? settings?.frameProvider : settings?.imageProvider) === 'gemini'
+  const current = separate ? settings?.frameModel : google ? settings?.imageModelGemini : settings?.imageModelOpenrouter
+  const cost = frame ? frameCost : imageCost
+  const valid = Number(cost) >= 0.01 && Number(cost) <= 2
+  const savedCost = separate ? settings?.frameCostUsd : settings?.imageCostUsd
+  const cards = imageModels.map((m) => ({ ...m, google: false, references: m.references as boolean | undefined }))
+  if (settings) {
+    for (const id of [settings.imageModelOpenrouter, ...(settings.frameProvider === 'openrouter' ? [settings.frameModel] : [])]) {
+      if (id && !cards.some((m) => m.id === id)) cards.push({ id, name: id, google: false, created: 0, references: undefined })
+    }
+    for (const id of new Set([
+      settings.imageModelGemini,
+      'gemini-2.5-flash-image',
+      ...(settings.frameProvider === 'gemini' ? [settings.frameModel] : []),
+    ])) {
+      if (id) cards.push({ id, name: id, google: true, created: 0, references: id === 'gemini-2.5-flash-image' ? true : undefined })
+    }
+  }
+  const options = cards.map((m) => ({
+    ...m,
+    key: String(m.google) + m.id,
+    active: m.google === google && m.id === current,
+    detail: (m.google ? 'Google AI Studio' : 'OpenRouter') + ' · ' + m.id,
+    badges: m.references ? ['Referências'] : [],
+  }))
+  const same = (m: (typeof options)[number]) => m.active && (!frame || separate) && Number(cost) === savedCost
+  const needsKey = (m: (typeof options)[number]) => m.google && !hasGeminiKey
+  async function choose(m: (typeof options)[number]) {
+    if (needsKey(m)) return
+    const patch: Partial<Settings> = frame
+      ? { frameProvider: m.google ? 'gemini' : 'openrouter', frameModel: m.id, frameCostUsd: Number(cost) }
+      : {
+          imageProvider: m.google ? 'gemini' : 'openrouter',
+          ...(m.google ? { imageModelGemini: m.id } : { imageModelOpenrouter: m.id }),
+          imageCostUsd: Number(cost),
+        }
+    await saveSettings(patch)
+  }
+  return (
+    <Catalog
+      key={frame ? 'frame' : 'image'}
+      options={options}
+      title="Modelos de imagem"
+      icon={Images}
+      subtitle={
+        frame
+          ? 'Combine personagens e cenários em um quadro inicial para cada plano.'
+          : 'Crie as referências de personagens, cenários e objetos da Bíblia.'
+      }
+      mode={
+        <div className="catalog-mode">
+          <Tabs
+            options={{ image: 'Elementos da Bíblia', frame: 'Quadros iniciais' }}
+            selected={frame ? 'frame' : 'image'}
+            change={(id) => setFrame(id === 'frame')}
+          />
+          {frame && !separate && <small>Acompanha o modelo dos elementos</small>}
+        </div>
+      }
+      filters={{ all: 'Todos', refs: 'Com referências', router: 'OpenRouter', google: 'Google' }}
+      filterList={(l, k) =>
+        l
+          .filter((m) => k === 'all' || (k === 'refs' ? m.references : k === 'google' ? m.google : !m.google))
+          .sort((a, b) => Number(b.active) - Number(a.active) || b.created - a.created)
+      }
+      reload={reload}
+      onClose={onClose}
+      configure={configure}
+      auto={separate ? () => saveSettings({ frameProvider: '', frameModel: '' }) : undefined}
+      autoLabel="Seguir os elementos"
+      extra={
+        (offline || !imageModels.length) && <div className="catalog-error">Catálogo indisponível. Mostrando a última lista e opções locais.</div>
+      }
+      choose={choose}
+      action={(m) =>
+        needsKey(m)
+          ? 'Configure a chave Google'
+          : frame && m.references === false
+            ? 'Sem suporte a referências'
+            : same(m)
+              ? 'Modelo em uso'
+              : frame
+                ? 'Usar para quadros iniciais'
+                : 'Usar nos elementos'
+      }
+      disabled={(m) => needsKey(m) || same(m) || !valid || (frame && m.references === false)}
+    >
+      {(m) => (
+        <>
+          <dl>
+            <div>
+              <dt>Provedor</dt>
+              <dd>{m.google ? 'Google AI Studio' : 'OpenRouter'}</dd>
+            </div>
+            <div>
+              <dt>Referências</dt>
+              <dd>{m.references ? 'Aceita imagens' : m.references === false ? 'Somente texto' : 'Não confirmado'}</dd>
+            </div>
+          </dl>
+          {m.references !== true && (
+            <Notice tone="warn">
+              {m.references === false
+                ? 'Este modelo não pode ajustar imagens nem combinar as referências dos planos.'
+                : 'Verifique o suporte a referências antes de usar para ajustes ou quadros iniciais.'}
+            </Notice>
+          )}
+          {needsKey(m) && (
+            <button className="btn btn--sm" onClick={configure}>
+              Configurar chave Google
+            </button>
+          )}
+          <label className="st-field">
+            <span>{frame ? 'Estimativa por quadro (US$)' : 'Estimativa por imagem (US$)'}</span>
+            <input
+              type="number"
+              min={0.01}
+              max={2}
+              step={0.01}
+              value={cost}
+              aria-invalid={!valid}
+              onChange={(e) => (frame ? setFrameCost : setImageCost)(e.target.value)}
+            />
+            {!valid && <small className="bad">Escolha um valor entre US$ 0,01 e US$ 2,00.</small>}
+          </label>
+          <p>
+            Use uma estimativa para o orçamento. O valor real entra no histórico quando a API informa o custo. As imagens prontas são preservadas.
+          </p>
+        </>
+      )}
+    </Catalog>
   )
 }

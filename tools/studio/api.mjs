@@ -11,8 +11,8 @@ import { allowedDurations, buildSrt, continuityCuts, fileSlug, lintShots, normal
 import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
 import { refreshImages, imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
-import { copyInto, newId, addSpend, createProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
-import { assertBudget, busyLabel, genRefImage, genStartFrame, isActive, newShotId, pause, planShot, reconcile, runOp, start } from './runner.mjs'
+import { copyInto, newId, addSpend, createProject, defaultProject, deleteProject, dirOf, listProjects, loadProject, patchProject, remaining, safePath, saveAsset, saveProject, spent } from './project.mjs'
+import { assertBudget, busyLabel, genRefImage, genStartFrame, isActive, needsStartFrame, newShotId, pause, planShot, reconcile, runOp, start } from './runner.mjs'
 import { frameSettings, getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
 
 const json = sendJson
@@ -30,6 +30,10 @@ const currentSpec = () => findModel(getSettings().videoModel)
 function view(p) {
   const recovered = !busyLabel(p.id) && recoverPlan(p,currentSpec()?.id)
   if (reconcile(p) || recovered) saveProject(p)
+  return describeProject(p)
+}
+
+function describeProject(p) {
   const s = getSettings()
   const spec = findModel(s.videoModel)
   const res = p.budget.resolution
@@ -53,7 +57,8 @@ function view(p) {
   },0) : 0
   const planned = videos + forecast
   const missingRefs=p.refs.filter(r=>!r.image).length
-  const missingStarts=p.shots.filter(x=>x.status!=='done' && x.frameMode==='start_image' && !x.startFrame).length
+  // O lote de imagens também prepara quadros pedidos depois de concluir o vídeo.
+  const missingStarts = p.shots.filter(needsStartFrame).length
   const images = missingRefs * s.imageCostUsd + missingStarts * frameSettings(s).imageCostUsd
   const byKind = {}
   for (const e of p.spendLog) byKind[e.kind] = (byKind[e.kind] ?? 0) + (e.usd ?? 0)
@@ -498,7 +503,7 @@ export async function handle(req, res, url) {
       if (m === 'GET') return json(res, 200, listProjects())
       if (m === 'POST') {
         const b = await readBody(req)
-        return json(res, 200, view(createProject({ title: str(b.title || 'Novo curta', 120) })))
+        return json(res, 200, view(createProject({ title: str(b.title || 'Novo curta', 120), ...(b.idea && typeof b.idea==='object'?{idea:{...defaultProject().idea,...cleanIdea(b.idea)}}:{}) })))
       }
     }
     const id = path[1]
@@ -511,13 +516,21 @@ export async function handle(req, res, url) {
         return json(res, 200, { ok: true })
       }
     }
+    if (sub === 'budget' && m === 'GET') {
+      const resolution = url.searchParams.get('resolution')
+      if (!['480p','720p','1080p'].includes(resolution)) return json(res, 400, { error: 'Resolução inválida.' })
+      // Simula os mesmos modelos, durações e preços da produção sem salvar o orçamento.
+      const p = loadProject(id)
+      const result = describeProject({ ...p, budget: { ...p.budget, resolution } })
+      return json(res, 200, result.estimate)
+    }
     if (sub === 'file' && m === 'GET') return serveFile(req, res, id, url.searchParams.get('p') || '', url.searchParams.has('download'))
     if (sub === 'shots' && path[4] === 'preview' && m === 'GET') {
       // o que vai ser enviado de verdade para este bloco (prompt final com descrição fixa e estilo)
       const p = loadProject(id)
       const sh = shotOf(p, path[3])
       const plan = planShot(p, sh, sh.videoModel ? findModel(sh.videoModel) : currentSpec())
-      return json(res, 200, { prompt: plan.prompt, refs: plan.sent.map((r, i) => ({ n: i + 1, code: r.code, name: r.name })), missing: sh.refs.filter((c) => !plan.sent.some((r) => r.code === c)), first: plan.first?.kind ?? null })
+      return json(res, 200, { prompt: plan.prompt, refs: plan.sent.map((r, i) => ({ n: i + 1, code: r.code, name: r.name })), missing: sh.refs.filter((c) => !plan.all.some((r) => r.code === c)), omitted: plan.all.filter(r=>!plan.sent.includes(r)).map(r=>r.code), first: plan.first?.kind ?? null })
     }
 
     const body = m === 'GET' ? {} : await readBody(req)

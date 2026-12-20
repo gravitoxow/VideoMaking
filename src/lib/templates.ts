@@ -23,7 +23,7 @@ export const TEMPLATE_ICON: Record<string, LucideIcon> = { t2v: Type, i2v: Image
 export const TEMPLATES: Template[] = [
   {
     id: 't2v',
-    title: 'Texto → Vídeo',
+    title: 'Texto para vídeo',
     description: 'Um prompt, um vídeo. O jeito mais rápido de começar.',
     emoji: '✍️',
     build: ({ x, y }) => {
@@ -34,7 +34,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'i2v',
-    title: 'Imagem → Vídeo',
+    title: 'Imagem para vídeo',
     description: 'Anime uma foto usando-a como primeiro quadro.',
     emoji: '🖼️',
     build: ({ x, y }) => {
@@ -47,7 +47,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'flf',
     title: 'Primeiro + último quadro',
-    description: 'Defina onde o vídeo começa e termina; a IA cria a transição.',
+    description: 'Escolha o início e o fim. A IA cria a transição.',
     emoji: '🎞️',
     build: ({ x, y }) => {
       const a = n('image', x, y, { mode: 'file', label: 'Início' })
@@ -62,7 +62,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'r2v',
-    title: 'Referências (personagem + voz)',
+    title: 'Cena com referências',
     description: 'Imagens de personagem, um vídeo de movimento e um áudio guiando a cena.',
     emoji: '🧬',
     build: ({ x, y }) => {
@@ -89,7 +89,7 @@ export const TEMPLATES: Template[] = [
   {
     id: 'extend',
     title: 'Gerar e estender',
-    description: 'Gera um clipe e depois continua a cena a partir dele.',
+    description: 'Ligue duas gerações para continuar a mesma cena.',
     emoji: '⏩',
     build: ({ x, y }) => {
       const p1 = n('prompt', x, y + 60, { text: 'Um astronauta caminha devagar em uma praia de areia preta, neblina, entardecer.' })

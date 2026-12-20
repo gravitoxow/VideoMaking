@@ -1,10 +1,10 @@
+import { bindDialog } from '../lib/dialog'
 import { AlertTriangle, Coins, X } from 'lucide-react'
-import { formatUsd, useEscape } from '../lib/hooks'
+import { formatUsd } from '../lib/hooks'
 import { useStore } from '../lib/store'
 
 export function ConfirmModal() {
   const req = useStore((s) => s.confirmReq)
-  useEscape(() => req?.resolve(false), !!req)
   if (!req) return null
   const b = req.budget
   const after = b && b.total != null ? b.today + b.total : null
@@ -13,7 +13,7 @@ export function ConfirmModal() {
   const over = b && after != null && after > b.daily
   return (
     <div className="modal-backdrop" onMouseDown={() => req.resolve(false)}>
-      <div className="modal confirm" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div className="modal confirm" onMouseDown={(e) => e.stopPropagation()} ref={bindDialog} role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <header>
           <h2 id="confirm-title">
             <Coins size={18} /> {req.title}
@@ -59,7 +59,7 @@ export function ConfirmModal() {
         ))}
         <p className="hint">O valor é uma estimativa. Depois de enviado, o vídeo não pode ser cancelado na OpenRouter.</p>
         <div className="modal-actions end">
-          <button className="btn btn--ghost" onClick={() => req.resolve(false)}>
+          <button data-initial-focus data-dialog-close className="btn btn--ghost" onClick={() => req.resolve(false)}>
             Cancelar
           </button>
           <button

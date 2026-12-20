@@ -75,6 +75,15 @@ export function listProjects() {
         id: p.id,
         title: p.title,
         updatedAt: p.updatedAt,
+        aspect: p.idea?.aspect,
+        seconds: p.idea?.targetSeconds,
+        cover: p.outputs?.thumb?.file || p.shots.find(s=>s.startFrame)?.startFrame || p.shots.find(s=>s.lastFrame)?.lastFrame || p.refs?.find(r=>r.kind==='location' && r.image)?.image || p.refs?.find(r=>r.image)?.image,
+        finished: !!p.outputs?.film,
+        exports: ['film','trailer'].flatMap(kind=>{
+          const media=p.outputs?.[kind]
+          if(!media?.file)return []
+          return [{kind,file:media.file,at:media.at,duration:media.duration,resolution:media.resolution}]
+        }),
         shots: p.shots.length,
         done: p.shots.filter((s) => s.status === 'done').length,
         spent: spent(p),

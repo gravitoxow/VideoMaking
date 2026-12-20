@@ -1,6 +1,8 @@
-import { Bot, Clapperboard, Copy, Download, Film, Play, PlusSquare, Search, Terminal, Trash2, X } from 'lucide-react'
+import { bindDialog } from '../lib/dialog'
+import { useStudio, call, downloadUrl, fileUrl as studioUrl, type ProjectSummary } from '../studio/api'
+import { FolderOpen, Bot, Clapperboard, Copy, Download, Film, Play, PlusSquare, Search, Terminal, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatDate, formatUsd, useEscape, useMediaUrl } from '../lib/hooks'
+import { formatDate, formatUsd, useMediaUrl } from '../lib/hooks'
 import { fetchExternal, fileUrl, type ExternalVideo } from '../lib/localApi'
 import { getModel, useStore } from '../lib/store'
 import type { HistoryItem } from '../lib/types'
@@ -18,7 +20,9 @@ interface Card {
   aspect?: string
   cost?: number
   createdAt: number
-  source: 'canvas' | 'claude' | 'cli'
+  poster?: string
+  onProject?: () => void
+  source: 'studio' | 'canvas' | 'claude' | 'cli'
   downloadHref: string
   downloadName: string
   onCanvas?: () => void
@@ -27,7 +31,7 @@ interface Card {
 }
 
 type Sort = 'recent' | 'old' | 'cost'
-const SOURCE_LABEL = { canvas: 'Canvas', claude: 'IA', cli: 'CLI' } as const
+const SOURCE_LABEL = { studio: 'Estúdio', canvas: 'Canvas', claude: 'IA', cli: 'CLI' } as const
 
 function useCopy() {
   const toast = useStore((s) => s.toast)
@@ -45,11 +49,24 @@ function Actions({ c, size = 'sm' }: { c: Card; size?: 'sm' | 'md' }) {
         <Download size={13} /> Baixar
       </a>
       <span className="vcard__icons">
-        <button className="icon-btn" title="Copiar prompt" aria-label="Copiar prompt" onClick={() => copy(c.prompt)}>
-          <Copy size={14} />
-        </button>
+        {c.onProject && (
+          <button className="btn btn--sm" onClick={c.onProject}>
+            <FolderOpen size={14} />
+            Abrir projeto
+          </button>
+        )}
+        {c.prompt && (
+          <button className="icon-btn" title="Copiar prompt" aria-label="Copiar prompt" onClick={() => copy(c.prompt)}>
+            <Copy size={14} />
+          </button>
+        )}
         {c.onGenerate && (
-          <button className="icon-btn" title="Abrir no canvas como geração (dá para estender/editar)" aria-label="Abrir no canvas como geração" onClick={c.onGenerate}>
+          <button
+            className="icon-btn"
+            title="Abrir no canvas como geração (dá para estender/editar)"
+            aria-label="Abrir no canvas como geração"
+            onClick={c.onGenerate}
+          >
             <Clapperboard size={14} />
           </button>
         )}
@@ -76,7 +93,7 @@ function Meta({ c }: { c: Card }) {
       {c.duration != null && <span>{c.duration}s</span>}
       {c.resolution && <span>{c.resolution}</span>}
       {c.aspect && <span>{c.aspect}</span>}
-      <span className="vcard__cost">{formatUsd(c.cost)}</span>
+      {c.cost != null && <span className="vcard__cost">{formatUsd(c.cost)}</span>}
     </div>
   )
 }
@@ -97,7 +114,7 @@ function VideoCard({ c, onOpen }: { c: Card; onOpen: (c: Card) => void }) {
         }}
         aria-label={`Abrir vídeo: ${c.title || c.prompt.slice(0, 60) || 'sem prompt'}`}
       >
-        <video ref={ref} src={`${c.src}#t=0.1`} muted loop playsInline preload="metadata" />
+        <video ref={ref} src={`${c.src}#t=0.1`} muted loop playsInline poster={c.poster || undefined} preload={c.poster ? 'none' : 'metadata'} />
         <span className="vcard__play">
           <Play size={18} />
         </span>
@@ -147,7 +164,8 @@ function HistoryCard({ h, onOpen, onAddToCanvas }: { h: HistoryItem; onOpen: (c:
     onRemove: async () => {
       const ok = await useStore.getState().dialog({
         title: 'Remover este vídeo da galeria?',
-        message: 'O arquivo é apagado do app para liberar espaço (a não ser que algum nó do canvas ainda use). Baixe antes se quiser guardar uma cópia.',
+        message:
+          'O arquivo é apagado do app para liberar espaço (a não ser que algum nó do canvas ainda use). Baixe antes se quiser guardar uma cópia.',
         confirmLabel: 'Remover',
         danger: true,
       })
@@ -158,17 +176,16 @@ function HistoryCard({ h, onOpen, onAddToCanvas }: { h: HistoryItem; onOpen: (c:
 }
 
 function Lightbox({ c, onClose }: { c: Card; onClose: () => void }) {
-  useEscape(onClose)
   return (
     <div className="lightbox" onMouseDown={onClose}>
-      <div className="lightbox__box" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Vídeo">
+      <div className="lightbox__box" onMouseDown={(e) => e.stopPropagation()} ref={bindDialog} role="dialog" aria-modal="true" aria-label="Vídeo">
         <div className="lightbox__video">
           <video src={c.src} controls autoPlay loop playsInline />
         </div>
         <aside className="lightbox__side">
           <header>
             <h3>{c.title || 'Vídeo'}</h3>
-            <button className="icon-btn" onClick={onClose} aria-label="Fechar">
+            <button className="icon-btn" onClick={onClose} data-dialog-close aria-label="Fechar">
               <X size={16} />
             </button>
           </header>
@@ -180,8 +197,12 @@ function Lightbox({ c, onClose }: { c: Card; onClose: () => void }) {
               <p className="lightbox__text lightbox__req">“{c.request}”</p>
             </>
           )}
-          <span className="field__label">Prompt usado</span>
-          <pre className="lightbox__text lightbox__prompt">{c.prompt || 'sem prompt'}</pre>
+          {!c.onProject && (
+            <>
+              <span className="field__label">Prompt usado</span>
+              <pre className="lightbox__text lightbox__prompt">{c.prompt || 'sem prompt'}</pre>
+            </>
+          )}
           <Actions c={c} size="md" />
         </aside>
       </div>
@@ -239,9 +260,8 @@ export function Gallery({
     }
   }, [open, tab])
 
-  useEscape(() => setOpen(false), open && !view)
-
-  const total = history.reduce((a, h) => a + (h.cost ?? 0), 0) + (external ?? []).reduce((a, v) => a + (v.cost ?? 0), 0)
+  const total =
+    tab === 'canvas' ? history.reduce((a, h) => a + (h.cost ?? 0), 0) : tab === 'claude' ? (external ?? []).reduce((a, v) => a + (v.cost ?? 0), 0) : 0
 
   const externalCards: Card[] = useMemo(
     () =>
@@ -262,8 +282,14 @@ export function Gallery({
           source: v.source === 'claude' ? 'claude' : 'cli',
           downloadHref: `${url}?download=1`,
           downloadName: v.file,
-          onCanvas: () => onOpenExternal(v, false),
-          onGenerate: () => onOpenExternal(v, true),
+          onCanvas: () => {
+            setView(null)
+            onOpenExternal(v, false)
+          },
+          onGenerate: () => {
+            setView(null)
+            onOpenExternal(v, true)
+          },
         } satisfies Card
       }),
     [external, onOpenExternal],
@@ -274,6 +300,63 @@ export function Gallery({
   const sorter = <T extends { createdAt: number; cost?: number }>(a: T, b: T) =>
     sort === 'cost' ? (b.cost ?? 0) - (a.cost ?? 0) : sort === 'old' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
 
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [failure, fail] = useState(false)
+  const active = useStudio((s) => s.project?.active)
+  useEffect(() => {
+    if (!open) return
+    let current = true
+    call<ProjectSummary[]>('GET', '/projects').then(
+      (list) => {
+        if (current) {
+          setProjects(list)
+          fail(false)
+        }
+      },
+      () => {
+        if (current) fail(true)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [open, active, tab])
+
+  async function showProject(id: string) {
+    try {
+      const studio = useStudio.getState()
+      if (studio.busy || studio.saving || studio.saveFailed) {
+        useStore.getState().toast('Conclua as alterações no projeto aberto antes de trocar.', 'error')
+        return
+      }
+      await studio.open(id)
+      studio.setStage('publish')
+      studio.setView('studio')
+      setView(null)
+      setOpen(false)
+    } catch {
+      useStore.getState().toast('Não foi possível abrir esse projeto. Atualize a galeria e tente de novo.', 'error')
+    }
+  }
+  const exports: Card[] = (projects ?? []).flatMap((p) =>
+    (p.exports ?? []).map((o) => ({
+      key: p.id + '-' + o.kind,
+      src: studioUrl(p, o.file, o.at),
+      model: o.kind === 'film' ? 'Filme' : 'Trailer',
+      title: p.title,
+      prompt: '',
+      poster: studioUrl(p, p.cover, p.updatedAt),
+      duration: o.duration != null ? Math.round(o.duration * 10) / 10 : undefined,
+      resolution: o.resolution,
+      aspect: p.aspect,
+      source: 'studio' as const,
+      createdAt: o.at,
+      downloadHref: downloadUrl(p, o.file),
+      downloadName: (p.title + '-' + o.kind + '.mp4').replace(/[\\/:*?"<>|]/g, '-'),
+      onProject: () => showProject(p.id),
+    })),
+  )
+  const releaseList = exports.filter((x) => match(x.title + ' ' + x.model)).sort(sort === 'cost' ? (a, b) => b.createdAt - a.createdAt : sorter)
   const historyList = history.filter((h) => match(`${h.prompt} ${getModel(h.modelId).name}`)).sort(sorter)
   const externalList = externalCards
     .filter((c) => (source === 'all' || c.source === source) && match(`${c.prompt} ${c.title ?? ''} ${c.request ?? ''} ${c.model}`))
@@ -282,35 +365,61 @@ export function Gallery({
   return (
     <>
       <div className={`gallery-scrim ${open ? 'open' : ''}`} onMouseDown={() => setOpen(false)} aria-hidden="true" />
-      <aside className={`gallery ${open ? 'open' : ''}`} aria-label="Galeria de vídeos" aria-hidden={!open} inert={!open}>
+      <aside
+        ref={open ? bindDialog : undefined}
+        role="dialog"
+        aria-modal="true"
+        className={`gallery ${open ? 'open' : ''}`}
+        aria-label="Galeria de vídeos"
+        aria-hidden={!open}
+        inert={!open}
+      >
         <header className="gallery__head">
           <h3>
             <Film size={18} /> Galeria
           </h3>
-          {total > 0 && <span className="chip" title="Soma dos custos dos vídeos listados">Gasto total {formatUsd(total)}</span>}
+          {total > 0 && (
+            <span className="chip" title="Soma dos custos dos vídeos listados">
+              Nesta origem {formatUsd(total)}
+            </span>
+          )}
           <div className="gallery__tools">
             <label className="search">
               <Search size={14} />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar no prompt ou modelo" aria-label="Buscar vídeos" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={tab === 'studio' ? 'Buscar filme ou trailer' : 'Buscar no prompt ou modelo'}
+                aria-label="Buscar vídeos"
+              />
               {query && (
                 <button className="icon-btn" onClick={() => setQuery('')} aria-label="Limpar busca">
                   <X size={13} />
                 </button>
               )}
             </label>
-            <select className="select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Ordenar">
+            <select
+              className="select"
+              value={tab === 'studio' && sort === 'cost' ? 'recent' : sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              aria-label="Ordenar"
+            >
               <option value="recent">Mais recentes</option>
               <option value="old">Mais antigos</option>
-              <option value="cost">Mais caros</option>
+              {tab !== 'studio' && <option value="cost">Mais caros</option>}
             </select>
           </div>
-          <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Fechar galeria">
+          <button className="icon-btn" onClick={() => setOpen(false)} data-dialog-close aria-label="Fechar galeria">
             <X size={18} />
           </button>
         </header>
 
         <div className="gallery__bar">
           <div className="tabs">
+            <button className={tab === 'studio' ? 'on' : ''} onClick={() => setTab('studio')}>
+              <Clapperboard size={13} />
+              Estúdio ({exports.length})
+            </button>
             <button className={tab === 'canvas' ? 'on' : ''} onClick={() => setTab('canvas')}>
               <Film size={13} /> Canvas ({history.length})
             </button>
@@ -332,7 +441,38 @@ export function Gallery({
         </div>
 
         <div className="gallery__scroll">
-          {tab === 'canvas' ? (
+          {tab === 'studio' ? (
+            failure ? (
+              <p className="hint center">Não foi possível carregar os filmes locais.</p>
+            ) : !projects ? (
+              <p role="status" className="hint center">
+                Abrindo a galeria…
+              </p>
+            ) : !exports.length ? (
+              <div className="gallery__empty">
+                <Clapperboard size={30} />
+                <strong>Seus curtas e trailers</strong>
+                <p className="hint">Os arquivos montados em Edição e Publicação aparecem aqui. Para conferir cada plano, abra Vídeos no projeto.</p>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setOpen(false)
+                    useStudio.getState().setView('studio')
+                  }}
+                >
+                  Voltar ao Estúdio
+                </button>
+              </div>
+            ) : !releaseList.length ? (
+              <p className="hint center">Nenhum filme ou trailer encontrado.</p>
+            ) : (
+              <div className="gallery__grid">
+                {releaseList.map((c) => (
+                  <VideoCard key={c.key} c={c} onOpen={setView} />
+                ))}
+              </div>
+            )
+          ) : tab === 'canvas' ? (
             history.length === 0 ? (
               <div className="gallery__empty">
                 <Film size={28} />
@@ -344,7 +484,15 @@ export function Gallery({
             ) : (
               <div className="gallery__grid">
                 {historyList.map((h) => (
-                  <HistoryCard key={h.id} h={h} onOpen={setView} onAddToCanvas={onAddToCanvas} />
+                  <HistoryCard
+                    key={h.id}
+                    h={h}
+                    onOpen={setView}
+                    onAddToCanvas={(item) => {
+                      setView(null)
+                      onAddToCanvas(item)
+                    }}
+                  />
                 ))}
               </div>
             )

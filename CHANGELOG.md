@@ -1,7 +1,12 @@
 # Novidades do VideoMaking
 
-Cada versão tem uma seção "## X.Y.Z". O texto vira as notas da release e aparece no app em "O que há de novo".
-Versões que mudam o 1º ou o 2º número (ex.: 0.3 → 0.4) são "grandes": o app mostra a tela de novidades depois de atualizar.
+## 0.10.0 · Nova interface do Estúdio
+- Acompanhe as oito etapas do curta na lateral e veja o próximo passo do projeto.
+- Troque os modelos de IA e confira os gastos e a previsão do que falta gerar sem sair da cena.
+- Selecione um plano na sequência para revisar a prévia, ajustar o prompt ou conversar com o Diretor.
+- Acompanhe a fila de vídeos e ajuste a ordem e os cortes dos clipes na linha do tempo.
+- Escolha um dos cinco exemplos ao abrir um Canvas vazio. Na Galeria, abra o projeto de um filme ou trailer.
+- Se um campo falhar ao salvar, tente novamente antes de gastar créditos. O orçamento inclui quadros pendentes mesmo em cenas com vídeo pronto.
 
 ## 0.9.4 · Continuidade visual
 - O seletor atualiza o catálogo de imagens ao abrir e inclui geradores como Seedream e Muse Image.

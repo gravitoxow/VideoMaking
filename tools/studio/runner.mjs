@@ -125,6 +125,8 @@ export function startFramePrompt(sh, refs, p) {
 
 const editPrompt = change => 'Edit the attached image. Preserve identity, layout, style and all details except the requested changes. Return one image. Request: ' + change
 
+export const needsStartFrame = (shot) => shot.frameMode === 'start_image' && !shot.startFrame
+
 export async function genStartFrame(id, shotId, change = '') {
   const p = loadProject(id)
   const sh = p.shots.find((x) => x.id === shotId)
@@ -175,14 +177,27 @@ export async function genShot(id, shotId, { redo = false } = {}) {
   const sh = p.shots[order]
   if (!sh) throw new Error('Bloco não encontrado.')
   if (!p.budget.approvedAt) throw new Error('Aprove o orçamento antes de gerar com IA.')
+  if (redo && sh.jobId && sh.status !== 'done' && !sh.jobFailed && !sh.uncertain)
+    throw new Error('Retome a geração pendente antes de refazer este plano.')
   const model = sh.videoModel || getSettings().videoModel
   await loadVideoModels()
   const spec = findModel(model)
   if (sh.videoModel && !spec) throw new Error('Modelo do plano indisponível. Atualize o catálogo.')
   const fitted = fit(spec, { duration: sh.duration, resolution: p.budget.resolution })
   const res = fitted.resolution
-  const fail = (msg, extra = {}) => {
-    setItem(id, 'shot', shotId, { status: 'error', error: msg, errorAt: Date.now(), uncertain: false, ...extra })
+  // Grave o vídeo anterior e desvincule seu job na mesma escrita que inicia a
+  // tentativa ou registra uma recusa local. Uma queda só pode retomar o novo job.
+  const updateAttempt = (patch) => patchProject(id, (q) => {
+    const x = q.shots.find((y) => y.id === shotId)
+    if (redo || x.jobFailed) {
+      if (x.clip) remember(x)
+      delete x.jobId
+    }
+    Object.assign(x, patch)
+  })
+  const fail = (msg, { uncertain = !!sh.uncertain } = {}) => {
+    // Um clipe já pago só deve ser substituído por outro envio explícito.
+    updateAttempt({ status: 'error', error: msg, errorAt: Date.now(), uncertain, jobFailed: !!(redo && sh.clip && !uncertain) })
     return new Error(msg)
   }
   if (spec?.aspects?.length && !spec.aspects.includes(p.idea.aspect)) throw fail(`O modelo ${spec.name} não aceita o formato ${p.idea.aspect} (aceita: ${spec.aspects.join(', ')}). Escolha outro modelo de vídeo ou mude o formato na etapa Ideia.`)
@@ -193,7 +208,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
     if (sh.frameMode === 'prev_last') {
       const prev = p.shots[order - 1]
       if (!prev || prev.status !== 'done' || !prev.lastFrame) throw fail(`O bloco ${order + 1} usa o último quadro do anterior, mas o bloco anterior ainda não foi gerado.`)
-    } else if (sh.frameMode === 'start_image' && !sh.startFrame) {
+    } else if (needsStartFrame(sh)) {
       await genStartFrame(id, shotId)
       p = loadProject(id)
     }
@@ -222,8 +237,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
       references: plan.sent.map((r) => ({ path: abs(id, r.image), kind: 'image' })),
       source: 'studio',
     }
-    if (cur.clip) patchProject(id,q=>remember(q.shots[order]))
-    setItem(id, 'shot', shotId, { status: 'running', error: '', progress: 0, detail: 'enviando', cost: null, uncertain: false, jobFailed: false })
+    updateAttempt({ status: 'running', error: '', progress: 0, detail: 'enviando', uncertain: false, jobFailed: false })
     let r
     try {
       r = await startGeneration(opts, { force: redo })
@@ -235,7 +249,7 @@ export async function genShot(id, shotId, { redo = false } = {}) {
     jobId = r.job?.id ?? r.duplicateOf
     patchProject(id, (q) => {
       const x = q.shots.find((y) => y.id === shotId)
-      Object.assign(x, { jobId, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model, resolution: res })
+      Object.assign(x, { jobId, cost: null, seed: r.body?.seed ?? null, resolvedPrompt: opts.prompt, estimate: est, warnings, model, resolution: res })
       if (r.job) addSpend(q, 'video', est, `Bloco ${order + 1}: ${sh.title}`, { key: `shot-${shotId}-${jobId}` })
     })
   } else {
@@ -286,7 +300,7 @@ function nextStep(p, task, startedAt, refsOnly) {
     const r = p.refs.find((x) => !x.image && (x.status !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (r) return { kind: 'ref', code: r.code, label: `Imagem ${r.code}` }
     if(refsOnly)return null
-    const s = p.shots.find((x) => x.frameMode === 'start_image' && !x.startFrame && (x.startStatus !== 'error' || (x.errorAt ?? 0) < startedAt))
+    const s = p.shots.find((x) => needsStartFrame(x) && (x.startStatus !== 'error' || (x.errorAt ?? 0) < startedAt))
     if (s) return { kind: 'start', shotId: s.id, label: `Quadro inicial: ${s.title}` }
     return null
   }

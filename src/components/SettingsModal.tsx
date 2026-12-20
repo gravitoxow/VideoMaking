@@ -1,3 +1,4 @@
+import { bindDialog } from '../lib/dialog'
 import { AiConnections } from '../desktop/AiConnections'
 import { AppTab } from '../desktop/AppTab'
 import { isDesktop } from '../desktop/bridge'
@@ -5,7 +6,7 @@ import { Bot, Boxes, Coins, Eye, EyeOff, HardDrive, KeyRound, Loader2, RefreshCw
 import { StorageTab } from './StorageTab'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
-import { formatUsd, useEscape } from '../lib/hooks'
+import { formatUsd } from '../lib/hooks'
 import { BUILTIN_MODELS, specFromApi } from '../lib/models'
 import { DEFAULT_BASE_URL, OpenRouterClient } from '../lib/openrouter'
 import { useStore, type SettingsTab } from '../lib/store'
@@ -28,7 +29,6 @@ function SettingsInner() {
   const setOpen = useStore((s) => s.setSettingsOpen)
   const tab = useStore((s) => s.settingsTab)
   const setTab = (t: SettingsTab) => useStore.setState({ settingsTab: t })
-  useEscape(() => setOpen(false))
   const apiKey = useStore((s) => s.apiKey)
   const setApiKey = useStore((s) => s.setApiKey)
   const baseUrl = useStore((s) => s.baseUrl)
@@ -122,10 +122,10 @@ function SettingsInner() {
 
   return (
     <div className="modal-backdrop" onMouseDown={() => setOpen(false)}>
-      <div className="modal modal--settings" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="modal modal--settings" onMouseDown={(e) => e.stopPropagation()} ref={bindDialog} role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header>
           <h2 id="settings-title">Configurações</h2>
-          <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Fechar">
+          <button className="icon-btn" onClick={() => setOpen(false)} data-dialog-close aria-label="Fechar">
             <X size={16} />
           </button>
         </header>

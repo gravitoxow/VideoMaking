@@ -35,7 +35,7 @@ export function NodeShell({ id, icon, title, accent, selected, label, width = 28
   return (
     <div
       className={`vm-node ${selected ? 'is-selected' : ''} ${collapsed ? 'is-collapsed' : ''} ${className ?? ''}`}
-      style={{ width, ['--accent' as string]: accent }}
+      style={{ width, ['--node-color' as string]: accent }}
     >
       <div className="vm-node__header">
         <button

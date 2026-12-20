@@ -1,58 +1,48 @@
-# Instalação e uso no Windows
+# Primeiros passos no Windows
 
 [Início](../README.md) · [Estúdio](estudio.md) · [Canvas](canvas.md) · [Integrações](integracoes.md)
 
-## Instalação
+## Instalar e configurar
 
-Baixe o instalador `.exe` em [Releases](https://github.com/gravitoxow/VideoMaking/releases/latest) e clique em **Instalar**. O aplicativo cria atalhos no Menu Iniciar e na Área de Trabalho. Você pode usar o app instalado sem Node.js ou terminal.
+1. Baixe o [instalador para Windows x64](https://github.com/gravitoxow/VideoMaking/releases/latest), abra o `.exe` e clique em **Instalar**. O aplicativo cria atalhos na Área de Trabalho e no Menu Iniciar.
+2. Para usar IA, abra **Adicionar chave** ou **Configurações → Chave**. Cole a [chave da OpenRouter](https://openrouter.ai/settings/keys) e clique em **Salvar e testar**.
+3. No **Estúdio**, escolha uma ideia de exemplo ou escreva a sua e clique em **Criar projeto**. Preencher o formulário e criar o projeto é grátis.
 
-<details>
-<summary>Ver telas do instalador</summary>
-
-| Boas-vindas | Instalação |
-| --- | --- |
-| ![Tela inicial](instalador/boas-vindas.png) | ![Progresso da instalação](instalador/instalando.png) |
-
-</details>
-
-O instalador ainda não tem assinatura digital. Se o Windows exibir um aviso, confira se o download veio da página oficial deste repositório.
-
-## Atualizações
-
-O app procura atualizações ao abrir e a cada quatro horas durante o uso. Se estiver com pressa, escolha **Abrir agora e atualizar depois**. Para buscar manualmente, use **Configurações → App → Procurar atualizações**.
-
-Em caso de falha, consulte `%APPDATA%\videomaking\updates.log` e a [lista de versões](https://github.com/gravitoxow/VideoMaking/releases).
+O instalador ainda não tem assinatura digital. Se o Windows exibir um aviso, confira se o download veio do repositório oficial.
 
 <a id="creditos"></a>
 
 ## Créditos e orçamento
 
-| Controle | Valor inicial | O que cobre |
+Abra **Orçamento → Detalhes** no projeto. **Registrado** inclui as reservas em aberto. **Falta gerar** estima o custo da produção pendente. A soma é a previsão total. **Saldo do limite** mostra quanto ainda cabe no orçamento aprovado.
+
+Por exemplo, com US$ 0,02 registrados e US$ 3,04 em produção pendente, a previsão é de **US$ 3,06** para o curta.
+
+| Controle | Valor inicial | Abrangência |
 | --- | ---: | --- |
-| Planejamento | US$ 0,50 | Chamadas do Diretor antes de aprovar a produção. Defina zero para desativá-las nessa fase. |
-| Projeto | Você escolhe | Após a aprovação, inclui o que já foi gasto no projeto. |
-| Dia | US$ 10 | Gastos do app e das ferramentas que usam a mesma pasta de dados. |
-| Vídeo | US$ 5 | Limite individual de geração. |
+| Teto do Diretor | US$ 0,50 | Consultas antes da aprovação do orçamento. Use zero para bloqueá-las nessa fase. |
+| Projeto | Você escolhe | Todo o curta, inclusive o gasto de planejamento. |
+| Dia | US$ 10 | App e ferramentas que usam a mesma pasta de dados. |
+| Vídeo | US$ 5 | Cada geração de vídeo. |
 
-O indicador **Hoje** abre os controles de gastos. Na CLI, use `npm run vm -- gastos`. Para configurar os limites no arquivo `.env.local`, use `VM_DAILY_LIMIT_USD`, `VM_MAX_PER_VIDEO_USD` e `VM_CONFIRM_ABOVE_USD`.
+Clique em **Hoje** para conferir os limites gerais. Na CLI, use `npm run vm -- gastos`. As variáveis correspondentes em `.env.local` são `VM_DAILY_LIMIT_USD`, `VM_MAX_PER_VIDEO_USD` e `VM_CONFIRM_ABOVE_USD`.
 
-A estimativa inicial do Estúdio cobre o vídeo pela duração pretendida. Depois do planejamento, confira os planos, as imagens pendentes e o gasto acumulado. O app reserva valores antes do envio e ajusta o registro quando recebe o custo real. Preços, tokens e cobranças por referências podem alterar o total.
+O app reserva o valor antes de enviar um pedido e ajusta o registro quando recebe o custo real. Preços, referências, novas consultas e repetições podem alterar o total.
 
 ### Se a geração parar
 
-- **Antes do envio**, parar o nó impede que o pedido seja enviado.
-- **Com um pedido já enviado**, use **Retomar** para acompanhar o mesmo vídeo. Parar de acompanhar não cancela a cobrança.
-- **Sem confirmação do envio**, confira a [atividade da OpenRouter](https://openrouter.ai/activity) antes de refazer. A reserva pode permanecer no medidor.
-- **Ao descartar um pedido pendente no Canvas**, a lixeira verifica se o vídeo já está pronto e oferece a opção de recuperá-lo.
-
-A CLI e o MCP verificam pedidos repetidos nos últimos 15 minutos. Use `--novo` ou `force_new` apenas se quiser gerar outra versão paga.
+- Se o pedido já foi enviado, use **Retomar** para acompanhar o mesmo vídeo. Parar o acompanhamento não cancela a cobrança.
+- Se o envio ficou sem confirmação, confira a [atividade da OpenRouter](https://openrouter.ai/activity) antes de repetir. A reserva pode permanecer no medidor.
+- A CLI e o MCP verificam pedidos repetidos nos últimos 15 minutos. Use `--novo` ou `force_new` apenas para pedir outra versão paga.
 
 ## Arquivos e privacidade
 
-Os projetos do Estúdio ficam em `Documentos\VideoMaking\studio\<projeto>`. A pasta `final` contém o filme e os materiais exportados. Vídeos da CLI e do MCP ficam em `Documentos\VideoMaking\outputs`.
+Os projetos ficam em `Documentos\VideoMaking\studio\<projeto>` e os materiais exportados na subpasta `final`. Vídeos da CLI e do MCP ficam em `Documentos\VideoMaking\outputs`. Em **Configurações → Arquivos**, confira o espaço usado pelo Canvas e limpe mídias sem uso.
 
-O Canvas guarda mídias no armazenamento do app. Em **Configurações → Arquivos**, confira o espaço ocupado e limpe mídias sem uso. Para transferir fluxos entre o navegador e o desktop, use **Exportar** e **Importar** no menu **Fluxo**.
+O desktop guarda a chave no cofre do sistema. **Compartilhar com CLI e MCP** cria uma cópia legível em `.env.local`. Desative o compartilhamento para remover a cópia. A chave opcional do Gemini também fica nesse arquivo. Mantenha-o privado.
 
-O desktop protege a chave da OpenRouter com o cofre do sistema. **Compartilhar com CLI e MCP grava uma cópia legível em `.env.local`**. Desative o compartilhamento para remover essa cópia. A chave opcional do Gemini também fica no arquivo local. Não compartilhe esse arquivo.
+Ao usar IA, os textos e as referências da operação são enviados ao provedor escolhido.
 
-O servidor do desktop usa `127.0.0.1:47831` e uma sessão autenticada. Ao usar IA, o app envia os textos e as referências da operação ao provedor escolhido.
+## Atualizações
+
+O app procura versões novas ao abrir e a cada quatro horas. Para conferir agora, use **Configurações → App → Procurar atualizações**. Se a atualização falhar, consulte `%APPDATA%\videomaking\updates.log` e a [lista de versões](https://github.com/gravitoxow/VideoMaking/releases).

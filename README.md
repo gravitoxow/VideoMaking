@@ -1,38 +1,28 @@
 <p align="center">
-  <img src="public/icon-256.png" width="88" alt="">
+  <img src="public/mark.svg" width="64" alt="">
 </p>
 
 <h1 align="center">VideoMaking</h1>
 
 <p align="center">
-  Crie curtas no Windows com fotos, vídeos gerados por IA ou os dois juntos.
+  Crie curtas no Windows, do roteiro à montagem, com arquivos próprios e modelos de IA.
 </p>
 
 <p align="center">
   <strong><a href="https://github.com/gravitoxow/VideoMaking/releases/latest">Baixar para Windows x64</a></strong>
-  &nbsp; · &nbsp; <a href="CHANGELOG.md">Novidades</a>
   &nbsp; · &nbsp; <a href="docs/guia.md">Guia de uso</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">Novidades</a>
 </p>
 
-## Seu primeiro curta
+![Etapa Vídeos do Estúdio com prévia do plano, sequência, modelos e orçamento](docs/producao.png)
+*A última transmissão · Projeto fictício com preços e gastos simulados.*
 
-1. **Instale o app** pelo link acima e abra **Estúdio de curtas → Novo curta**.
-2. **Escreva a ideia e o roteiro.** Defina personagens e cenários no Universo.
-3. **Planeje as cenas.** Peça os planos ao Diretor ou escreva cada um à mão. Revise a sequência e aprove para ir a **Imagens**.
-4. **Produza o filme.** Envie ou gere as referências, confira o orçamento e gere os vídeos. Em **Edição**, clique em **Montar filme**.
+## Por onde começar
 
-> O Estúdio mostra quanto você já gastou e quanto falta para terminar. Novas consultas ao Diretor e tentativas extras podem aumentar o total.
+- **[Estúdio](docs/estudio.md)** — Escreva sua ideia ou escolha um exemplo. Planeje as cenas com o Diretor, confira o custo de cada plano e monte o filme no computador.
+- **[Canvas](docs/canvas.md)** — Anime uma foto, combine referências ou estenda um clipe conectando os blocos do fluxo.
+- **[Integrações](docs/integracoes.md)** — Gere vídeos pelo terminal ou conecte um assistente como Codex ou Claude via MCP.
 
-## Escolha como criar
+Para usar IA, clique em **Adicionar chave** e salve sua [chave da OpenRouter](https://openrouter.ai/settings/keys). As chamadas usam créditos da sua conta. [Veja como definir limites e conferir os gastos](docs/guia.md#creditos).
 
-| Quero… | Onde começar |
-| --- | --- |
-| Escrever um roteiro, manter os personagens e montar o filme | [Estúdio de curtas e Diretor](docs/estudio.md) |
-| Animar uma imagem, editar um clipe ou combinar referências | [Canvas e modelos de vídeo](docs/canvas.md) |
-| Pedir vídeos ao Codex, Claude ou outro assistente | [Integrações MCP e terminal](docs/integracoes.md) |
-
-**Para gerar com IA**, salve sua chave da [OpenRouter](https://openrouter.ai/settings/keys) em **Configurações → Chave**. As chamadas usam créditos da sua conta. [Veja como ajustar os limites e acompanhar os gastos](docs/guia.md#creditos).
-
----
-
-[Instalação e atualizações](docs/guia.md) · [Guia de prompts](tools/prompt-guide.md) · [Desenvolvimento](docs/desenvolvimento.md)
+[Guia de prompts](tools/prompt-guide.md) · [Desenvolvimento](docs/desenvolvimento.md)

@@ -1,48 +1,39 @@
-# Canvas e modelos de vídeo
+# Canvas
 
-[Início](../README.md) · [Controle de gastos](guia.md#creditos) · [Guia de prompts](../tools/prompt-guide.md)
+[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/prompt-guide.md)
 
-## Monte seu primeiro fluxo
+## Criar um clipe
 
-1. Abra **Fluxo → Começar de um modelo**. Escolha texto para vídeo, imagem para vídeo, primeiro e último quadro, referências ou geração com extensão.
-2. Adicione nós pela barra lateral ou arraste arquivos para o Canvas. Conecte os pontos da mesma cor. Roxo indica texto, azul indica imagem, rosa indica vídeo e verde indica áudio.
-3. Selecione o modelo no nó **Gerar vídeo**. Confira o custo e clique em **Gerar**. Para enviar todos os nós sem resultado, use **Gerar pendentes**.
-4. Abra a **Galeria** para comparar resultados, buscar pelo prompt ou baixar o vídeo. Use o menu **Fluxo** para exportar ou importar o projeto.
+1. Abra **Canvas** e escolha **Texto para vídeo**, **Imagem para vídeo**, **Primeiro + último quadro**, **Cena com referências** ou **Gerar e estender**.
+2. Escreva o prompt e arraste seus arquivos para a área de trabalho. Para adicionar um bloco, clique ou arraste um item da barra de ferramentas.
+3. Conecte os pontos da mesma cor. Roxo indica texto, azul indica imagem, rosa indica vídeo e verde indica áudio.
+4. Em **Gerar vídeo**, escolha o modelo, confira os parâmetros e o custo e clique em **Gerar**. Use **Gerar pendentes** para enviar os blocos sem resultado.
+5. Abra a **Galeria** para comparar os resultados, buscar pelo prompt ou baixar o vídeo.
+
+## Escolher o modelo
+
+O bloco de geração mostra as entradas disponíveis e o formato das referências. Atualize o catálogo em **Configurações → Modelos → Sincronizar modelos**. Confira a estimativa antes de gerar. Alguns modelos cobram também pela duração dos vídeos de referência.
+
+| Recurso | HappyWan e HappyWan Prime | Muse Video 2 |
+| --- | --- | --- |
+| Duração | 2 a 45 s | 4 a 30 s |
+| Resolução | 480p, 720p ou 1080p | 720p |
+| Primeiro e último quadros | Entradas próprias | Use a imagem como referência |
+| Referências | Até 50 imagens, 10 vídeos e 10 áudios | Até 20 imagens, 5 vídeos e 5 áudios |
+| Citação no prompt | `Image 1`, `Video 1`, `Audio 1` | `@Image1`, `@Video1`, `@Audio1` |
+| Áudio | Opcional | Incluso |
+| Seed | Pode ser fixada | Indisponível |
+
+Para **editar ou estender no HappyWan**, conecte um clipe à entrada **Vídeo base** e escolha **Editar** ou **Estender**. Para **editar no Muse**, conecte o clipe a **Referências** e comece o prompt com `Edit @Video1:`.
+
+## Atalhos e arquivos
 
 | Atalho | Ação |
 | --- | --- |
+| `Ctrl + Enter` | Gerar o bloco selecionado ou os pendentes |
+| `Ctrl + D` | Duplicar a seleção |
+| `Ctrl + Z` / `Ctrl + Y` | Desfazer ou refazer |
+| `Delete` | Excluir a seleção |
 | `?` | Ver conexões e atalhos |
-| `Ctrl + Enter` | Gerar pendentes |
-| `Ctrl + Z` / `Ctrl + Y` | Desfazer ou refazer alterações nos nós e nas conexões |
 
-## Entradas e parâmetros
-
-| Entrada | Como usar no app |
-| --- | --- |
-| Texto | Nó **Texto** → entrada *Prompt* (ou escreva direto no nó de geração) |
-| Imagem → vídeo | Nó **Imagem** → *Primeiro quadro* e/ou *Último quadro* (HappyWan e Prime) |
-| Referências | Nós **Imagem / Vídeo / Áudio** → entrada *Referências*; o nó mostra como citar cada uma (`Image 1` ou `@Image1`) |
-| Edição / extensão | HappyWan: saída de um **Gerar vídeo** → *Vídeo base* de outro, modo *Editar* ou *Estender*. Muse: ligue o vídeo em *Referências* e comece o prompt com `Edit @Video1:` |
-| Parâmetros | Duração, resolução, proporção, áudio, seed travável e JSON extra do provedor, conforme o modelo |
-
-## Modelos integrados
-
-O nó **Gerar vídeo** mostra os controles disponíveis para o modelo escolhido. Use **Configurações → Sincronizar modelos** para atualizar o catálogo da OpenRouter. Confira os preços no app antes de gerar. Alguns modelos também cobram pelos segundos de vídeo enviados como referência.
-
-| | **HappyWan** (`alibaba/happywan`) | **HappyWan Prime** (`alibaba/happywan-prime`) | **Muse Video 2** (`meta/muse-video-2`) |
-| --- | --- | --- | --- |
-| Quem faz | Alibaba (padrão do app) | Alibaba, versão rápida | Meta |
-| Duração | 2–45 s, 24 fps | 2–45 s, 24 fps | 4–30 s |
-| Resolução | 480p / 720p / 1080p | 480p / 720p / 1080p | só 720p |
-| Primeiro / último quadro | sim | sim | não (use a imagem como referência) |
-| Referências | 50 imagens, 10 vídeos, 10 áudios | iguais ao HappyWan | 20 imagens, 5 vídeos, 5 áudios |
-| Como citar no prompt | `Image 1`, `Video 1`, `Audio 1` | iguais ao HappyWan | `@Image1`, `@Video1`, `@Audio1` |
-| Editar / estender | modo *Editar* / *Estender* com *Vídeo base* | iguais ao HappyWan | vídeo como referência + prompt `Edit @Video1: ...` |
-| Áudio | liga/desliga | liga/desliga | sempre incluso |
-| Seed | sim (travável) | sim (travável) | não |
-
-## Arquivos e espaço
-
-Imagens, vídeos e áudios do canvas ficam no armazenamento do app (IndexedDB). Em *Configurações → Arquivos* você vê quanto
-ocupam, libera os que nenhum nó/galeria usa mais e protege tudo contra limpeza automática do navegador. Remover um vídeo da
-Galeria pede confirmação e apaga o arquivo.
+Use o menu **Fluxo** para exportar ou importar o JSON. Guarde as mídias locais separadamente. Em **Configurações → Arquivos**, confira o espaço ocupado e libere arquivos sem uso. Excluir um vídeo da Galeria também apaga o arquivo após a confirmação.

@@ -1,0 +1,215 @@
+.studio .edit-banner select {
+  width: auto;
+}
+.edit-monitor .board-player {
+  min-height: 270px;
+}
+.edit-monitor .board-screen {
+  min-height: 230px;
+}
+.edit-monitor .clip-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+  border: none;
+  border-left: 1px solid var(--line);
+  padding: 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.edit-monitor .clip-form > strong {
+  font-size: 15px;
+}
+.trim-rail {
+  height: 11px;
+  background: var(--line-2);
+  position: relative;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.trim-rail span {
+  position: absolute;
+  height: 100%;
+  border-inline: 3px solid var(--accent);
+  background: var(--accent-line);
+}
+.trim-inputs {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+.seam-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.seam-label svg {
+  color: var(--ok);
+}
+.edit-settings {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr 1fr;
+}
+.edit-settings:has(.st-cardbox .st-grid) {
+  grid-template-columns: 1fr;
+}
+.edit-settings fieldset {
+  margin: 0;
+  min-width: 0;
+}
+.edit-settings fieldset h3 svg,
+.st-card h3 > svg {
+  color: var(--accent);
+}
+.edit-settings .st-cardbox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.edit-settings .st-grid {
+  grid-template-columns: 1fr 1fr 112px;
+}
+.edit-settings audio {
+  min-width: 0;
+  max-width: 100%;
+  height: 34px;
+}
+.edit-settings input[type='range'] {
+  box-shadow: none;
+}
+.editor-notes {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.editor-notes summary {
+  color: var(--text);
+  cursor: pointer;
+}
+.edit-result,
+.exports {
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.edit-result video {
+  width: 100%;
+  display: block;
+  max-height: 47vh;
+  background: #000;
+}
+.exports {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.exports .queue-header {
+  padding: 0;
+}
+.exports p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.export-files {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(127px, 1fr));
+}
+.export-files > * {
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.export-files a {
+  color: var(--text);
+}
+.export-files a > svg:first-child {
+  color: var(--ok);
+}
+.export-files a > svg:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.export-files small {
+  display: block;
+  margin-top: 3px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.export-files > *:hover {
+  background: var(--card-2);
+  border-color: var(--line-3);
+  text-decoration: none;
+}
+.publish-tabs {
+  border-bottom: 1px solid var(--line);
+}
+.st-card > small {
+  color: var(--dim);
+  line-height: 1.55;
+}
+.st-cut {
+  flex-wrap: wrap;
+}
+.st-trailer .st-cut select {
+  flex: 1;
+  min-width: 120px;
+}
+.st-frames {
+  max-height: 38vh;
+  overflow: auto;
+}
+.st-card .st-thumbwrap {
+  align-items: flex-start;
+}
+.st-card .st-thumb {
+  max-width: clamp(240px, 45cqw, 660px);
+}
+.st-card .st-thumb-sm {
+  width: min(160px, 28cqw);
+}
+@container (max-width:740px) {
+  .edit-settings {
+    grid-template-columns: 1fr;
+  }
+  .edit-monitor .board-player {
+    min-height: 210px;
+  }
+  .edit-settings .st-grid {
+    grid-template-columns: 1fr;
+  }
+  .edit-monitor .clip-form {
+    border: none;
+  }
+  .export-files {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .edit-banner .btn {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
+@container (max-width:480px) {
+  .export-files {
+    grid-template-columns: 1fr 1fr;
+  }
+  .st-cut select {
+    max-width: 100%;
+  }
+}

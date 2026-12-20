@@ -24,6 +24,7 @@ const localApiPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [react(), localApiPlugin],
+  build: { assetsInlineLimit: (name) => name.endsWith('.woff2') ? false : undefined },
   server: { port: 5173, open: true, proxy, watch: { ignored: [`${OUTPUTS_DIR}/**`, `${STUDIO_DIR}/**`] } },
   preview: { port: 4173, proxy },
 })
