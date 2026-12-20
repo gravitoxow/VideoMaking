@@ -1,149 +1,197 @@
-import { X } from 'lucide-react'
+import { bindDialog } from '../lib/dialog'
 import { useEffect, useState } from 'react'
+import { Bot, Check, Image as ImageIcon, Settings2, X } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { call, type Settings } from './api'
-import { Field, Notice } from './ui'
+import { call, useStudio, type Settings } from './api'
+import { Field, Notice, Spin, usd } from './ui'
 
-interface Model {
-  id: string
-  name: string
-  promptPrice: number
-  completionPrice: number
-}
 interface Picks {
   flash: string
   sonnet: string
   opus: string
 }
 
-/** Custo aproximado em US$ de uma chamada típica (3 mil tokens de entrada, 4 mil de saída). */
-const callCost = (m?: Model) => (m ? (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6 : null)
-const money = (n: number | null) => (n == null ? '' : n < 0.01 ? '< US$ 0,01' : `≈ US$ ${n.toFixed(2).replace('.', ',')}`)
-const PRESET_INFO: { id: Settings['directorPreset']; title: string; text: string; fast: keyof Picks; smart: keyof Picks }[] = [
-  { id: 'balanced', title: 'Equilibrado (recomendado)', text: 'Gemini Flash para ideias e revisões; Claude Sonnet para o roteiro final, a bíblia e os shots.', fast: 'flash', smart: 'sonnet' },
-  { id: 'max', title: 'Máxima qualidade', text: 'Gemini Flash para ideias; Claude Opus no roteiro final, bíblia e shots. Mais caro.', fast: 'flash', smart: 'opus' },
-]
-
-export function StudioSettings({ onClose }: { onClose: () => void }) {
-  const toast = useStore((s) => s.toast)
-  const [s, setS] = useState<Settings | null>(null)
-  const [hasGemini, setHasGemini] = useState(false)
-  const [gKey, setGKey] = useState('')
-  const [models, setModels] = useState<Model[]>([])
-  const [picks, setPicks] = useState<Picks | null>(null)
-
+export function StudioSettings({ onClose, manual = false }: { onClose: () => void; manual?: boolean }) {
+  const toast = useStore((x) => x.toast)
+  const { settings, hasGeminiKey, models, busy, project } = useStudio()
+  const [form, setForm] = useState(settings)
+  const [picks, setPicks] = useState<Picks>()
+  const [google, setGoogle] = useState('')
+  const [images, show] = useState(manual)
+  const [waiting, wait] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
-    call<{ settings: Settings; hasGeminiKey: boolean }>('GET', '/settings').then((r) => {
-      setS(r.settings)
-      setHasGemini(r.hasGeminiKey)
-    })
-    call<{ models: Model[]; picks: Picks }>('GET', '/models')
+    let live = true
+    if (!settings)
+      call<{ settings: Settings; hasGeminiKey: boolean }>('GET', '/settings')
+        .then((r) => {
+          if (live) {
+            setForm(r.settings)
+            useStudio.setState({ hasGeminiKey: r.hasGeminiKey })
+          }
+        })
+        .catch(() => {
+          if (live) setError('Não foi possível carregar as preferências.')
+        })
+    call<{ picks: Picks }>('GET', '/models')
       .then((r) => {
-        setModels(r.models)
-        setPicks(r.picks)
+        if (live) setPicks(r.picks)
       })
-      .catch(() => toast('Não consegui listar os modelos da OpenRouter (verifique a chave).', 'error'))
-  }, [toast])
-
-  if (!s) return null
-  const save = async () => {
-    const r = await call<{ settings: Settings; hasGeminiKey: boolean }>('POST', '/settings', { ...s, ...(gKey ? { geminiKey: gKey } : {}) })
-    setS(r.settings)
-    setHasGemini(r.hasGeminiKey)
-    setGKey('')
-    toast('Configurações do Estúdio salvas.', 'success')
-    onClose()
-  }
-  const byId = (id?: string) => models.find((m) => m.id === id)
-  const nice = (id?: string) => byId(id)?.name ?? id ?? '…'
-  const opt = (m: Model) => `${m.name} · ${money(callCost(m))} por consulta`
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [settings])
   const sorted = [...models].sort((a, b) => a.name.localeCompare(b.name))
+  const name = (id?: string) => models.find((m) => m.id === id)?.name || id || 'Automático'
+  const update = (patch: Partial<Settings>) => {
+    if (form) setForm({ ...form, ...patch })
+  }
+  const selected = form?.imageProvider === 'gemini' ? 'imageModelGemini' : 'imageModelOpenrouter'
+  const valid = !!form && !!form[selected]?.trim() && form.imageCostUsd >= 0.01 && form.imageCostUsd <= 2
+  async function save() {
+    if (!form || !valid) return
+    setError('')
+    wait(true)
+    try {
+      const patch = Object.fromEntries(Object.entries(form).filter(([key, v]) => v !== settings?.[key as keyof Settings]))
+      const response = await call<{ settings: Settings; hasGeminiKey: boolean }>('POST', '/settings', {
+        ...patch,
+        ...(google.trim() ? { geminiKey: google.trim() } : {}),
+      })
+      useStudio.setState({ settings: response.settings, hasGeminiKey: response.hasGeminiKey })
+      toast('Ajustes do Estúdio salvos.', 'success')
+      onClose()
+    } catch {
+      setError('Falha ao salvar. Confira os campos e tente novamente.')
+    } finally {
+      wait(false)
+    }
+  }
+  const close = () => {
+    if (!waiting) onClose()
+  }
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal st-settings" role="dialog" aria-label="Configurações do Estúdio">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className="modal st-settings" ref={bindDialog} role="dialog" aria-modal="true" aria-label="Ajustes do Estúdio">
         <header>
-          <h2>Configurações do Estúdio</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">
-            <X size={16} />
+          <h2>
+            <Settings2 size={18} />
+            Ajustes do Estúdio
+          </h2>
+          <button className="icon-btn" data-dialog-close aria-label="Fechar" disabled={waiting} onClick={close}>
+            <X size={17} />
           </button>
         </header>
-        <div className="st-stack">
-          <div className="st-presets" role="radiogroup" aria-label="Perfil do Diretor">
-            <strong>Quanto gastar com o cérebro do Diretor?</strong>
-            {PRESET_INFO.map((x) => {
-              const f = picks?.[x.fast]
-              const sm = picks?.[x.smart]
-              const on = s.directorPreset === x.id && !s.directorFast && !s.directorSmart
-              return (
-                <button key={x.id} type="button" role="radio" aria-checked={on} className={`st-preset ${on ? 'on' : ''}`} onClick={() => setS({ ...s, directorPreset: x.id, directorFast: '', directorSmart: '' })}>
-                  <b>{x.title}</b>
-                  <span>{x.text}</span>
-                  <small>
-                    Ideias/revisões: {nice(f)} · Final/shots: {nice(sm)}
-                  </small>
-                </button>
-              )
-            })}
-          </div>
-          <details className="st-adv">
-            <summary>Escolher modelos um por um</summary>
-            <Field label="Ideias, revisões e texto do YouTube" hint="Rápido e barato. Automático = Gemini Flash mais novo.">
-              <select value={s.directorFast} onChange={(e) => setS({ ...s, directorFast: e.target.value })}>
-                <option value="">Automático ({nice(picks?.flash)})</option>
-                {sorted.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {opt(m)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Roteiro final, personagens e shots" hint="É onde a qualidade pesa mais. Automático = o do perfil escolhido acima.">
-              <select value={s.directorSmart} onChange={(e) => setS({ ...s, directorSmart: e.target.value })}>
-                <option value="">Automático (pelo perfil)</option>
-                {sorted.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {opt(m)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </details>
-          <Notice>
-            O <b>modelo de vídeo</b> e o <b>editor</b> se escolhem pelos botões "Vídeo" e "Editor" no topo do Estúdio, com preço e selos.
-          </Notice>
-          <Field label="Imagens geradas por">
-            <select value={s.imageProvider} onChange={(e) => setS({ ...s, imageProvider: e.target.value as Settings['imageProvider'] })}>
-              <option value="openrouter">OpenRouter (usa a mesma chave, sem configurar nada)</option>
-              <option value="gemini">Google AI Studio / Gemini (chave própria, tem cota grátis)</option>
-            </select>
-          </Field>
-          {s.imageProvider === 'openrouter' ? (
-            <Field label="Modelo de imagem da OpenRouter" hint="Ex.: google/gemini-2.5-flash-image. Se existir um mais novo, cole o id aqui.">
-              <input value={s.imageModelOpenrouter} onChange={(e) => setS({ ...s, imageModelOpenrouter: e.target.value })} />
-            </Field>
-          ) : (
-            <>
-              <Field label="Modelo de imagem do Gemini" hint="Ex.: gemini-2.5-flash-image">
-                <input value={s.imageModelGemini} onChange={(e) => setS({ ...s, imageModelGemini: e.target.value })} />
-              </Field>
-              <Field label={`Chave do Google AI Studio ${hasGemini ? '(já salva ✓)' : ''}`}>
-                <input type="password" placeholder={hasGemini ? 'deixe vazio para manter a atual' : 'cole a chave aqui'} value={gKey} onChange={(e) => setGKey(e.target.value)} />
-              </Field>
-              <Notice>
-                <b>Como pegar a chave (2 minutos):</b> abra <b>aistudio.google.com/apikey</b>, entre com sua conta Google, clique em <b>Criar chave de API</b>, copie e cole aqui. A chave fica só no seu computador (arquivo .env.local).
-              </Notice>
-            </>
-          )}
-          <Field label="Custo estimado por imagem (US$)" hint="Usado para o orçamento; o custo real é registrado quando a API informa.">
-            <input type="number" step={0.01} min={0} value={s.imageCostUsd} onChange={(e) => setS({ ...s, imageCostUsd: Number(e.target.value) })} />
-          </Field>
+        <div className="catalog-tabs">
+          <button aria-pressed={!images} onClick={() => show(false)}>
+            <Bot size={15} />
+            Diretor
+          </button>
+          <button aria-pressed={images} onClick={() => show(true)}>
+            <ImageIcon size={15} />
+            Imagens e chave Google
+          </button>
         </div>
+        {!form && !error && <Spin on />}
+        {error && <Notice tone="bad">{error}</Notice>}
+        {form &&
+          (images ? (
+            <div className="st-stack">
+              <Field label="Provedor de imagens dos elementos">
+                <select value={form.imageProvider} onChange={(e) => update({ imageProvider: e.target.value as Settings['imageProvider'] })}>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="gemini">Google AI Studio</option>
+                </select>
+              </Field>
+              <Field label="ID do modelo de imagem" hint="Para comparar modelos, use o seletor Elementos no painel de produção.">
+                <input value={form[selected]} onChange={(e) => update({ [selected]: e.target.value })} />
+              </Field>
+              <Field
+                label="Estimativa por imagem (US$)"
+                hint="Entre US$ 0,01 e US$ 2,00. A geração registra o valor informado pelo provedor quando disponível."
+              >
+                <input
+                  type="number"
+                  value={form.imageCostUsd}
+                  min={0.01}
+                  max={2}
+                  step={0.01}
+                  onChange={(e) => update({ imageCostUsd: Number(e.target.value) })}
+                />
+              </Field>
+              <Field
+                label={'Chave Google AI Studio' + (hasGeminiKey ? ' · salva' : '')}
+                hint="Usada apenas pelo Google, inclusive em quadros iniciais. Fica no arquivo .env.local deste PC, em texto simples."
+              >
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={google}
+                  placeholder={hasGeminiKey ? 'Deixe em branco para manter a chave' : 'Cole sua chave do Google'}
+                  onChange={(e) => setGoogle(e.target.value)}
+                />
+              </Field>
+              <small className="st-sub">
+                Obtenha a chave em aistudio.google.com/apikey. Para usar um modelo diferente no início dos planos, abra Quadros iniciais.
+              </small>
+            </div>
+          ) : (
+            <div className="st-stack">
+              <p className="st-sub">
+                O perfil define os modelos de texto automáticos. Selecionar um perfil também remove escolhas manuais do Diretor.
+              </p>
+              <div className="st-presets" role="group" aria-label="Perfil do Diretor">
+                {(['balanced', 'max'] as const).map((id) => {
+                  const on = id === form.directorPreset && !form.directorFast && !form.directorSmart
+                  return (
+                    <button
+                      key={id}
+                      className={'st-preset ' + (on ? 'on' : '')}
+                      aria-pressed={on}
+                      onClick={() => update({ directorPreset: id, directorFast: '', directorSmart: '' })}
+                    >
+                      <b>
+                        {id === 'balanced' ? 'Equilibrado' : 'Máxima qualidade'} {on && <Check size={14} />}
+                      </b>
+                      <span>
+                        {id === 'balanced' ? 'Sonnet no roteiro, na Bíblia e nos planos.' : 'Opus para a escrita final. O custo pode ser maior.'}
+                      </span>
+                      <small>
+                        Ideias · {name(picks?.flash)} &nbsp; Direção · {name(id === 'balanced' ? picks?.sonnet : picks?.opus)}
+                      </small>
+                    </button>
+                  )
+                })}
+              </div>
+              {(['directorSmart', 'directorFast'] as const).map((f) => (
+                <Field key={f} label={f === 'directorSmart' ? 'Roteiro, Bíblia e planos' : 'Ideias, revisões e publicação'}>
+                  <select value={form[f]} onChange={(e) => update({ [f]: e.target.value })}>
+                    <option value="">Automático pelo perfil</option>
+                    {form[f] && !models.some((m) => m.id === form[f]) && <option value={form[f]}>{form[f]}</option>}
+                    {sorted.map((m) => (
+                      <option value={m.id} key={m.id}>
+                        {m.name} · ≈ {usd((3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ))}
+              <p className="st-sub">Estimativas para 3 mil tokens de entrada e 4 mil de saída. Compare os modelos no painel lateral do projeto.</p>
+            </div>
+          ))}
         <div className="modal-actions end">
-          <button className="btn" onClick={onClose}>
+          <button className="btn btn--ghost" disabled={waiting} onClick={close}>
             Cancelar
           </button>
-          <button className="btn btn--primary" onClick={save}>
-            Salvar
+          <button className="btn btn--primary" disabled={waiting || !!busy || !!project?.busy || !valid} onClick={save}>
+            <Spin on={waiting} />
+            Salvar ajustes
           </button>
         </div>
       </div>

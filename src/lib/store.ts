@@ -65,7 +65,7 @@ interface State {
   syncedModels: VideoModelSpec[]
   history: HistoryItem[]
   galleryOpen: boolean
-  galleryTab: 'canvas' | 'claude'
+  galleryTab: 'studio' | 'canvas' | 'claude'
   shareKeyWithTools: boolean
   externalSeen: string[]
   externalUnseen: number
@@ -104,7 +104,7 @@ interface State {
   addHistory: (h: HistoryItem) => void
   removeHistory: (id: string) => void
   setGalleryOpen: (v: boolean) => void
-  setGalleryTab: (t: 'canvas' | 'claude') => void
+  setGalleryTab: (t: 'studio' | 'canvas' | 'claude') => void
   setShareKeyWithTools: (v: boolean) => void
   markExternalSeen: (ids: string[]) => void
   setSettingsOpen: (v: boolean) => void

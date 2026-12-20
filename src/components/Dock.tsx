@@ -33,6 +33,7 @@ export function Dock({ onAdd }: { onAdd: (type: AppNode['type']) => void }) {
             style={{ ['--c' as string]: p.color }}
           >
             <p.icon size={18} />
+            <span>{p.type === 'generate' ? 'Gerar' : p.label}</span>
           </button>
         </div>
       ))}

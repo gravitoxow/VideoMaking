@@ -8,6 +8,8 @@ import { freshDataDir } from './helpers.mjs'
 
 const dir = freshDataDir()
 const { localApi } = await import('../tools/localApi.mjs')
+const { genShot } = await import('../tools/studio/runner.mjs')
+const { loadProject, patchProject } = await import('../tools/studio/project.mjs')
 const { createServer } = await import('node:http')
 const server = createServer((req, res) => localApi(req, res, () => ((res.statusCode = 404), res.end())))
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -63,6 +65,104 @@ test('ideia: formato, duração e idioma só aceitam valores válidos', async ()
   assert.ok(p.idea.targetSeconds <= 900)
   assert.notEqual(p.idea.language, 'klingon')
   assert.ok(p.idea.logline.length <= 600)
+})
+
+test('criação com ideia filtra campos, aplica limites e mantém os padrões', async () => {
+  const idea = { text: 'x'.repeat(8010), tone: 'suspense', language: 'pt-PT', targetSeconds: 1, aspect: '9:16', extra: 'não salvar' }
+  const r = await call('POST', '/projects', { title: 'Vertical', idea })
+  assert.equal(r.status, 200)
+  const expected = { text: 'x'.repeat(8000), tone: 'suspense', language: 'pt-BR', targetSeconds: 10, aspect: '9:16', logline: '' }
+  assert.deepEqual(r.json.idea, expected)
+  assert.deepEqual(loadProject(r.json.id).idea, expected)
+})
+
+test('prévia do orçamento simula outra resolução sem gravar ou aprovar o projeto', async () => {
+  const p = (await call('POST', '/projects', {})).json
+  const path = '/projects/' + p.id
+  const shot = await call('POST', path + '/shots', { duration: 10, prompt: LONG })
+  const file = join(dir, 'studio', p.id, 'project.json')
+  const before = readFileSync(file, 'utf8')
+  const preview = await call('GET', path + '/budget?resolution=1080p')
+  assert.equal(preview.status, 200)
+  assert.ok(preview.json.videos > shot.json.estimate.videos)
+  assert.equal((await call('GET', path + '/budget?resolution=2160p')).status, 400)
+  assert.equal(readFileSync(file, 'utf8'), before)
+  const approved = await call('POST', path + '/budget', { resolution: '1080p', limit: 10 })
+  assert.deepEqual(preview.json, approved.json.estimate)
+})
+
+async function completedShot(limit = 5) {
+  const p = (await call('POST', '/projects', {})).json
+  const shot = (await call('POST', '/projects/' + p.id + '/shots', { duration: 10, prompt: LONG })).json.shots[0]
+  patchProject(p.id, (q) => {
+    Object.assign(q.budget, { limit, approvedAt: Date.now() })
+    Object.assign(q.shots[0], { status: 'done', clip: 'clips/old.mp4', cost: 0.5, jobId: 'old-job' })
+    q.spendLog.push({ kind: 'video', usd: 0.5, key: 'shot-' + shot.id + '-old-job' })
+  })
+  return { projectId: p.id, shotId: shot.id }
+}
+
+test('o lote de imagens inclui o custo do quadro inicial solicitado após concluir o vídeo', async () => {
+  const { projectId, shotId } = await completedShot()
+  const path = '/projects/' + projectId + '/shots/' + shotId
+  const result = await call('PUT', path, { frameMode: 'start_image' })
+  const { estimate } = result.json
+  assert.equal(estimate.missingStarts, 1)
+  assert.equal(estimate.images, 0.04)
+  assert.equal(estimate.videos, 0)
+  const uploaded = await call('POST', path + '/upload-start', { dataUrl: PNG })
+  assert.equal(uploaded.json.estimate.missingStarts, 0)
+  assert.equal(uploaded.json.estimate.images, 0)
+})
+
+test('refazer após recusa local, HTTP 400 ou envio incerto nunca retoma o job anterior', async (t) => {
+  let sends = 0
+  let duringSend
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/videos/models')) return new Response('', { status: 503 })
+    assert.equal(options.method, 'POST')
+    assert.ok(url.endsWith('/videos'))
+    sends++
+    duringSend()
+    if (sends === 1) return new Response('recusado', { status: 400 })
+    throw new Error('conexão perdida')
+  })
+  for (const [limit, error, expectedSends, uncertain] of [
+    [0.51, /orçamento/, 0, false],
+    [5, /OpenRouter 400/, 1, false],
+    [5, /conexão caiu/, 2, true],
+  ]) {
+    const { projectId, shotId } = await completedShot(limit)
+    let sending
+    duringSend = () => { sending = loadProject(projectId).shots[0] }
+    await assert.rejects(genShot(projectId, shotId, { redo: true }), error)
+    assert.equal(sends, expectedSends)
+    if (expectedSends) {
+      assert.equal(sending.status, 'running')
+      assert.equal(sending.jobId, undefined, 'uma queda durante o envio não pode retomar o vídeo antigo')
+    }
+    const p = (await call('GET', '/projects/' + projectId)).json
+    const shot = p.shots[0]
+    assert.equal(shot.status, 'error')
+    assert.equal(shot.jobId, undefined)
+    assert.equal(!!shot.uncertain, uncertain)
+    assert.equal(shot.jobFailed, !uncertain)
+    assert.equal(shot.clip, 'clips/old.mp4')
+    assert.equal(shot.cost, 0.5)
+    assert.equal(shot.takes[0].jobId, 'old-job')
+    assert.equal(p.spent, 0.5)
+  }
+})
+
+test('refazer não descarta um job já aceito que ainda precisa ser retomado', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('envio inesperado') })
+  const { projectId, shotId } = await completedShot()
+  patchProject(projectId, (p) => {
+    Object.assign(p.shots[0], { status: 'error', jobId: 'new-job', error: 'Tempo esgotado' })
+  })
+  await assert.rejects(genShot(projectId, shotId, { redo: true }), /Retome a geração pendente/)
+  assert.equal(fetch.mock.callCount(), 0)
+  assert.equal(loadProject(projectId).shots[0].jobId, 'new-job')
 })
 
 test('bloco novo já nasce na duração do modelo, com os tempos do prompt reescalados', async () => {

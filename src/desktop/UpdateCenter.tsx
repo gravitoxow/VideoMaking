@@ -1,6 +1,6 @@
+import { bindDialog } from '../lib/dialog'
 import { Download, RefreshCw, Rocket, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useEscape } from '../lib/hooks'
 import { useStore } from '../lib/store'
 import { desktop, isDesktop, type UpdateState } from './bridge'
 import './desktop.css'
@@ -66,7 +66,6 @@ export function UpdateCenter() {
     setWhatsNew(null)
     if (isDesktop) desktop.dismissWhatsNew()
   }
-  useEscape(closeWhatsNew, !!whatsNew)
 
   if (!isDesktop) return null
   const ready = state?.status === 'ready'
@@ -120,12 +119,12 @@ export function UpdateCenter() {
 
       {whatsNew && (
         <div className="modal-backdrop" onMouseDown={closeWhatsNew}>
-          <div className="modal whatsnew" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="wn-title">
+          <div className="modal whatsnew" onMouseDown={(e) => e.stopPropagation()} ref={bindDialog} role="dialog" aria-modal="true" aria-labelledby="wn-title">
             <header>
               <h2 id="wn-title">
                 <Sparkles size={18} /> O que há de novo · versão {whatsNew.version}
               </h2>
-              <button className="icon-btn" onClick={closeWhatsNew} aria-label="Fechar">
+              <button className="icon-btn" onClick={closeWhatsNew} data-dialog-close aria-label="Fechar">
                 <X size={16} />
               </button>
             </header>

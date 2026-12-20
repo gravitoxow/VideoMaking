@@ -99,7 +99,16 @@ function Canvas() {
       const g = t.build(origin)
       const s = useStore.getState()
       setGraph([...s.nodes.map((n) => ({ ...n, selected: false })), ...g.nodes], [...s.edges, ...g.edges])
-      setTimeout(() => rf.fitView({ nodes: g.nodes.map((n) => ({ id: n.id })), padding: 0.25, duration: 500 }), 50)
+      setTimeout(
+        () =>
+          rf.fitView({
+            nodes: g.nodes.map((n) => ({ id: n.id })),
+            padding: 0.18,
+            maxZoom: 1,
+            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320,
+          }),
+        50,
+      )
     },
     [nodes.length, center, setGraph, rf],
   )
@@ -111,6 +120,11 @@ function Canvas() {
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
       const mod = e.ctrlKey || e.metaKey
       const st = useStore.getState()
+      if (document.querySelector('.modal-backdrop, [role="alertdialog"]') || st.galleryOpen) return
+      if (useStudio.getState().view !== 'canvas') {
+        if (!typing && e.key === '?') st.setHelpOpen(true)
+        return
+      }
       if (mod && e.key === 'Enter') {
         e.preventDefault()
         // tecla segurada ou confirmação já aberta: ignora (evita pedidos repetidos)
@@ -163,7 +177,15 @@ function Canvas() {
     }
   }
 
-  function addFromHistory(h: HistoryItem) {
+  async function revealCanvas() {
+    useStore.getState().setGalleryOpen(false)
+    if (useStudio.getState().view === 'canvas') return
+    useStudio.getState().setView('canvas')
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+
+  async function addFromHistory(h: HistoryItem) {
+    await revealCanvas()
     addNode('video', center(), { mode: 'file', mediaId: h.mediaId, name: `${h.jobId}.mp4`, label: 'Vídeo gerado' })
     toast('Vídeo adicionado ao canvas.', 'success')
   }
@@ -172,6 +194,7 @@ function Canvas() {
     try {
       const blob = await (await fetch(fileUrl(v))).blob()
       const mediaId = await putMedia(blob, v.file)
+      await revealCanvas()
       if (!asGenerate) {
         addNode('video', center(), { mode: 'file', mediaId, name: v.file, size: blob.size, label: v.title ?? 'Vídeo do Claude' })
       } else {
@@ -211,8 +234,19 @@ function Canvas() {
     try {
       const j = JSON.parse(await f.text())
       if (!Array.isArray(j.nodes) || !Array.isArray(j.edges)) throw new Error('formato inválido')
+      if (
+        nodes.length &&
+        !(await useStore
+          .getState()
+          .dialog({
+            title: 'Substituir o fluxo aberto?',
+            message: 'O arquivo vai ocupar o Canvas. Você pode desfazer a importação com Ctrl+Z.',
+            confirmLabel: 'Importar fluxo',
+          }))
+      )
+        return
       setGraph(j.nodes, j.edges)
-      setTimeout(() => rf.fitView({ padding: 0.2, duration: 400 }), 50)
+      setTimeout(() => rf.fitView({ padding: 0.2, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320 }), 50)
       toast('Fluxo importado. Arquivos enviados não vêm junto — reenvie se necessário.', 'info')
     } catch (e) {
       toast(`Não foi possível importar: ${e instanceof Error ? e.message : e}`, 'error')
@@ -235,8 +269,16 @@ function Canvas() {
           if (ok) setGraph([], [])
         }}
       />
-      <input ref={importRef} type="file" accept="application/json" hidden onChange={(e) => importFlow(e.target.files?.[0])} />
-
+      <input
+        ref={importRef}
+        type="file"
+        accept="application/json"
+        hidden
+        onChange={(e) => {
+          void importFlow(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
 
       {view === 'studio' && (
         <Suspense fallback={<div className="studio-loading">Abrindo o Estúdio…</div>}>
@@ -265,17 +307,17 @@ function Canvas() {
           onConnect={onConnect}
           isValidConnection={isValidConnection}
           connectionLineType={ConnectionLineType.Bezier}
-          connectionLineStyle={{ stroke: '#a5b4fc', strokeWidth: 2, strokeDasharray: '6 4' }}
+          connectionLineStyle={{ stroke: '#ffad5f', strokeWidth: 2, strokeDasharray: '6 4' }}
           defaultEdgeOptions={{ type: 'default' }}
           colorMode="dark"
           fitView
           fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
           minZoom={0.15}
           maxZoom={2}
-          deleteKeyCode={['Backspace', 'Delete']}
+          deleteKeyCode={view === 'canvas' ? ['Backspace', 'Delete'] : null}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#2a2f45" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#3c3e46" />
           <Controls position="bottom-left" showInteractive={false} aria-label="Zoom e histórico">
             <ControlButton onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
               <Undo2 />
@@ -299,7 +341,7 @@ function Canvas() {
           </Panel>
         </ReactFlow>
 
-        {nodes.length === 0 && <EmptyState onTemplate={insertTemplate} />}
+        {nodes.length === 0 && <EmptyState onTemplate={insertTemplate} onImport={() => importRef.current?.click()} />}
         {fileOver && <div className="drop-overlay">Solte para criar nós de mídia</div>}
       </div>
 

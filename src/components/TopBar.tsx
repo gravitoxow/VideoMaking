@@ -1,4 +1,19 @@
-import { Clapperboard, LayoutGrid, ChevronDown, Download, Film, FolderOpen, HelpCircle, KeyRound, LayoutTemplate, Loader2, Play, Trash2, Upload } from 'lucide-react'
+import {
+  Clapperboard,
+  Workflow,
+  Settings2,
+  ChevronDown,
+  Download,
+  Film,
+  FolderOpen,
+  HelpCircle,
+  KeyRound,
+  LayoutTemplate,
+  Loader2,
+  Play,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { formatUsd, useOutsideClick } from '../lib/hooks'
 import { estimateNode, isRunning, runAll } from '../lib/runner'
@@ -117,59 +132,72 @@ export function TopBar(props: Props) {
     return { pending, busy, total: unknown ? null : total }
   }, [nodes])
 
-  const galleryCount = externalUnseen > 0 ? `+${externalUnseen}` : history.length > 0 ? String(history.length) : null
+  const galleryCount = externalUnseen > 0 ? `+${externalUnseen}` : view === 'canvas' && history.length > 0 ? String(history.length) : null
 
   return (
     <header className="topbar">
       <div className="brand">
-        <img src="/icon-256.png" alt="" />
-        <span>
-          Video<b>Making</b>
-        </span>
+        <img src="/mark.svg" alt="" />
+        <span>VideoMaking</span>
       </div>
-      <div className="viewtabs" role="tablist" aria-label="Modo">
-        <button role="tab" aria-selected={view === 'studio'} className={view === 'studio' ? 'on' : ''} onClick={() => setView('studio')}>
-          <Clapperboard size={14} /> Estúdio de curtas
+      <nav className="viewtabs" aria-label="Área de trabalho">
+        <button aria-pressed={view === 'studio'} className={view === 'studio' ? 'on' : ''} onClick={() => setView('studio')}>
+          <Clapperboard size={17} /> Estúdio
         </button>
-        <button role="tab" aria-selected={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>
-          <LayoutGrid size={14} /> Canvas
+        <button aria-pressed={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>
+          <Workflow size={17} /> Canvas
         </button>
-      </div>
+        <button
+          className={galleryOpen ? 'on' : ''}
+          onClick={() => {
+            if (!galleryOpen) useStore.getState().setGalleryTab(view === 'canvas' && externalUnseen ? 'claude' : view)
+            setGalleryOpen(!galleryOpen)
+          }}
+          aria-pressed={galleryOpen}
+        >
+          <Film size={16} /> Galeria {galleryCount && <span className={externalUnseen ? 'badge badge--new' : 'badge'}>{galleryCount}</span>}
+        </button>
+      </nav>
       {view === 'canvas' && <FlowMenu {...props} />}
       <div className="topbar__spacer" />
       <SpendMeter />
-      <button className={`btn btn--ghost ${galleryOpen ? 'active' : ''}`} onClick={() => setGalleryOpen(!galleryOpen)} aria-pressed={galleryOpen}>
-        <Film size={15} /> Galeria {galleryCount && <span className={`badge ${externalUnseen > 0 ? 'badge--new' : ''}`}>{galleryCount}</span>}
-      </button>
-      <button className="btn btn--ghost btn--icon" onClick={() => setHelpOpen(true)} aria-label="Ajuda e atalhos" data-tip="Ajuda e atalhos (?)" data-tip-pos="bottom">
+      <button
+        className="btn btn--ghost btn--icon"
+        onClick={() => setHelpOpen(true)}
+        aria-label="Ajuda e atalhos"
+        data-tip="Ajuda e atalhos (?)"
+        data-tip-pos="bottom"
+      >
         <HelpCircle size={16} />
       </button>
       <button
         className={`btn btn--ghost key-btn ${apiKey ? 'ok' : 'missing'}`}
+        aria-label={apiKey ? 'Configurações' : 'Adicionar chave'}
         onClick={() => openSettings('key')}
         data-tip={apiKey ? 'Configurações e chave da OpenRouter' : 'Falta a chave da OpenRouter'}
         data-tip-pos="bottom"
       >
-        <KeyRound size={15} /> {apiKey ? 'Configurações' : 'Adicionar chave'}
-        <i className="dot" />
+        {apiKey ? <Settings2 size={17} /> : <KeyRound size={15} />} <span>{apiKey ? 'Configurações' : 'Adicionar chave'}</span>
       </button>
       {view === 'canvas' && <span className="topbar__divider" />}
-      {view === 'canvas' && <button
-        className="btn btn--primary run-all"
-        disabled={!pending}
-        onClick={() => runAll()}
-        data-tip={pending ? 'Gera só os nós que ainda não têm vídeo. Você confirma o custo antes (Ctrl+Enter).' : 'Nenhum nó pendente'}
-        data-tip-pos="bottom"
-      >
-        {busy > 0 ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
-        Gerar pendentes
-        {pending > 0 && (
-          <span className="run-all__meta">
-            {pending}
-            {total != null && total > 0 && <> · ≈ {formatUsd(total)}</>}
-          </span>
-        )}
-      </button>}
+      {view === 'canvas' && (
+        <button
+          className="btn btn--primary run-all"
+          disabled={!pending}
+          onClick={() => runAll()}
+          data-tip={pending ? 'Gera só os nós que ainda não têm vídeo. Você confirma o custo antes (Ctrl+Enter).' : 'Nenhum nó pendente'}
+          data-tip-pos="bottom"
+        >
+          {busy > 0 ? <Loader2 size={15} className="spin" /> : <Play size={15} />}
+          Gerar pendentes
+          {pending > 0 && (
+            <span className="run-all__meta">
+              {pending}
+              {total != null && total > 0 && <> · ≈ {formatUsd(total)}</>}
+            </span>
+          )}
+        </button>
+      )}
     </header>
   )
 }

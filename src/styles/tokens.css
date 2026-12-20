@@ -2,31 +2,35 @@
    Os nomes antigos (--bg, --card, --line...) continuam existindo como apelidos. */
 :root {
   /* superfícies */
-  --bg: #0b0d12;
-  --bg-2: #0f1218;
-  --panel: rgba(20, 24, 33, 0.92);
-  --panel-solid: #141821;
-  --card: #171b25;
-  --card-2: #1f2431;
-  --line: #252b3a;
-  --line-2: #323a4d;
-  --line-3: #454e66;
+  --bg: #101115;
+  --bg-2: #15161b;
+  --panel: #191b20;
+  --panel-solid: #191b20;
+  --card: #1a1c22;
+  --card-2: #24262e;
+  --line: #2b2e36;
+  --line-2: #383b46;
+  --line-3: #565b68;
 
   /* texto */
-  --text: #eef0f6;
-  --muted: #a3abc0;
-  --dim: #7c849b;
+  --text: #f2f3f6;
+  --muted: #b2b6c2;
+  --dim: #9298a7;
 
   /* marca e estados */
-  --violet: #8b5cf6;
-  --pink: #ec4899;
+  --accent: #ffa457;
+  --tint: #ffa45715;
+  --accent-line: #ffab5947;
+  --ink: #241608;
+  --violet: var(--accent);
+  --pink: #ffb673;
   --amber: #f59e0b;
   --ok: #34d399;
   --warn: #fbbf24;
   --bad: #f87171;
   --info: #60a5fa;
-  --focus: #a78bfa;
-  --grad: linear-gradient(135deg, #8b5cf6, #ec4899);
+  --focus: var(--accent);
+  --grad: linear-gradient(100deg, #ffac60, #ff9849);
 
   /* tipografia */
   --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -47,14 +51,14 @@
   --s-6: 32px;
 
   /* forma e profundidade */
-  --r-sm: 8px;
-  --r-md: 10px;
-  --r-lg: 14px;
-  --r-xl: 18px;
+  --r-sm: 5px;
+  --r-md: 7px;
+  --r-lg: 10px;
+  --r-xl: 13px;
   --radius: var(--r-lg);
   --shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow-sm: 0 4px 14px -4px rgba(0, 0, 0, 0.6);
-  --topbar-h: 52px;
+  --topbar-h: 56px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   color-scheme: dark;

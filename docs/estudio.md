@@ -1,31 +1,46 @@
-# Estúdio de curtas e Diretor
+# Estúdio de curtas
 
-## Da ideia ao storyboard
+[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/prompt-guide.md)
 
-1. Em **Ideia**, escolha formato, duração e idioma. Escreva a premissa ou peça sugestões ao Diretor.
-2. Em **Roteiro**, cole seu texto ou gere o roteiro com IA. Revise as falas antes de planejar os vídeos.
-3. Em **Universo**, defina o estilo visual e cadastre personagens e cenários. A **Biblioteca** permite copiar referências de outros projetos sem pagar por novas imagens.
-4. Em **Planos**, use **Gerar planos com o Diretor** ou **Adicionar plano manual**. Confira a ação, o prompt, as referências e a duração de cada cena.
+Em **Meus projetos → Novo curta**, escreva sua ideia ou escolha um exemplo. Ajuste os campos e clique em **Criar projeto**. A coluna esquerda mostra as oito etapas e o próximo passo. À direita ficam os modelos, o orçamento e as notas de continuidade.
 
-Cada consulta ao Diretor usa créditos. Os planos aparecem em lotes. Se ainda faltar parte do roteiro, use **Continuar com o Diretor** ou complete as cenas à mão e escolha **Concluir planejamento manualmente**.
+Ao editar um texto do projeto, use **Ctrl+S** ou saia do campo para salvar. Em caso de falha, escolha **Tentar salvar** para recuperar as alterações. **Descartar** reabre a última versão salva no computador.
 
-## Continuidade
+## Planejamento
 
-Use a **Memória de continuidade** para registrar detalhes que devem persistir, como “a mochila fica no chão depois da cena 2”. O Diretor usa essas notas ao planejar e conversar sobre o projeto.
+1. **Ideia** — Defina duração, formato e idioma. Descreva o conflito e como a história termina.
+2. **Roteiro** — Cole seu texto ou peça uma versão ao Diretor. Revise as falas antes de seguir.
+3. **Bíblia** — Defina o estilo, os personagens, os objetos e os cenários. Use **Reutilizar** para trazer referências prontas de outro projeto.
+4. **Planos** — Escolha **Gerar planos com o Diretor** e revise a sequência. Use **Continuar com o Diretor** para pedir outro lote ou **Adicionar plano** para escrever a cena e o prompt de vídeo à mão.
 
-- **Continuação direta** — use o último quadro do plano anterior quando a ação seguir no mesmo lugar.
-- **Mudança de cena** — envie ou gere uma imagem de partida para estabelecer o novo enquadramento.
-- **Câmera livre** — use apenas referências quando o modelo puder escolher a composição.
+### Ajustar um plano com o Diretor
 
-A checagem local sinaliza problemas de duração, referências e continuidade. Para pedir uma segunda opinião, abra **Diretor IA** no plano. A análise opcional envia três quadros reduzidos e o contexto à OpenRouter. Ela não avalia o áudio nem o movimento entre as amostras. A consulta usa créditos. Aplicar uma sugestão de prompt não inicia outra geração.
+Selecione a cena na sequência e abra **Diretor**. Escreva, por exemplo, “Reduza para seis segundos e troque a fala final por um olhar para a janela”. Clique em **Enviar ao Diretor**, confira a proposta e escolha **Aplicar ao plano sem gerar vídeo**. A consulta usa créditos.
 
-## Produção e montagem
+Em **Continuidade**, registre detalhes que precisam se repetir, como “A escrivaninha fica à esquerda da janela e a mochila permanece no chão”. Em **Cena**, escolha como o plano começa.
 
-1. Em **Imagens**, aprove o orçamento para gerar imagens. Use **Gerar só a bíblia** para criar as referências que faltam ou **Gerar tudo que falta** para incluir os quadros iniciais. Você também pode enviar arquivos.
-2. Em **Vídeos**, confira o modelo e o custo de cada plano. Revise o primeiro clipe antes de continuar.
-3. Em **Edição**, confira os cortes, transições, cartelas e a trilha. O editor de IA propõe cortes a partir da lista de planos. O FFmpeg monta o filme no computador. Revise as legendas SRT, que usam as falas planejadas e os intervalos dos clipes.
-4. Em **Publicação**, crie uma miniatura a partir de um quadro do filme, prepare o trailer e revise o título e a descrição para o YouTube.
+| Opção | Quando usar |
+| --- | --- |
+| Quadro inicial | Definir a composição de uma nova cena. |
+| Continuar do anterior | Retomar a ação a partir do último quadro do clipe anterior. |
+| Só referências | Deixar o modelo escolher o enquadramento. |
 
-**Antes de refazer um vídeo pago**, compare os takes disponíveis no storyboard. Restaurar uma versão existente não consome créditos. Se mudar o quadro final, confira o encaixe com o plano seguinte.
+## Produção
 
-[Controle de gastos](guia.md#creditos) · [Voltar ao início](../README.md)
+Em **Revisar orçamento**, confira a resolução e escolha quando pausar para revisão. O limite inclui o que você já gastou. Aprovar o orçamento libera a produção sem iniciar a fila.
+
+**Imagens** — Escolha um modelo para **Elementos** e outro para **Quadros iniciais**. Envie arquivos próprios ou use **Só Bíblia** para gerar primeiro as referências. Confira o resultado antes de clicar em **Gerar pendentes**. Para corrigir uma imagem, abra a prévia e peça a mudança apenas nela.
+
+**Vídeos** — Confira a sequência, a fila e o valor de cada plano. Em **Modelo deste plano**, você pode trocar o gerador de uma cena. Para mudar a instrução de vídeo, abra **Prompt**. A edição só altera o texto. Se o vídeo já estiver pronto, use **Refazer** para pedir uma nova versão paga. Antes de clicar em **Gerar curta**, configure uma pausa para revisar o primeiro clipe. Use **Aprovar e continuar** quando estiver satisfeito.
+
+> Antes de pagar por outra tentativa, abra **Comparar versões**. Restaurar um vídeo existente é grátis. Se o último quadro mudar, confira o encaixe com o plano seguinte.
+
+Em **Conversar com o Diretor → Analisar quadros**, a IA recebe três quadros reduzidos e o contexto da cena. Essa consulta usa créditos e não avalia o áudio nem o movimento entre as amostras.
+
+## Finalização
+
+**Edição** — Selecione os clipes na linha do tempo, ajuste a entrada e a saída e revise a ordem, as transições, as cartelas e a trilha. **Montar filme** usa o FFmpeg no computador. Confira as legendas SRT, que seguem as falas planejadas.
+
+**Publicação** — Prepare título e descrição, escolha uma capa e monte o trailer. Salve os materiais para publicar por conta própria. Em **Galeria → Estúdio**, use **Abrir projeto** para voltar à montagem.
+
+**Atalhos** · `Alt + 1` a `Alt + 8` mudam de etapa. `Esc` sai do modo foco. `?` abre a ajuda.

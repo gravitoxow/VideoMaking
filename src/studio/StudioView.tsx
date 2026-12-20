@@ -1,203 +1,487 @@
-import { Board, Costs } from './Board'
-import { ArrowRight, Brain, Check, Clapperboard, FileText, Film, Image as ImageIcon, Lightbulb, LayoutList, Plus, Rocket, Scissors, Settings, Trash2, Users, Video } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { bindDialog } from '../lib/dialog'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeAlert,
+  BookOpen,
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  CircleDollarSign,
+  Clapperboard,
+  Coins,
+  FileText,
+  Film,
+  Focus,
+  Frame,
+  HardDrive,
+  Image as ImageIcon,
+  Images,
+  Lightbulb,
+  ListVideo,
+  PanelRight,
+  Rocket,
+  Scissors,
+  Settings2,
+  SlidersHorizontal,
+  StickyNote,
+  Wallet,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useStore } from '../lib/store'
-import { call, nextAction, STAGES, stageState, suggestStage, useStudio, type ProjectSummary, type Stage, type StageState } from './api'
+import { call, nextAction, STAGES, stageState, useStudio, type ProjectSummary, type Project, type Stage } from './api'
 import { BibleStage, IdeaStage, ScriptStage } from './Stages1'
-import { ImagesStage, ShotsStage, VideosStage } from './Stages2'
+import { ImagesStage } from './ImagesStage'
+import { ShotsStage } from './ShotsStage'
+import { BudgetCard } from './Stages2'
 import { EditStage, PublishStage } from './Stages3'
 import { StudioSettings } from './StudioSettings'
 import { ImageModelPicker, TextModelPicker, VideoModelPicker } from './ModelPicker'
-import { usd } from './ui'
+import { VideosStage, Costs } from './Board'
+import { Library } from './Library'
+import { discardEdits, retryEdits, flushEdits, Notice, Spin, TextField, usd, useApi } from './ui'
 import './studio.css'
+import './workspace.css'
 
-const STAGE_INFO: Record<Stage, { icon: typeof Film; title: string; text: string }> = {
-  idea: { icon: Lightbulb, title: 'Qual é a história?', text: 'Conte a ideia do seu jeito. O Diretor ajuda a transformá-la em logline e avisa de riscos para fazer em IA.' },
-  script: { icon: FileText, title: 'Roteiro', text: 'Escreva ou cole seu roteiro, ou peça ao Diretor para criá-lo.' },
-  bible: { icon: Users, title: 'Personagens e cenários', text: 'Cada personagem e lugar ganha um código e uma descrição fixa. É isso que mantém o rosto igual em todos os blocos.' },
-  shots: { icon: LayoutList, title: 'Planos e continuidade', text: 'Gere os planos a partir do roteiro e da bíblia ou descreva cada cena à mão. Revise antes de gerar as imagens.' },
-  images: { icon: ImageIcon, title: 'Imagens de referência', text: 'Gere (ou envie) a imagem de cada personagem, cenário e quadro de partida. Aprove o orçamento para liberar.' },
-  videos: { icon: Video, title: 'Gerar os vídeos', text: 'Escolha o modelo, aprove o orçamento e clique em gerar. O resto é automático, com pausa depois do 1º bloco.' },
-  edit: { icon: Scissors, title: 'Edição e montagem', text: 'O editor decide cortes e transições; o app emenda os blocos no quadro exato, mixa a trilha e acerta o volume no padrão do YouTube.' },
-  publish: { icon: Rocket, title: 'Thumbnail, trailer e YouTube', text: 'Pacote de lançamento: título, descrição, thumbnail 1280x720 com título, trailer e legendas.' },
+type Tool = 'settings' | 'manual' | 'director' | 'image' | 'frame' | 'video' | 'editor' | 'budget' | 'costs'
+type OpenTool = (tool: Tool) => void
+const stages: Record<Stage, [LucideIcon, string, string]> = {
+  idea: [Lightbulb, 'Ideia', 'Defina o ponto de partida do curta.'],
+  script: [FileText, 'Roteiro', 'Escreva as cenas ou trabalhe com o Diretor.'],
+  bible: [BookOpen, 'Bíblia visual', 'Fixe a aparência dos personagens, cenários e objetos.'],
+  shots: [ListVideo, 'Planos', 'Organize a ação, o tempo e a continuidade de cada plano.'],
+  images: [Images, 'Imagens', 'Prepare as referências e os quadros iniciais.'],
+  videos: [Clapperboard, 'Vídeos', 'Confira os planos antes de iniciar a geração.'],
+  edit: [Scissors, 'Edição', 'Ajuste a sequência, as transições e o áudio do filme.'],
+  publish: [Rocket, 'Publicação', 'Prepare a capa, o trailer e os arquivos de lançamento.'],
 }
+const groups: Partial<Record<Stage, string>> = { idea: 'Planejamento', images: 'Produção', edit: 'Finalização' }
+const status = { approved: 'Aprovado', done: 'Concluído', draft: 'Em edição', running: 'Gerando', error: 'Revisar', empty: 'Pendente' }
 
-const STATE_LABEL: Record<StageState, string> = { empty: 'vazio', draft: 'em revisão', approved: 'aprovado', running: 'gerando', done: 'pronto', error: 'erro' }
-
-const nameOf = (models: { id: string; name: string }[], id?: string) => models.find((m) => m.id === id)?.name ?? id?.split('/').pop() ?? '…'
-
-export function StudioView() {
-  const { project: p, projectId, open, refresh, stage, setStage, busy } = useStudio()
-  const toast = useStore((s) => s.toast)
-  const dialog = useStore((s) => s.dialog)
-  const [list, setList] = useState<ProjectSummary[]>([])
-  const [pro, setPro] = useState(localStorage.getItem('vm-pro')==='1')
-  const [settings, setSettings] = useState(false)
-  const [picker, setPicker] = useState<null | 'frame' | 'image' | 'video' | 'editor'>(null)
-  const { settings: cfg, roles, models, videoModels, loadModels } = useStudio()
-  const loadList = useCallback(() => call<ProjectSummary[]>('GET', '/projects').then(setList).catch(() => undefined), [])
-
-  useEffect(() => {
-    loadModels()
-  }, [loadModels])
-  useEffect(() => {
-    loadList()
-    if (projectId && !p) open(projectId).catch(() => open(null))
-  }, [loadList, projectId, p, open])
-
-  // acompanha o piloto automático
-  const live = !!p && (p.active || p.run.state === 'running')
-  useEffect(() => {
-    if (!projectId) return
-    const t = setInterval(refresh, live ? 1500 : 8000)
-    return () => clearInterval(t)
-  }, [projectId, live, refresh])
-  useEffect(() => {
-    loadList()
-  }, [p?.updatedAt, loadList])
-
-  async function create() {
-    const np = await call<{ id: string }>('POST', '/projects', { title: 'Novo curta' })
-    await open(np.id)
-    setStage('idea')
-  }
-
-  async function remove(id: string, title: string) {
-    const ok = await dialog({ title: `Apagar "${title}"?`, message: 'Apaga roteiro, imagens e vídeos deste projeto do seu computador. Não dá para desfazer.', confirmLabel: 'Apagar projeto', danger: true })
-    if (!ok) return
-    try {
-      await call('DELETE', `/projects/${id}`)
-      if (id === projectId) await open(null)
-      loadList()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error')
-    }
-  }
-
+function StageRail({ p, show }: { p: Project; show: OpenTool }) {
+  const { stage, setStage, open, busy } = useStudio()
+  const complete = STAGES.filter(({ id }) => ['approved', 'done'].includes(stageState(p, id))).length
+  const next = nextAction(p)
   return (
-    <div className="studio">
-      <aside className="studio__side">
-        <button className="btn btn--primary" onClick={create}>
-          <Plus size={15} /> Novo curta
-        </button>
-        <div className="studio__list">
-          {list.map((x) => (
-            <div key={x.id} className={`studio__proj ${x.id === projectId ? 'on' : ''}`} onClick={() => open(x.id).then(() => useStudio.setState((s) => ({ stage: s.project ? suggestStage(s.project) : 'idea' })))}>
-              <strong>{x.title}</strong>
-              {!!x.shots && <progress max={x.shots} value={x.done}/> }
-              <small>
-                {x.done}/{x.shots} blocos · {usd(x.spent)}
-              </small>
-              <button
-                className="icon-btn danger"
-                aria-label="Apagar"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  remove(x.id, x.title)
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
+    <aside className="rail">
+      <button
+        className="back-library"
+        disabled={!!busy}
+        onClick={async () => {
+          if (await flushEdits(p.id)) await open(null)
+        }}
+        title="Voltar para todos os projetos"
+        aria-label="Meus projetos"
+      >
+        <ArrowLeft size={16} />
+        <span>Meus projetos</span>
+      </button>
+      <div className="rail-project">
+        <strong title={p.title}>{p.title}</strong>
+        <div className="project-meta">
+          <Film size={14} />
+          {p.idea.aspect}
+          <i /> {p.idea.targetSeconds}s <i /> {p.budget.resolution}
+        </div>
+        <div className="progress-track" aria-label={complete + ' de 8 etapas concluídas'} role="img">
+          {STAGES.map(({ id }) => (
+            <i key={id} className={'state-' + stageState(p, id)} />
           ))}
         </div>
-        <button className="btn btn--ghost" onClick={() => setSettings(true)}>
-          <Settings size={15} /> Configurações do Estúdio
+      </div>
+      <nav className="rail-nav" aria-label="Etapas do projeto">
+        {STAGES.map(({ id, label, short }) => {
+          const [Icon] = stages[id]
+          const state = stageState(p, id)
+          return (
+            <div key={id}>
+              {groups[id] && <h2 className="kicker">{groups[id]}</h2>}
+              <button
+                className={'rail-item state-' + state}
+                aria-label={label}
+                aria-current={stage === id ? 'step' : undefined}
+                title={label + ' · ' + status[state] + ' (Alt+' + short + ')'}
+                onClick={() => setStage(id)}
+              >
+                <Icon size={17} />
+                <span>{label}</span>
+                {state === 'running' ? (
+                  <Spin on />
+                ) : state === 'error' ? (
+                  <BadgeAlert className="bad" size={15} />
+                ) : state === 'approved' || state === 'done' ? (
+                  <Check className="okc" size={15} />
+                ) : state === 'draft' ? (
+                  <CircleDashed size={13} />
+                ) : (
+                  <small>{short.padStart(2, '0')}</small>
+                )}
+              </button>
+            </div>
+          )
+        })}
+      </nav>
+      <div className="rail-foot">
+        {stage !== next.stage && (
+          <button className="rail-next" onClick={() => setStage(next.stage)}>
+            <small>
+              Próximo passo <ArrowRight size={13} />
+            </small>
+            {next.label}
+          </button>
+        )}
+        <button className="rail-item" aria-label="Ajustes do Estúdio" title="Ajustes do Estúdio" onClick={() => show('settings')}>
+          <Settings2 size={17} />
+          <span>Ajustes do Estúdio</span>
         </button>
-      </aside>
+      </div>
+    </aside>
+  )
+}
 
-      <main className="studio__main">
-        {!p ? (
-          <div className="studio__welcome">
-            <Clapperboard size={42} />
-            <h1>
-              Estúdio de <span className="grad">curtas</span> com IA
-            </h1>
-            <p>Da ideia ao YouTube, com um Diretor que escreve o roteiro, planeja os blocos de vídeo com checagem de continuidade e gera tudo sozinho dentro do orçamento que você aprovar.</p>
-            <ol>
-              <li>Ideia → roteiro → personagens e cenários</li>
-              <li>Shots em blocos de até 15 s, com quadro de continuidade</li>
-              <li>Imagens de referência → vídeos → montagem → thumbnail, trailer e texto do YouTube</li>
-            </ol>
-            <button className="btn btn--primary btn--lg" onClick={create}>
-              <Plus size={16} /> {list.length ? 'Criar outro curta' : 'Criar meu primeiro curta'}
+const shortName = (name?: string) =>
+  name
+    ?.split('/')
+    .pop()
+    ?.replace(/^[^:]+: /, '') || 'Escolher modelo'
+
+function Inspector({ p, show }: { p: Project; show: OpenTool }) {
+  const { settings: cfg, models, roles, videoModels } = useStudio()
+  const { run } = useApi()
+  const textModel = (id?: string) => shortName(models.find((m) => m.id === id)?.name || id)
+  const ref = cfg?.imageProvider === 'gemini' ? cfg.imageModelGemini : cfg?.imageModelOpenrouter
+  const buttons: [Tool, LucideIcon, string, string][] = [
+    ['director', Bot, 'Diretor', textModel(roles?.smart || cfg?.directorSmart)],
+    ['image', ImageIcon, 'Elementos', shortName(ref)],
+    ['frame', Frame, 'Quadros iniciais', shortName(cfg?.frameProvider ? cfg.frameModel : ref)],
+    ['video', Clapperboard, 'Vídeo', shortName(videoModels.find((m) => m.id === cfg?.videoModel)?.name || cfg?.videoModel)],
+    ['editor', Scissors, 'Editor', textModel(roles?.editor || cfg?.editorModel)],
+  ]
+  const known = !p.estimate.priceUnknown && !p.estimate.uncertain
+  const total = known ? p.spent + p.estimate.total : 0
+  const approved = !!p.budget.approvedAt
+  const limit = approved ? p.budget.limit : total
+  const ratio = 100 / Math.max(total, limit, p.spent, 0.00001)
+  return (
+    <aside className="control-rail" aria-label="Controles de produção">
+      <section className="control-group">
+        <h2 className="kicker">
+          <SlidersHorizontal size={15} /> Modelos de IA
+        </h2>
+        {buttons.map(([id, Icon, label, name]) => (
+          <button className="model-choice" key={id} disabled={p.active || !!p.busy} title={label + ' · ' + name} onClick={() => show(id)}>
+            <Icon size={17} />
+            <span>
+              <small>{label}</small>
+              <b>{name}</b>
+            </span>
+            <ChevronDown size={14} />
+          </button>
+        ))}
+      </section>
+      <section className="control-group finance">
+        <h2 className="kicker">
+          <Wallet size={15} /> Orçamento{' '}
+          <button className="text-action" onClick={() => show('costs')}>
+            Detalhes
+          </button>
+        </h2>
+        <div className="finance-total">
+          <b>{known ? usd(total) : 'A confirmar'}</b>
+          <span>previsto</span>
+        </div>
+        <div className="finance-track" aria-hidden="true">
+          <i style={{ width: p.spent * ratio + '%' }} />
+          <i style={{ width: known ? p.estimate.total * ratio + '%' : '0' }} />
+        </div>
+        <dl>
+          <div>
+            <dt>
+              <i /> Registrado
+            </dt>
+            <dd>{usd(p.spent)}</dd>
+          </div>
+          <div>
+            <dt>
+              <i /> Falta gerar
+            </dt>
+            <dd>{known ? '≈ ' + usd(p.estimate.total) : '—'}</dd>
+          </div>
+          {approved ? (
+            <div className={p.remaining < 0 ? 'bad' : ''}>
+              <dt>Saldo do limite</dt>
+              <dd>{usd(p.remaining)}</dd>
+            </div>
+          ) : (
+            <div>
+              <dt>Teto do Diretor</dt>
+              <dd>{usd(p.planningLimit ?? 0.5)}</dd>
+            </div>
+          )}
+        </dl>
+        {approved && known && total > limit && <p className="over-budget">Estimativa acima do limite em {usd(total - limit)}.</p>}
+        <button className="btn" onClick={() => show('budget')}>
+          <CircleDollarSign size={15} />
+          {approved ? 'Editar limite' : 'Definir orçamento'}
+        </button>
+      </section>
+      <section className="control-group continuity">
+        <h2 className="kicker">
+          <StickyNote size={15} /> Continuidade
+        </h2>
+        <TextField
+          area
+          rows={3}
+          value={p.memory ?? ''}
+          onSave={(memory) => run('Salvando', 'PUT', '/fields', { memory })}
+          placeholder="Notas para o Diretor. Ex.: a janela fica atrás da mesa."
+        />
+      </section>
+    </aside>
+  )
+}
+
+function Panel({ title, children, close, icon: Icon }: { title: string; children: ReactNode; close: () => void; icon: LucideIcon }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className="modal control-dialog" ref={bindDialog} role="dialog" aria-modal="true" aria-label={title}>
+        <header>
+          <h2>
+            <Icon size={19} />
+            {title}
+          </h2>
+          <button className="icon-btn" data-dialog-close aria-label="Fechar" onClick={close}>
+            <X size={18} />
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Workspace({ p, show }: { p: Project; show: OpenTool }) {
+  const { stage, setStage, busy, saving, saveFailed } = useStudio()
+  const [reload, setReload] = useState(0)
+  const discard = async () => {
+    const ok = await useStore
+      .getState()
+      .dialog({
+        title: 'Descartar alterações não salvas?',
+        message: 'O Estúdio vai reabrir a última versão salva deste projeto no computador.',
+        confirmLabel: 'Descartar alterações',
+        danger: true,
+      })
+    if (!ok) return
+    try {
+      await discardEdits(p.id)
+      setReload((n) => n + 1)
+    } catch {
+      useStore.getState().toast('Não foi possível reabrir o projeto. Tente novamente.', 'error')
+    }
+  }
+  const [controls, setControls] = useState(() => window.innerWidth > 810 && localStorage.getItem('vm-inspector') !== '0')
+  const [focus, setFocus] = useState(false)
+  const [, , hint] = stages[stage]
+  const index = STAGES.findIndex((x) => x.id === stage)
+  const working = busy ?? p.busy ?? (saving ? 'Salvando' : null)
+  const toggle = () => {
+    localStorage.setItem('vm-inspector', controls ? '0' : '1')
+    setControls(!controls)
+    setFocus(false)
+  }
+  const scrolling = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    scrolling.current?.scrollTo(0, 0)
+  }, [stage])
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (document.querySelector('.modal-backdrop,.gallery.open') || useStore.getState().galleryOpen || e.repeat) return
+      if (e.altKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) {
+        e.preventDefault()
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        setStage(STAGES[Number(e.key) - 1].id)
+      }
+      if (e.key === 'Escape') setFocus(false)
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [setStage])
+  return (
+    <div className={'workspace' + (focus ? ' focused' : '')}>
+      {!focus && <StageRail p={p} show={show} />}
+      <main className="workbench">
+        <header className="bench-header">
+          <div className="bench-title">
+            <span className="stage-index">0{index + 1} / 08</span>
+            <h1 title={hint}>{stages[stage][1]}</h1>
+          </div>
+          <div className="bench-actions">
+            <div className="bench-status" role="status" title={working ?? 'Projeto local · ' + new Date(p.updatedAt).toLocaleString('pt-BR')}>
+              {working ? (
+                <>
+                  <Spin on />
+                  <span>{working}…</span>
+                </>
+              ) : saveFailed ? (
+                <span className="bad">Falha ao salvar</span>
+              ) : (
+                <>
+                  <HardDrive size={14} />
+                  <span>Salvo no PC</span>
+                </>
+              )}
+            </div>
+            {(!controls || focus) && (
+              <button className="btn btn--sm" title="Gastos e previsão" onClick={() => show('costs')}>
+                <Coins size={14} />
+                {usd(p.spent)}
+              </button>
+            )}
+            <button
+              className="icon-btn"
+              aria-label="Modo foco"
+              title="Modo foco · Esc para sair"
+              aria-pressed={focus}
+              onClick={() => setFocus(!focus)}
+            >
+              <Focus size={17} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label="Controles de produção"
+              aria-pressed={controls && !focus}
+              title="Modelos, orçamento e continuidade"
+              onClick={() => (focus && controls ? setFocus(false) : toggle())}
+            >
+              <PanelRight size={17} />
             </button>
           </div>
-        ) : (
-          <>
-            {p.recovered && <div className="st-notice warn">Recuperamos a versão anterior. Confira os últimos pedidos na OpenRouter antes de reaprovar o orçamento ou alterar o teto.</div>}
-            <header className="studio__head">
-              <h2>
-                <Film size={18} /> {p.title}
-              </h2>
-              {(() => {
-                const na = nextAction(p)
-                return (
-                  <button className={`studio__next ${na.tone ?? ''}`} onClick={() => setStage(na.stage)} data-tip="O que fazer agora">
-                    <span>Próximo passo</span> <b>{na.label}</b> <ArrowRight size={14} />
-                  </button>
-                )
-              })()}
-              {(busy ?? p.busy) && <div className="studio__busy">{busy ?? p.busy}…</div>}
-              <button className="btn" aria-pressed={pro} onClick={()=>{setPro(!pro);localStorage.setItem('vm-pro',pro?'0':'1')}}>{pro?'Simplificar':'Modo profissional'}</button>
-            </header>
-            <Costs key={p.id} p={p}/>
-            {pro && <div className="modelbar" aria-label="Modelos em uso">
-              <button onClick={() => setSettings(true)} data-tip="Ideias e revisões / roteiro e planos">
-                <Brain size={14} /> <span>Diretor</span> <b>{nameOf(models, roles?.fast)} + {nameOf(models, roles?.smart)}</b>
-              </button>
-              <button onClick={() => setPicker('video')} data-tip="Modelo que gera os vídeos">
-                <Video size={14} /> <span>Vídeo</span> <b>{videoModels.find((m) => m.id === cfg?.videoModel)?.name ?? cfg?.videoModel ?? '…'}</b>
-              </button>
-              <button onClick={() => setPicker('image')} data-tip="Escolher modelo de imagem">
-                <ImageIcon size={14} /> <span>Imagens</span> <b>{cfg?.imageProvider === 'gemini' ? cfg.imageModelGemini : cfg?.imageModelOpenrouter}</b>
-              </button>
-              <button onClick={() => setPicker('editor')} data-tip="Modelo que decide cortes e montagem">
-                <Scissors size={14} /> <span>Editor</span> <b>{nameOf(models, roles?.editor)}</b>
-              </button>
-            </div>}
-            <nav className="studio__steps" aria-label="Etapas">
-              {STAGES.map((s) => {
-                const st = stageState(p, s.id)
-                return (
-                  <button key={s.id} className={`step ${stage === s.id ? "now" : ""} s-${st}`} onClick={() => setStage(s.id as Stage)}>
-                    <span className="step__n">{st === 'done' || st === 'approved' ? <Check size={12} /> : s.short}</span>
-                    <span className="step__t">
-                      {s.label}
-                      <small>{STATE_LABEL[st]}</small>
-                    </span>
-                  </button>
-                )
-              })}
-            </nav>
-            <div className="studio__stage">
-              <div className="stagehead">
-                {(() => {
-                  const I = STAGE_INFO[stage].icon
-                  return <I size={22} />
-                })()}
-                <div>
-                  <h1>{STAGE_INFO[stage].title}</h1>
-                  <p>{STAGE_INFO[stage].text}</p>
-                </div>
-              </div>
-              {stage==='videos' && !!p.shots.length && <div style={{marginBottom:16}}><Board key={p.id} p={p}/></div>}
-              {stage === 'idea' && <IdeaStage p={p} />}
-              {stage === 'script' && <ScriptStage p={p} />}
-              {stage === 'bible' && <BibleStage p={p} />}
-              {stage === 'shots' && <ShotsStage p={p} />}
-              {stage === 'images' && <ImagesStage p={p} chooseModel={setPicker} />}
-              {stage === 'videos' && <VideosStage p={p} />}
-              {stage === 'edit' && <EditStage p={p} />}
-              {stage === 'publish' && <PublishStage p={p} />}
-            </div>
-          </>
+        </header>
+        {saveFailed && (
+          <div className="budget-gate" role="alert">
+            <span>Geração bloqueada até salvar as alterações.</span>
+            <button className="btn btn--sm" disabled={saving} onClick={() => retryEdits(p.id)}>
+              Tentar salvar
+            </button>
+            <button className="btn btn--sm" disabled={saving || !!busy} onClick={discard}>
+              Descartar
+            </button>
+          </div>
         )}
+        <div className="bench-scroll" ref={scrolling}>
+          <div className="stage-content" key={stage + reload}>
+            {p.recovered && <Notice tone="warn">Versão recuperada. Confira os últimos pedidos na OpenRouter antes de reaprovar o orçamento.</Notice>}
+            {(stage === 'images' || stage === 'videos') && !p.budget.approvedAt && (
+              <div className="budget-gate">
+                <Wallet size={17} />
+                <span>Defina um limite para liberar as gerações pagas.</span>
+                <button className="btn btn--sm" onClick={() => show('budget')}>
+                  Revisar orçamento <ChevronRight size={13} />
+                </button>
+              </div>
+            )}
+            {stage === 'idea' && <IdeaStage p={p} />}
+            {stage === 'script' && <ScriptStage p={p} />}
+            {stage === 'bible' && <BibleStage p={p} />}
+            {stage === 'shots' && <ShotsStage p={p} />}
+            {stage === 'images' && <ImagesStage p={p} chooseModel={show} />}
+            {stage === 'videos' && <VideosStage p={p} show={show} />}
+            {stage === 'edit' && <EditStage p={p} />}
+            {stage === 'publish' && <PublishStage p={p} />}
+          </div>
+        </div>
       </main>
-      {settings && <StudioSettings onClose={() => {setSettings(false);void loadModels()}} />}
-      {(picker === 'image'||picker==='frame') && <ImageModelPicker initialFrame={picker==='frame'} onClose={()=>setPicker(null)} configure={()=>{setPicker(null);setSettings(true)}} />}
-      {picker === 'video' && p && <VideoModelPicker seconds={p.shots.reduce((a, s) => a + s.duration, 0) || p.idea.targetSeconds} resolution={p.budget.resolution} onClose={() => setPicker(null)} />}
-      {picker === 'editor' && <TextModelPicker field="editorModel" title="Qual modelo é o editor?" subtitle="Decide cortes, ordem, transições e cartelas do filme." onClose={() => setPicker(null)} />}
+      {controls && !focus && <Inspector key={reload} p={p} show={show} />}
+    </div>
+  )
+}
+
+export function StudioView() {
+  const { project: p, projectId, open, refresh, loadModels } = useStudio()
+  const [tool, show] = useState<Tool | null>(null)
+  const [list, setList] = useState<ProjectSummary[] | null>(null)
+  const [error, setError] = useState('')
+  const loadList = useCallback(() => {
+    setError('')
+    call<ProjectSummary[]>('GET', '/projects')
+      .then(setList)
+      .catch((e) => setError(e.message))
+  }, [])
+  const close = () => show(null)
+  useEffect(() => {
+    void loadModels()
+  }, [loadModels])
+  useEffect(() => {
+    if (!projectId) loadList()
+    else if (!p)
+      open(projectId).catch((e) => {
+        useStore.getState().toast('Não foi possível abrir o projeto. ' + e.message, 'error')
+        return open(null)
+      })
+  }, [projectId, p, loadList, open])
+  const live = p?.active || p?.run.state === 'running'
+  useEffect(() => {
+    if (!projectId && !list?.some((x) => x.runState === 'running')) return
+    const timer = setInterval(projectId ? refresh : loadList, live || !projectId ? 1600 : 10000)
+    return () => clearInterval(timer)
+  }, [projectId, refresh, live, loadList, list])
+  return (
+    <div className="studio">
+      {p ? (
+        <Workspace key={p.id} p={p} show={show} />
+      ) : projectId ? (
+        <div className="studio-loading">Abrindo projeto…</div>
+      ) : (
+        <Library list={list} reload={loadList} error={error} settings={() => show('settings')} />
+      )}
+      {(tool === 'settings' || tool === 'manual') && (
+        <StudioSettings
+          manual={tool === 'manual'}
+          onClose={() => {
+            close()
+            void loadModels()
+            void refresh()
+          }}
+        />
+      )}
+      {(tool === 'image' || tool === 'frame') && (
+        <ImageModelPicker initialFrame={tool === 'frame'} onClose={close} configure={() => show('manual')} />
+      )}
+      {tool === 'video' && p && (
+        <VideoModelPicker
+          seconds={
+            p.shots.length ? p.shots.filter((s) => s.status !== 'done' && !s.videoModel).reduce((a, s) => a + s.duration, 0) : p.idea.targetSeconds
+          }
+          resolution={p.budget.resolution}
+          onClose={close}
+        />
+      )}
+      {(tool === 'editor' || tool === 'director') && (
+        <TextModelPicker field={tool === 'director' ? 'directorSmart' : 'editorModel'} onClose={close} />
+      )}
+      {tool === 'budget' && p && (
+        <Panel title="Orçamento de produção" icon={Wallet} close={close}>
+          <BudgetCard p={p} onDone={close} />
+        </Panel>
+      )}
+      {tool === 'costs' && p && (
+        <Panel title="Custos do projeto" icon={Coins} close={close}>
+          <Costs p={p} />
+          <button className="btn" onClick={() => show('budget')}>
+            Orçamento de produção <ArrowRight size={15} />
+          </button>
+        </Panel>
+      )}
     </div>
   )
 }

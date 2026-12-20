@@ -1,10 +1,11 @@
 // Servidor de mentira que imita a OpenRouter (texto, imagem e vídeo) para testar o Estúdio sem gastar nada.
 //   node tools/studio/mock-openrouter.mjs            (porta 4010)
-// e rode o app com:  OPENROUTER_BASE_URL=http://localhost:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev
+// e rode o app com:  OPENROUTER_BASE_URL=http://127.0.0.1:4010 OPENROUTER_API_KEY=teste VM_POLL_MS=500 npm run dev
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { run } from './edit.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'vm-mock-'))
@@ -36,7 +37,7 @@ const shot = (t, mode, dur, extra = {}) => ({ title: t, summary: `Resumo de ${t}
 const SHOTS = { shots: [shot('Abertura', 'start_image', 10), shot('Olhar', 'prev_last', 8), shot('Luz', 'prev_last', 12, { audio: true, dialogue: 'Ainda não. Só mais uma noite.' })], notes: 'ok', more: false }
 const PUBLISH = { youtubeTitle: 'A Última Luz | Curta feito com IA', description: 'Um robô e a última lâmpada.\nFeito com IA.', tags: ['curta', 'ia'], hashtags: '#curta #ia', thumbPrompt: 'Robot under a lamp, dramatic', thumbText: 'A ÚLTIMA LUZ', thumbRefs: ['BOLT'], trailerPlan: [{ shot: 1, from: 0, to: 2 }, { shot: 2, from: 0.5, to: 2.5 }, { shot: 3, from: 0, to: 2 }], pinnedComment: 'Gostou?' }
 
-createServer(async (req, res) => {
+export const mock = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   const body = await new Promise((r) => {
     let s = ''
@@ -48,8 +49,10 @@ createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(o))
   }
-  console.log(req.method, url.pathname, body.model ?? '')
-  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities:['text','image'], output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { output_modalities: ['text', 'image'] } }] })
+  if(process.env.VM_MOCK_QUIET!=='1') console.log(req.method,url.pathname,body.model??'')
+  if (url.pathname.endsWith('/models') && !url.pathname.includes('videos')) return j({ data: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5', created: 2, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } }, { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', created: 1, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] } }, { id: 'google/gemini-3-flash', name: 'Gemini 3 Flash', created: 3, pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities:['text','image'], output_modalities: ['text'] } }, { id: 'google/gemini-3-flash-image', name: 'Gemini image', created: 4, pricing: {}, architecture: { input_modalities:['text','image'], output_modalities: ['text', 'image'] } },
+   { id: 'test/seedream', name:'Seedream mock',created: 6,pricing:{},architecture:{input_modalities:['text','image'],output_modalities:['image']} },
+   { id: 'test/muse',name:'Muse mock',created: 5,pricing:{},architecture:{input_modalities:['text'],output_modalities:['image']} }] })
   if (url.pathname.endsWith('/videos/models')) {
     const now = Math.floor(Date.now() / 1000)
     return j({ data: [
@@ -108,4 +111,7 @@ createServer(async (req, res) => {
     return j(job.polls < 2 ? { id: m[1], status: 'in_progress', progress: 40 } : { id: m[1], status: 'completed', urls: ['x'], usage: { cost: Math.round(0.05 * (job.duration || 10) * 100) / 100 } })
   }
   j({ error: { message: 'mock: rota desconhecida' } }, 404)
-}).listen(4010, () => console.log('mock OpenRouter em http://localhost:4010'))
+})
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  mock.listen(4010,'127.0.0.1',()=>console.log('mock OpenRouter em http://127.0.0.1:4010'))
+}
