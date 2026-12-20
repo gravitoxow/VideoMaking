@@ -89,5 +89,8 @@ export function sendFile(req, res, file, { contentType = 'application/octet-stre
     stream.destroy()
     return res.end()
   }
+  // Sair da galeria ou cancelar um download interrompe a resposta antes do fim.
+  // Libere o descritor mesmo com a leitura em pausa, para o Windows liberar a pasta.
+  res.once('close', () => stream.destroy())
   stream.pipe(res)
 }

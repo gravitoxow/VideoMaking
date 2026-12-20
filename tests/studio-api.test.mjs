@@ -328,3 +328,22 @@ test('um bloqueio permanente do Windows mantém o projeto completo e não expõe
   assert.equal(readFileSync(asset,'utf8'),'original')
   assert.equal(loadProject(id).title,'Em uso')
 })
+
+test('cancelar uma prévia pausada libera o arquivo para exclusão no Windows', async () => {
+  const { once } = await import('node:events')
+  const { PassThrough } = await import('node:stream')
+  const { sendFile } = await import('../tools/http.mjs')
+  const file = join(dir, 'preview.mp4')
+  writeFileSync(file, Buffer.alloc(256 * 1024))
+  const res = new PassThrough({ highWaterMark: 1 })
+  res.setHeader = () => {}
+  const pipe = once(res, 'pipe')
+  sendFile({method:'GET',headers:{range:'bytes=10-'}},res,file)
+  const [stream] = await pipe
+  await once(res, 'readable')
+  assert.ok(stream.isPaused())
+  const closed = once(stream,'close',{signal:AbortSignal.timeout(3000)})
+  res.destroy()
+  await closed
+  assert.equal(stream.closed,true)
+})
