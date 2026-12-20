@@ -511,9 +511,10 @@ export async function handle(req, res, url) {
     if (!sub) {
       if (m === 'GET') return json(res, 200, view(loadProject(id)))
       if (m === 'DELETE') {
-        if (busyLabel(id)) throw new Error('Há uma geração em andamento. Pause antes de apagar.')
-        deleteProject(id)
-        return json(res, 200, { ok: true })
+        const result = await deleteProject(id, () => {
+          if (busyLabel(id)) throw new Error('Há uma geração em andamento. Pause antes de apagar.')
+        })
+        return json(res, 200, result)
       }
     }
     if (sub === 'budget' && m === 'GET') {

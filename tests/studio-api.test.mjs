@@ -262,3 +262,69 @@ test('app fechado no meio: retoma sem pagar de novo e nunca reenvia às cegas', 
   assert.equal(p.shots[1].uncertain, true)
   assert.match(p.shots[1].error, /openrouter\.ai\/activity/)
 })
+
+test('exclusão move a pasta inteira, tenta de novo e conclui uma limpeza pendente', async (t) => {
+  const {dirOf, listProjects, STUDIO} = await import('../tools/studio/project.mjs')
+  const {default: fs} = await import('node:fs')
+  const {default: promises} = await import('node:fs/promises')
+  const {syncBuiltinESMExports} = await import('node:module')
+  const {setTimeout: delay} = await import('node:timers/promises')
+  const keep = (await call('POST','/projects',{title:'Preservar'})).json
+  const project = (await call('POST','/projects',{title:'Excluir'})).json
+  const folder = dirOf(project.id)
+  const clip = join(folder,'clips','preview.mp4')
+  writeFileSync(clip,'conteúdo de teste')
+  const rename = fs.renameSync
+  const remove = promises.rm
+  let attempts = 0, locked = true, cleanup
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  t.mock.method(fs,'renameSync',(from,to)=>{
+    if(from===folder && ++attempts===1)throw Object.assign(new Error('bloqueado'),{code:'EBUSY'})
+    return rename(from,to)
+  })
+  t.mock.method(promises,'rm',async(path,options)=>{
+    if(locked && path.startsWith(join(STUDIO,'.vm-delete-'+project.id+'-'))){
+      cleanup=path
+      assert.ok(options.maxRetries>0)
+      throw Object.assign(new Error('ocupado'),{code:'ENOTEMPTY'})
+    }
+    return remove(path,options)
+  })
+  syncBuiltinESMExports()
+  const deleted = await call('DELETE','/projects/'+project.id)
+  assert.equal(attempts,2)
+  assert.deepEqual(deleted.json,{ok:true,cleanupPending:true})
+  assert.equal(fs.existsSync(folder),false)
+  assert.equal(readFileSync(join(cleanup,'clips','preview.mp4'),'utf8'),'conteúdo de teste')
+  assert.ok(!listProjects().some(p=>p.id===project.id))
+  await delay(10)
+  locked=false
+  listProjects()
+  for(let i=0;i<100 && fs.existsSync(cleanup);i++)await delay(20)
+  assert.equal(fs.existsSync(cleanup),false)
+  assert.equal(loadProject(keep.id).title,'Preservar')
+  assert.equal((await call('DELETE','/projects/'+project.id)).status,200)
+  assert.equal((await call('DELETE','/projects/'+keep.id)).json.cleanupPending,false)
+})
+
+test('um bloqueio permanente do Windows mantém o projeto completo e não expõe o caminho',async t=>{
+  const {dirOf} = await import('../tools/studio/project.mjs')
+  const {default: fs} = await import('node:fs')
+  const {syncBuiltinESMExports} = await import('node:module')
+  const {id}=(await call('POST','/projects',{title:'Em uso'})).json
+  const folder=dirOf(id)
+  const asset=join(folder,'assets','imagem.png')
+  writeFileSync(asset,'original')
+  const rename=fs.renameSync
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports()})
+  t.mock.method(fs,'renameSync',(from,to)=>{
+    if(from===folder)throw Object.assign(new Error(folder),{code:'EPERM'})
+    return rename(from,to)
+  })
+  syncBuiltinESMExports()
+  const result=await call('DELETE','/projects/'+id)
+  assert.match(result.json.error,/Feche os arquivos/)
+  assert.ok(!result.json.error.includes(folder))
+  assert.equal(readFileSync(asset,'utf8'),'original')
+  assert.equal(loadProject(id).title,'Em uso')
+})

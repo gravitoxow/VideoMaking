@@ -178,7 +178,7 @@ if (!app.requestSingleInstanceLock()) {
       minHeight: 640,
       title: 'VideoMaking',
       icon: ICON,
-      backgroundColor: '#0b0b0f',
+      backgroundColor: '#101115',
       autoHideMenuBar: true,
       show: false,
       webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },

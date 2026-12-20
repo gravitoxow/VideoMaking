@@ -163,11 +163,15 @@ export function Library({
       }))
     )
       return
+    setWorking(true)
     try {
-      await call('DELETE', '/projects/' + x.id)
+      const result = await call<{ cleanupPending?: boolean }>('DELETE', '/projects/' + x.id)
       reload()
+      toast(result.cleanupPending ? 'Projeto removido. Feche os arquivos em uso e reabra a biblioteca para concluir a limpeza.' : 'Projeto excluído.')
     } catch (e) {
-      toast(String(e), 'error')
+      toast(e instanceof Error ? e.message : 'Não foi possível excluir o projeto.', 'error')
+    } finally {
+      setWorking(false)
     }
   }
   return (
