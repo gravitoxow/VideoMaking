@@ -32,7 +32,7 @@
         height: 260px;
         border-radius: 18px;
         overflow: hidden;
-        background: #0b0b12;
+        background: #101115;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
         display: flex;
         flex-direction: column;
@@ -49,10 +49,9 @@
       .glow {
         position: absolute;
         inset: 0;
-        background:
-          radial-gradient(380px 280px at 8% -18%, rgba(109, 40, 217, 0.62), transparent 70%),
-          radial-gradient(360px 260px at 108% 118%, rgba(219, 39, 119, 0.5), transparent 70%),
-          radial-gradient(160px 120px at 50% 30%, rgba(168, 85, 247, 0.18), transparent 70%);
+        background: radial-gradient(ellipse at 50% 0%, #ffa45714, transparent 68%),
+          repeating-linear-gradient(90deg, #ffffff04 0 1px, transparent 1px 32px);
+        border-top: 2px solid #ffa457;
       }
       .logo {
         position: relative;
@@ -65,7 +64,7 @@
       @keyframes breathe {
         50% {
           transform: scale(1.04);
-          filter: drop-shadow(0 8px 24px rgba(192, 80, 230, 0.45));
+          filter: drop-shadow(0 8px 24px rgba(255, 164, 87, 0.16));
         }
       }
       h1 {
@@ -74,12 +73,6 @@
         font-size: 25px;
         font-weight: 700;
         letter-spacing: -0.02em;
-      }
-      h1 b {
-        background: linear-gradient(90deg, #8b5cf6, #ec4899);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
       }
       .status {
         position: relative;
@@ -115,7 +108,7 @@
         left: 0;
         width: 0;
         border-radius: 4px;
-        background: linear-gradient(90deg, #8b5cf6, #ec4899);
+        background: #ffa457;
         transition: width 0.3s ease;
       }
       .bar.busy i {
@@ -136,7 +129,7 @@
         margin-top: 9px;
         min-height: 15px;
         font-size: 11.5px;
-        color: #7c849b;
+        color: #abb2bf;
       }
       .skip {
         position: relative;
@@ -144,7 +137,7 @@
         padding: 2px 6px;
         border: 0;
         background: none;
-        color: #a78bfa;
+        color: #ffa457;
         font: inherit;
         font-size: 11.5px;
         cursor: pointer;
@@ -152,7 +145,7 @@
         visibility: hidden;
       }
       .skip:hover {
-        color: #c4b5fd;
+        color: #ffc07c;
         text-decoration: underline;
       }
       .skip.on {
@@ -163,7 +156,7 @@
         right: 14px;
         bottom: 10px;
         font-size: 10.5px;
-        color: #5d6479;
+        color: #9199aa;
       }
     </style>
   </head>
@@ -171,7 +164,7 @@
     <div class="card">
       <div class="glow"></div>
       <img class="logo" src="assets/icon.png" alt="" />
-      <h1>Video<b>Making</b></h1>
+      <h1>VideoMaking</h1>
       <div class="status"><span id="text">Abrindo…</span><span id="pct" class="pct"></span></div>
       <div id="bar" class="bar busy"><i></i></div>
       <div id="sub" class="sub"></div>

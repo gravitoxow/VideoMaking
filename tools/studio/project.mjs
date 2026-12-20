@@ -1,7 +1,10 @@
 // Armazenamento dos projetos do Estúdio: studio/<id>/project.json (+ assets, frames, clips, final).
 // Tudo é síncrono de propósito: só existe um processo (o servidor local), então não há corrida.
 import { APP_ROOT, STUDIO_DIR } from '../paths.mjs'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, lstatSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { join, resolve, sep } from 'node:path'
 
 export const ROOT = APP_ROOT
@@ -69,6 +72,7 @@ export function listProjects() {
   const out = []
   for (const d of readdirSync(STUDIO, { withFileTypes: true })) {
     if (!d.isDirectory()) continue
+    if (tombstone.test(d.name)) { void purge(d.name); continue }
     try {
       const p = readProject(join(STUDIO,d.name))
       out.push({
@@ -128,8 +132,46 @@ export function createProject(init) {
   return saveProject(p)
 }
 
-export function deleteProject(id) {
-  rmSync(dirOf(id), { recursive: true, force: true })
+// Mova o projeto inteiro antes de remover arquivos. O Windows pode manter uma
+// prévia aberta por alguns instantes, mesmo depois de sair da tela de edição.
+const pendingDeletes = new Set()
+const tombstone = /^\.vm-delete-[a-z0-9]+-[a-f0-9]{32}$/
+
+async function purge(name) {
+  if (!tombstone.test(name) || pendingDeletes.has(name)) return false
+  const root = resolve(STUDIO)
+  const path = resolve(root, name)
+  if (!path.startsWith(root + sep)) throw new Error('Destino de exclusão inválido.')
+  pendingDeletes.add(name)
+  try {
+    await rm(path, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 })
+    return true
+  } catch {
+    // A biblioteca tenta novamente ao reabrir, inclusive após reiniciar o app.
+    return false
+  } finally {
+    pendingDeletes.delete(name)
+  }
+}
+
+export async function deleteProject(id, checkIdle) {
+  const source = dirOf(id)
+  const name = '.vm-delete-' + id + '-' + randomUUID().replaceAll('-', '')
+  for (let attempt = 0; ; attempt++) {
+    checkIdle()
+    if (!existsSync(source)) return { ok: true }
+    try {
+      if (!lstatSync(source).isDirectory()) throw new Error('Pasta de projeto inválida.')
+      renameSync(source, join(STUDIO, name))
+      break
+    } catch (err) {
+      if (attempt >= 5 || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(err.code))
+        throw new Error('Não foi possível excluir o projeto. Feche os arquivos abertos em outros programas e tente novamente.')
+      await delay(100 * (attempt + 1))
+    }
+  }
+  const removed = await purge(name)
+  return { ok: true, cleanupPending: !removed }
 }
 
 /** Lê, altera e grava de uma vez (síncrono, sem corrida). */

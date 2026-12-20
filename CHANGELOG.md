@@ -1,5 +1,9 @@
 # Novidades do VideoMaking
 
+## 0.10.1 · Identidade no Windows e exclusão de projetos
+- O ícone, os atalhos, a tela de abertura e o instalador agora seguem o visual grafite e laranja do Estúdio.
+- Ao excluir um projeto, o app tenta novamente se o Windows estiver usando a pasta. Se algum arquivo continuar ocupado, a biblioteca retoma a limpeza ao reabrir.
+
 ## 0.10.0 · Nova interface do Estúdio
 - Acompanhe as oito etapas do curta na lateral e veja o próximo passo do projeto.
 - Troque os modelos de IA e confira os gastos e a previsão do que falta gerar sem sair da cena.
