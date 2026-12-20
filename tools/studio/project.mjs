@@ -191,7 +191,7 @@ export function addSpend(p, kind, usd, what, extra = {}) {
 /** Ajusta o valor de um gasto já registrado (estimativa -> custo real). */
 export function fixSpend(p, key, usd) {
   const e = p.spendLog.find((x) => x.key === key)
-  if (e && usd != null) e.usd = usd
+  if (e && usd != null) Object.assign(e,{usd,estimated:false})
 }
 
 export function remaining(p) {

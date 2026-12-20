@@ -45,6 +45,7 @@ type Asset = {
   file?: string
   status?: string
   error?: string
+  face?: boolean
   outdated?: boolean
   path: string
   needed: string[]
@@ -59,6 +60,7 @@ function collect(p: Project) {
     status: r.status,
     file: r.image,
     error: r.status === 'error' ? r.error : undefined,
+    face: !!r.baseImage,
     outdated: r.imageOutdated,
     path: '/refs/' + r.code,
     needed: [],
@@ -67,7 +69,7 @@ function collect(p: Project) {
     if (s.frameMode !== 'start_image') return
     const wanted = new Set([
       ...(s.startImage?.refs?.length ? s.startImage.refs : s.refs),
-      ...s.refs.filter((code) => p.refs.some((r) => r.code === code && r.kind !== 'character')),
+      ...s.refs.filter((code) => p.refs.some((r) => r.code === code && (r.kind !== 'character' || r.baseImage))),
     ])
     assets.push({
       id: 'shot-' + s.id,
@@ -151,7 +153,7 @@ function useAsset(p: Project, a: Asset) {
 function AssetTile({ p, a, open }: { p: Project; a: Asset; open: (edit: boolean) => void }) {
   const { paid, blocked, price, generate, upload, browse } = useAsset(p, a)
   const { icon: Icon, label } = kinds[a.kind]
-  const warning = a.error || (a.outdated ? 'Descrição alterada' : null)
+  const warning = a.error || (a.outdated ? (a.face ? 'Foto ou descrição alterada · refaça a ficha' : 'Descrição alterada') : null)
   const waiting = a.status === 'running'
   return (
     <article className={'asset' + (warning ? ' attention' : '')}>
@@ -180,6 +182,7 @@ function AssetTile({ p, a, open }: { p: Project; a: Asset; open: (edit: boolean)
             <CircleCheck size={15} className="okc" aria-label="Pronta" />
           ) : null}
         </div>
+        {a.face && <small>Foto da Bíblia vinculada</small>}
         {warning && (
           <button className="asset-warning" onClick={() => open(false)}>
             {warning}
@@ -426,6 +429,12 @@ export function ImagesStage({ p, chooseModel }: { p: Project; chooseModel: (id: 
           Quadros <b>{frames?.split('/').pop()}</b>
         </button>
       </div>
+      {p.refs.some((r) => r.kind === 'character' && r.baseImage) && (
+        <small className="stage-note">
+          A foto do rosto é enviada ao modelo de elementos e ao de quadros iniciais nas cenas que usam o personagem. Trocar a foto não altera imagens
+          já prontas.
+        </small>
+      )}
       <RunBanner p={p} task="images" />
       {assets.length > 0 ? (
         <>

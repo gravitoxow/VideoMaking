@@ -405,7 +405,7 @@ function RefCard({ p, r }: { p: Project; r: Ref }) {
       {r.kind === 'character' && (
         <div className="st-base">
           {r.baseImage ? <img src={fileUrl(p, r.baseImage, 1)} alt="Foto base" /> : <UserRound size={18} />}
-          <span>{r.baseImage ? 'Foto de referência do rosto' : 'Foto do rosto (opcional)'}</span>
+          <span>{r.baseImage ? 'Foto usada na ficha e nos quadros iniciais' : 'Foto do rosto (opcional)'}</span>
           <button className="btn btn--sm" onClick={() => base.current?.click()} disabled={!!busy}>
             <Upload size={13} />
             {r.baseImage ? 'Trocar foto' : 'Enviar foto'}

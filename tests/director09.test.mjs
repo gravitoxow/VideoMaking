@@ -21,7 +21,7 @@ globalThis.fetch = async (path, opts) => {
   if (path.endsWith('/videos/models')) return Response.json({ data: [] })
   if (path.endsWith('/models'))
     return Response.json({
-      data: [{ id: 'google/gemini-flash', pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities: ['image', 'text'] } }],
+      data: [{id:'deepseek/deepseek-v4.1-flash-1214',supported_parameters:['reasoning'],pricing:{prompt:'0.000001',completion:'0.000002'}},{ id: 'google/gemini-flash', pricing: { prompt: '0.0000003', completion: '0.0000025' }, architecture: { input_modalities: ['image', 'text'] } }],
     })
   assert.ok(path.endsWith('/chat/completions'))
   calls.push(JSON.parse(opts.body))
@@ -84,6 +84,7 @@ test('sessão desktop, orçamento e retomada após resposta sem texto', async ()
     q.shots.map((x) => x.prompt),
     ['primeiro', 'segundo'],
   )
+  assert.match(calls.at(-1).messages[0].content,/MÁXIMO 1 blocos/)
   assert.equal(q.spent, 0.036)
   assert.equal(q.pendingPlan, undefined)
   assert.equal(calls.length, 3)
@@ -287,4 +288,83 @@ test('catálogo separa geração, edição e modelos que apenas leem imagens', a
     {id:'edit',created:10,architecture:{input_modalities:['text','image'],output_modalities:['text','image']}}
   ])
   assert.deepEqual(rows.map(m=>[m.id,m.references,m.text]),[['edit',true,true],['draw',false,false]])
+})
+
+test('DeepSeek recupera planos completos, mantém a cobrança única e usa o Diretor atual no chat',async()=>{
+  const {saveSettings,getSettings}=await import('../tools/studio/settings.mjs')
+  const old=getSettings()
+  const model='deepseek/deepseek-v4.1-flash-1214'
+  const base='/'+(await api()).id
+  await api(base+'/fields',{script:'Interior. A luz muda.'},'PUT')
+  const before=calls.length
+  try{
+    saveSettings({directorSmart:model,directorFast:'google/gemini-flash'})
+    const shot={title:'A luz',prompt:'Shot 1 [0-10s] A lamp shaped like a "}"',duration:10,scene:'Sala',frameMode:'prev_last'}
+    replies.push({finish_reason:'length',message:{content:'{"shots":['+JSON.stringify(shot)+',{"duration":1,"prompt":"parcial'}})
+    const p=(await api(base+'/director/shots')).project
+    assert.equal(calls.length,before+1)
+    assert.equal(calls.at(-1).reasoning.enabled,false)
+    assert.match(calls.at(-1).messages[0].content,/MÁXIMO 2 blocos/)
+    assert.ok(p.continuation)
+    assert.equal(p.shots.length,1)
+    assert.equal(p.shots[0].frameMode,'none')
+    assert.equal(p.spendLog[0].model,model)
+    replies.push({message:{content:'{"reply":"Tudo certo."}'}})
+    await api(base+'/director/consult',{shotId:p.shots[0].id,feedback:'O que acha?'})
+    assert.equal(calls.at(-1).model,model)
+    saveSettings({directorSmart:'google/gemini-flash',directorFast:model})
+    replies.push({message:{content:'{"reply":"Mudou."}'}})
+    const q=(await api(base+'/director/consult',{shotId:p.shots[0].id,feedback:'E agora?'})).project
+    assert.equal(calls.at(-1).model,'google/gemini-flash')
+    assert.equal(q.spendLog.at(-1).model,'google/gemini-flash')
+    assert.equal(q.spent,0.036)
+    replies.push({message:{content:'{"reply":"Ajustado","changes":[{"n":1,"patch":{"duration":5}}]}'}})
+    const changed=(await api(base+'/director/sequence',{feedback:'Ajuste o tempo.'})).project
+    assert.ok(changed.canApplySequence)
+    await api(base+'/shots/'+p.shots[0].id,{summary:'Mudança manual'},'PUT')
+    await api(base+'/sequence/apply',{},'POST',400)
+    assert.equal((await api(base,{},'GET')).shots[0].summary,'Mudança manual')
+    replies.push({message:{content:'{"reply":"Ajustado","changes":[{"n":1,"patch":{"duration":5}}]}'}})
+    const revised=(await api(base+'/director/resolve')).project
+    assert.equal(revised.shots[0].duration,5)
+    assert.ok(revised.canUndoSequence)
+    assert.equal((await api(base+'/sequence/undo')).shots[0].duration,10)
+    assert.equal(calls.length,before+5)
+  }finally{saveSettings(old)}
+})
+
+test('o rosto da Bíblia vai para a ficha e para a correção da imagem',async()=>{
+  const base='/'+(await api()).id
+  await api(base+'/budget',{limit:4})
+  await api(base+'/refs',{code:'ANA',kind:'character'})
+  const dataUrl='data:image/png;base64,iVBORw0KGgo='
+  await api(base+'/refs/ANA/upload',{as:'base',dataUrl})
+  for (const change of ['','Mude o casaco']){
+    replies.push({message:{images:[{image_url:{url:dataUrl}}]}})
+    const result=await api(base+'/refs/ANA/generate',{change})
+    const parts=calls.at(-1).messages[0].content
+    assert.equal(parts.length,change?3:2)
+    assert.equal(parts.at(-1).image_url.url,dataUrl)
+    assert.match(parts[0].text,/IDENTITY PRIORITY|authoritative face/)
+    assert.equal(result.spendLog.at(-1).stage,'element')
+    assert.ok(result.spendLog.at(-1).model)
+  }
+  const shot=(await api(base+'/shots',{refs:['ANA'],frameMode:'start_image',summary:'Sala'})).shots[0]
+  replies.push({message:{images:[{image_url:{url:dataUrl}}]}})
+  await api(base+'/shots/'+shot.id+'/start-frame')
+  const content=calls.at(-1).messages[0].content
+  assert.equal(content.length,3)
+  assert.match(content[0].text,/Image 2 is the authoritative face photo of ANA/)
+  assert.equal(content[2].image_url.url,dataUrl)
+})
+
+test('decisão de continuidade evita quadro incompatível e herança após corte',async()=>{
+  const {directFrame}=await import('../tools/studio/plans.mjs')
+  const shot=(mode,scene='Sala')=>({frameMode:mode,scene,prompt:'Wide shot',refs:['ANA']})
+  const prior=shot('none')
+  assert.equal(directFrame(shot('prev_last'),[prior]).frameMode,'prev_last')
+  assert.equal(directFrame(shot('prev_last','Rua'),[prior]).frameMode,'none')
+  assert.equal(directFrame(shot('start_image'),[],{frames:[],refImages:2}).frameMode,'none')
+  assert.equal(directFrame(shot('none'),[],{frames:['first_frame'],refImages:0}).frameMode,'start_image')
+  assert.equal(directFrame(shot('prev_last'),Array.from({length:3},()=>shot('prev_last'))).frameMode,'none')
 })

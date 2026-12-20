@@ -19,6 +19,30 @@ export function batchData(data) {
   return result.data
 }
 
+export function directFrame(shot, previous, spec) {
+  let mode=shot.frameMode
+  const last=previous.at(-1)
+  const key=s=>String(s??'').trim().toLowerCase()
+  const chained=previous.length>=3 && previous.slice(-3).every(x=>x.frameMode==='prev_last')
+  const invalid=mode==='prev_last' && (!last || !key(shot.scene) || key(shot.scene)!==key(last.scene) || chained)
+  let reason=''
+  if(spec && !spec.frames?.includes('first_frame') && mode!=='none'){
+    mode='none'
+    reason='O modelo de vídeo não aceita quadro inicial.'
+  }else if(invalid || (mode==='none' && spec?.refImages===0 && spec.frames?.includes('first_frame') && shot.refs.length)){
+    mode=shot.startImage?.prompt?.trim() || (shot.refs.length && spec?.refImages===0) ? 'start_image':'none'
+    reason=mode==='none'?'Corte independente sem herdar o quadro anterior.':'Reancorar a composição com as referências do plano.'
+  }
+  if(reason){
+    shot.frameMode=mode
+    shot.continuityNote=reason
+    shot.prompt=shot.prompt.replace(/^Continue from the first frame\.\s*/i,'')||shot.prompt
+    if(mode==='start_image'&&!shot.startImage?.prompt?.trim())shot.startImage={prompt:shot.summary||shot.title,refs:shot.refs}
+    if(mode!=='start_image')delete shot.startImage
+  }
+  return shot
+}
+
 export function fingerprint(p, model, feedback) {
   return createHash('sha256')
     .update(JSON.stringify([p.idea, p.script, p.style, p.memory, p.refs, p.shots, model, feedback]))

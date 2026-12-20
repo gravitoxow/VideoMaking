@@ -41,10 +41,10 @@ Cada bloco tem um frameMode:
   descreve só o movimento novo. Regra: no máximo 3 blocos encadeados em sequência; depois reancore com "start_image" porque o rosto
   desvia a cada encadeamento. Nunca use se mudou de lugar, de hora ou de ângulo (isso é corte; a composição não casa).
 - "start_image": o app gera antes uma IMAGEM de partida (composta com as referências: personagem + cenário + enquadramento) e usa
-  como primeiro quadro. USE no primeiro bloco do filme, ao entrar numa cena/local novo, depois de salto de tempo, após corte de ângulo,
+  como primeiro quadro. Escolha apenas para composição precisa ou quando o modelo exige quadro para receber referências,
   e para reancorar rosto depois de 3 encadeamentos. Descreva em "startImage.prompt" exatamente o quadro inicial, e em
   "startImage.refs" quais referências usar.
-- "none": só referências, sem primeiro quadro. Para inserts (um objeto, uma paisagem, um detalhe) sem personagem principal.
+- "none": só referências, sem primeiro quadro. Prefira se o gerador aceita referências suficientes, em cortes independentes e inserts. Nunca obrigue imagem só por iniciar o filme.
 - O fim de cada bloco deve deixar um quadro limpo: rosto visível, composição estável, sem fade/blur de movimento, nada cortado,
   porque ele pode virar o primeiro quadro do próximo. Se o próximo bloco é "prev_last", escreva o final do bloco pensando nisso.
 - Mudou o plano de câmera na história (campo/contracampo)? Isso é corte: use start_image ou none, não prev_last.

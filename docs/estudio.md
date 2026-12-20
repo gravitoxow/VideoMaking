@@ -17,6 +17,10 @@ Ao editar um texto do projeto, use **Ctrl+S** ou saia do campo para salvar. Em c
 
 Selecione a cena na sequência e abra **Diretor**. Escreva, por exemplo, “Reduza para seis segundos e troque a fala final por um olhar para a janela”. Clique em **Enviar ao Diretor**, confira a proposta e escolha **Aplicar ao plano sem gerar vídeo**. A consulta usa créditos.
 
+**Conversar sobre todos os planos** permite pedir mudanças de ritmo ou continuidade na sequência. Confira os planos indicados e aplique a proposta. **Corrigir alertas com o Diretor** usa uma consulta paga e aplica as mudanças diretamente. **Desfazer alterações** recupera a versão anterior enquanto a sequência não tiver mudado. Os dois comandos preservam a mídia. Gerar outra versão de um vídeo continua sendo uma ação separada.
+
+O Diretor principal atende as conversas sobre planos. Escolha um modelo com visão para analisar clipes. Se o provedor cortar a resposta, o Estúdio aproveita planos completos quando possível. Clique em **Continuar com o Diretor** para pedir o restante. Cada nova consulta pode ser cobrada.
+
 Em **Continuidade**, registre detalhes que precisam se repetir, como “A escrivaninha fica à esquerda da janela e a mochila permanece no chão”. Em **Cena**, escolha como o plano começa.
 
 | Opção | Quando usar |
@@ -29,6 +33,8 @@ Em **Continuidade**, registre detalhes que precisam se repetir, como “A escriv
 
 Em **Revisar orçamento**, confira a resolução e escolha quando pausar para revisão. O limite inclui o que você já gastou. Aprovar o orçamento libera a produção sem iniciar a fila.
 
+A foto de rosto vinculada a um personagem é enviada aos modelos de imagem ao gerar ou ajustar a ficha e os quadros iniciais que usam esse personagem. Use fotos autorizadas. Se trocar a foto, refaça as imagens que precisar atualizar. A semelhança depende do modelo escolhido.
+
 **Imagens** — Escolha um modelo para **Elementos** e outro para **Quadros iniciais**. Envie arquivos próprios ou use **Só Bíblia** para gerar primeiro as referências. Confira o resultado antes de clicar em **Gerar pendentes**. Para corrigir uma imagem, abra a prévia e peça a mudança apenas nela.
 
 **Vídeos** — Confira a sequência, a fila e o valor de cada plano. Em **Modelo deste plano**, você pode trocar o gerador de uma cena. Para mudar a instrução de vídeo, abra **Prompt**. A edição só altera o texto. Se o vídeo já estiver pronto, use **Refazer** para pedir uma nova versão paga. Antes de clicar em **Gerar curta**, configure uma pausa para revisar o primeiro clipe. Use **Aprovar e continuar** quando estiver satisfeito.
@@ -38,6 +44,8 @@ Em **Revisar orçamento**, confira a resolução e escolha quando pausar para re
 Em **Conversar com o Diretor → Analisar quadros**, a IA recebe três quadros reduzidos e o contexto da cena. Essa consulta usa créditos e não avalia o áudio nem o movimento entre as amostras.
 
 ## Finalização
+
+**Relatório do curta** — Depois de montar o filme, selecione a prévia do filme na Edição. O relatório soma os lançamentos do projeto, inclusive tentativas e reservas estimadas. A conversão usa a última [cotação de venda do Banco Central](https://dadosabertos.bcb.gov.br/dataset/1-taxa-de-cambio---livre---dolar-americano-venda---diario) ou a taxa informada no campo. A consulta de câmbio não envia dados do projeto. Versões antigas podem não ter registrado o nome do modelo.
 
 **Edição** — Selecione os clipes na linha do tempo, ajuste a entrada e a saída e revise a ordem, as transições, as cartelas e a trilha. **Montar filme** usa o FFmpeg no computador. Confira as legendas SRT, que seguem as falas planejadas.
 

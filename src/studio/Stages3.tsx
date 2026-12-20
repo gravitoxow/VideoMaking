@@ -1,3 +1,4 @@
+import { FilmReport } from './FilmReport'
 import {
   ArrowLeft,
   ArrowRight,
@@ -485,6 +486,7 @@ export function EditStage({ p }: { p: Project }) {
           </fieldset>
         </div>
       )}
+      {showFilm&&<FilmReport p={p}/>}
       <Sequence p={p} label="Linha do tempo" items={items} selected={showFilm ? null : shot.id} onSelect={choose} showImages />
       <p className="stage-note">Duração dos trechos antes das cartelas e transições. Selecione um plano para ajustar o corte.</p>
       {plan.notes && <Notice>{plan.notes}</Notice>}
