@@ -507,6 +507,8 @@ export function suggestStage(p: Project): Stage {
 /** O próximo passo do projeto, em português, para o botão "Próximo passo" no topo. */
 export function nextAction(p: Project): { stage: Stage; label: string; tone?: 'warn' | 'bad' | 'ok' } {
   const high = p.lint.filter((x) => x.severity === 'alta').length
+  if (p.production?.waiting) return { stage: 'shots', label: 'Confira os planos e continue' }
+  if (p.active && p.run.task === 'full') return { stage: suggestStage(p), label: p.run.detail }
   if (p.pendingPlan || p.continuation) return { stage: 'shots', label: 'Continuar planos salvos' }
   if (!p.idea.text.trim()) return { stage: 'idea', label: 'Escreva a ideia do curta' }
   if (!p.approved.idea) return { stage: 'idea', label: 'Aprove a ideia' }

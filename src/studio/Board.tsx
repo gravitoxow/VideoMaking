@@ -45,7 +45,7 @@ export function Costs({ p }: { p: Project }) {
       </div>
       <p>
         Registrado no projeto, incluindo reservas · Diretor {exact(e.byKind.llm ?? 0)} · Imagens {exact(e.byKind.image ?? 0)} · Vídeos{' '}
-        {exact(e.byKind.video ?? 0)}
+        {exact(e.byKind.video ?? 0)} · Som {exact(e.byKind.audio ?? 0)}
       </p>
       <p>
         Faltam {e.missingRefs} referências e {e.missingStarts} quadros iniciais (≈ {usd(e.images)}). Vídeos previstos{' '}
@@ -341,6 +341,8 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
   const missing = p.refs.filter((r) => !r.image && pending.some((x) => x.refs.includes(r.code) && (!x.jobId || x.jobFailed)))
   const stuck = pending[0]?.uncertain || pending[0]?.jobFailed
   const review = p.run.state === 'review' && !p.active
+  // na produção completa quem continua a fila é o painel do topo
+  const producing = !!p.production && !p.production.finishedAt
   const incomplete = p.estimate.priceUnknown || p.estimate.uncertain
   const starts = pending.filter((x) => x.frameMode === 'start_image' && !x.startFrame && (!x.jobId || x.jobFailed)).length
   const cost = p.estimate.videos + starts * (settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0))
@@ -374,7 +376,7 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
             {p.budget.resolution} · {rate != null ? usd(rate) + '/s' : 'Preço indisponível'}
           </span>
         </button>
-        {pending.length > 0 && !p.active ? (
+        {pending.length > 0 && !p.active && !producing ? (
           <button
             className="btn btn--primary"
             disabled={!!busy || !canGo}

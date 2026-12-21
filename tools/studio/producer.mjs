@@ -141,9 +141,9 @@ const STEPS = [
       if (grave(loadProject(id))) return { state: 'review', detail: 'Alguns planos têm um problema grave de continuidade. Corrija na etapa Planos e clique em Continuar.' }
     },
   },
-  { key: 'images', label: 'Imagens', busy: 'Gerando imagens', done: (p) => p.refs.every((r) => r.image) && p.shots.every((s) => s.clip || s.frameMode !== 'start_image' || s.startFrame), run: async (id, st) => (await produceMedia(id, st, 'images'), approve(id, 'images')) },
+  { key: 'images', label: 'Imagens', busy: 'Gerando imagens', done: (p) => p.shots.length > 0 && p.refs.every((r) => r.image) && p.shots.every((s) => s.clip || s.frameMode !== 'start_image' || s.startFrame), run: async (id, st) => (await produceMedia(id, st, 'images'), approve(id, 'images')) },
   {
-    key: 'voices', label: 'Vozes', busy: 'Criando as vozes', done: (p) => skipped(p, 'voices') || !needsVoice(p).length || p.shots.every((s) => s.clip),
+    key: 'voices', label: 'Vozes', busy: 'Criando as vozes', done: (p) => skipped(p, 'voices') || (p.shots.length > 0 && !needsVoice(p).length) || (p.shots.length > 0 && p.shots.every((s) => s.clip)),
     run: optional(async (id, st) => {
       for (const r of needsVoice(loadProject(id))) {
         step(id, st, `Criando a voz de ${r.name}`)
@@ -159,7 +159,7 @@ const STEPS = [
       approve(id, 'videos')
     },
   },
-  { key: 'narration', label: 'Narração', busy: 'Gravando a narração', done: (p) => skipped(p, 'narration') || narrated(p).every(spokenNarration), run: optional((id) => genNarration(id)) },
+  { key: 'narration', label: 'Narração', busy: 'Gravando a narração', done: (p) => skipped(p, 'narration') || (p.shots.length > 0 && narrated(p).every(spokenNarration)), run: optional((id) => genNarration(id)) },
   { key: 'plan', label: 'Plano de montagem', busy: 'Decidindo a montagem', done: (p) => !!p.editPlan, run: (id) => directorAction(id, 'editPlan') },
   { key: 'music', label: 'Trilha', busy: 'Compondo a trilha', done: (p) => p.production?.music === false || skipped(p, 'music') || has(p.id, p.outputs.music), run: optional(async (id) => (await genMusic(id), approve(id, 'sound'))) },
   {

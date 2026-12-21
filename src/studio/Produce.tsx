@@ -1,9 +1,9 @@
 // Produção completa: aprovar o valor uma vez e acompanhar o curta da ideia ao filme.
-import { Check, CircleSlash2, Film, Pause, Play, RotateCcw, Wand2, X } from 'lucide-react'
+import { Check, CircleSlash2, Download, Eye, Film, Pause, Play, RotateCcw, Wand2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 import { getBalance, type Balance } from '../lib/localApi'
-import { call, rateOf, STEP_STAGE, useStudio, type Project } from './api'
+import { call, rateOf, STAGES, STEP_STAGE, useStudio, type Project } from './api'
 import { Field, flushEdits, Notice, Spin, usd, useApi } from './ui'
 import './produce.css'
 
@@ -140,12 +140,14 @@ export function ProduceCard({ p, onDone }: { p: Project; onDone: () => void }) {
 export function ProductionPanel({ p, open }: { p: Project; open: () => void }) {
   const { busy, run } = useApi()
   const dialog = useStore((s) => s.dialog)
-  const setStage = useStudio((s) => s.setStage)
+  const { stage, setStage } = useStudio()
   if (!p.production) return null
   const finished = !!p.production.finishedAt && !p.active
   const mine = p.run.task === 'full'
   const failed = mine && p.run.state === 'error'
   const review = mine && p.run.state === 'review'
+  const now = p.steps.find((s) => s.state === 'now')
+  const look = p.production.waiting ? 'shots' : now && STEP_STAGE[now.key]
   const missed = p.steps.filter((s) => s.state === 'skipped')
   const done = p.steps.filter((s) => s.state === 'done').length
   const head = p.active ? 'Produzindo o curta' : finished ? 'Curta pronto' : failed ? 'A produção parou' : review ? 'Sua vez' : 'Produção pausada'
@@ -168,7 +170,7 @@ export function ProductionPanel({ p, open }: { p: Project; open: () => void }) {
             {p.active && <Spin on />}
             {head}
           </strong>
-          {mine && p.run.detail && p.run.detail !== head && <p>{p.run.detail}</p>}
+          {mine && p.run.detail && p.run.detail.replace(/\.$/, '') !== head && <p>{p.run.detail}</p>}
         </div>
         <div className="st-actions">
           {p.active ? (
@@ -176,11 +178,25 @@ export function ProductionPanel({ p, open }: { p: Project; open: () => void }) {
               <Pause size={14} /> Pausar depois deste item
             </button>
           ) : finished ? (
-            <button className="btn btn--sm btn--primary" onClick={() => setStage('publish')}>
-              <Film size={14} /> Ver filme e arquivos
-            </button>
+            <>
+              {stage !== 'publish' && (
+                <button className="btn btn--sm" onClick={() => setStage('publish')}>
+                  <Download size={14} /> Arquivos
+                </button>
+              )}
+              {stage !== 'edit' && (
+                <button className="btn btn--sm btn--primary" onClick={() => setStage('edit')}>
+                  <Film size={14} /> Assistir ao filme
+                </button>
+              )}
+            </>
           ) : (
             <>
+              {review && look && look !== stage && (
+                <button className="btn btn--sm" onClick={() => setStage(look)}>
+                  <Eye size={14} /> Ver {STAGES.find((x) => x.id === look)?.label.toLowerCase()}
+                </button>
+              )}
               <button className="btn btn--sm" disabled={!!busy} onClick={open}>
                 Limite e opções
               </button>
