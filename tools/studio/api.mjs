@@ -7,9 +7,13 @@ import { readJsonBody, sendFile, sendJson } from '../http.mjs'
 import { describeModels, findModel, fit, loadVideoModels, priceFor, cachedModels } from './videoModels.mjs'
 import { AFFECTS_VIDEO, EDITABLE_REF, STAGE_IDS, applySequence, cleanIdea, cleanPublish, cleanShotPatch, currentSpec, directorAction, normShot, outputs, refOf, round, saveDataUrl, shotOf, str } from './actions.mjs'
 import { allowedDurations, fileSlug, lintShots, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
+import { probe } from './edit.mjs'
 import { refreshImages, imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
 import { copyInto, newId, createProject, defaultProject, deleteProject, listProjects, loadProject, patchProject, remaining, safePath, saveProject, spent } from './project.mjs'
 import { busyLabel, genRefImage, genStartFrame, isActive, needsStartFrame, pause, planShot, reconcile, runOp, start } from './runner.mjs'
+import { cancelProduction, genMusic, genNarration, genVoiceSample, produce, productionEstimate, productionSteps } from './producer.mjs'
+import { VOICES } from './sound.mjs'
+import { cleanStory } from './director.mjs'
 import { frameSettings, getSettings, hasGeminiKey, saveSettings } from './settings.mjs'
 
 const json = sendJson
@@ -56,7 +60,7 @@ function describeProject(p) {
     if(take.jobId&&take.model)legacyModels.set('shot-'+sh.id+'-'+take.jobId,take.model)
   }
   const already = spent(p)
-  // sugestão de orçamento: o que já foi gasto + o que falta + 15% de folga (refazer um bloco ou outro)
+  // sugestão de orçamento: o que já foi gasto + o que falta + 15% de folga (refazer um plano ou outro)
   const suggested = Math.max(1, Math.ceil((already + (planned + images) * 1.15) * 2) / 2)
   return {
     ...p, quotes,
@@ -68,9 +72,10 @@ function describeProject(p) {
     remaining: p.budget.limit ? remaining(p) : 0,
     active: isActive(p.id),
     busy: busyLabel(p.id),
+    steps: productionSteps(p),
     lint: lintShots(p, spec, x=>x.videoModel?findModel(x.videoModel):spec),
     durations: allowedDurations(spec),
-    estimate: { priceUnknown, videos, videosAll, images, total: planned + images, byKind, suggested, missingRefs, missingStarts, uncovered, forecast, uncertain:p.shots.some(x=>x.uncertain) },
+    estimate: { priceUnknown, videos, videosAll, images, total: planned + images, byKind, suggested, missingRefs, missingStarts, uncovered, forecast, full: productionEstimate(p, planned, images, s), uncertain:p.shots.some(x=>x.uncertain) },
   }
 }
 
@@ -114,7 +119,7 @@ export async function handle(req, res, url) {
         if (typeof b.geminiKey === 'string') writeEnvValue('GEMINI_API_KEY', b.geminiKey.trim() || undefined)
         saveSettings(b)
       }
-      return json(res, 200, { settings: getSettings(), hasGeminiKey: hasGeminiKey() })
+      return json(res, 200, { settings: getSettings(), hasGeminiKey: hasGeminiKey(), voices: VOICES })
     }
     if(path[0]==='image-models' && m==='GET') return json(res,200,{images:await refreshImages()})
     if (path[0] === 'models' && m === 'GET') {
@@ -161,7 +166,7 @@ export async function handle(req, res, url) {
     }
     if (sub === 'file' && m === 'GET') return serveFile(req, res, id, url.searchParams.get('p') || '', url.searchParams.has('download'))
     if (sub === 'shots' && path[4] === 'preview' && m === 'GET') {
-      // o que vai ser enviado de verdade para este bloco (prompt final com descrição fixa e estilo)
+      // o que vai ser enviado de verdade para este plano (prompt final com descrição fixa e estilo)
       const p = loadProject(id)
       const sh = shotOf(p, path[3])
       const plan = planShot(p, sh, sh.videoModel ? findModel(sh.videoModel) : currentSpec())
@@ -182,8 +187,12 @@ export async function handle(req, res, url) {
         if (Number.isFinite(body.planningLimit)) p.planningLimit=Math.min(10,Math.max(0,body.planningLimit))
         if (typeof body.title === 'string') p.title = str(body.title, 120) || p.title
         if (body.idea && typeof body.idea === 'object') p.idea = { ...p.idea, ...cleanIdea(body.idea) }
+        if (body.story && typeof body.story === 'object') p.story = cleanStory(body.story, p.story ?? {})
+        if (body.sound && typeof body.sound === 'object')
+          for (const [k, max] of [['narratorVoice', 40], ['narratorStyle', 300], ['musicPrompt', 1000]]) if (typeof body.sound[k] === 'string') p.sound = { ...p.sound, [k]: str(body.sound[k], max) }
         if (typeof body.script === 'string') {
           if (body.script !== p.script && p.approved.bible && p.refs.length) p.stale = { ...p.stale, bible: 'O roteiro mudou depois que a bíblia foi aprovada. Confira se personagens e cenários ainda batem.' }
+          if (body.script !== p.script) p.scriptManual = !!body.script.trim()
           p.script = str(body.script, 200000)
         }
         if (body.style && typeof body.style === 'object') p.style = { ...p.style, ...(typeof body.style.look === 'string' ? { look: str(body.style.look, 600) } : {}), ...(typeof body.style.negative === 'string' ? { negative: str(body.style.negative, 600) } : {}) }
@@ -272,6 +281,15 @@ export async function handle(req, res, url) {
       } else if (code && act === 'generate' && m === 'POST') {
         busy()
         await runOp(id, `Gerando imagem ${code}`, () => genRefImage(id, code, str(body.change,1200).trim()))
+      } else if (code && act === 'voice' && m === 'POST') {
+        busy()
+        if (typeof body.dataUrl === 'string') {
+          const rel = saveDataUrl(id, 'assets', `${code}-voz-${Date.now().toString(36)}`, body.dataUrl, 'audio')
+          const { duration } = await probe(safePath(id, rel))
+          if (duration < 2 || duration > 45) throw new Error('A amostra de voz precisa ter entre 2 e 45 segundos.')
+          patchProject(id, (p) => (refOf(p, code).voiceSample = rel))
+        } else if (body.clear) patchProject(id, (p) => void delete refOf(p, code).voiceSample)
+        else await runOp(id, `Criando a voz de ${code}`, () => genVoiceSample(id, code))
       } else if (code && act === 'clear' && m === 'POST') {
         patchProject(id, (p) => {
           const r = refOf(p, code)
@@ -303,11 +321,11 @@ export async function handle(req, res, url) {
           const by = new Map(p.shots.map((s) => [s.id, s]))
           const ids = Array.isArray(body.ids) ? body.ids : []
           const next = ids.map((x) => by.get(x)).filter(Boolean)
-          // blocos que não vieram na lista vão para o fim (nunca some um bloco já pago por um pedido incompleto)
+          // planos que não vieram na lista vão para o fim (nunca some um plano já pago por um pedido incompleto)
           p.shots = [...new Set([...next, ...p.shots.filter((x) => !next.includes(x))])]
         })
       } else if (sid === 'fit' && m === 'POST') {
-        // ajusta a duração dos blocos ainda não gerados ao que o modelo aceita, reescalando os tempos do prompt
+        // ajusta a duração dos planos ainda não gerados ao que o modelo aceita, reescalando os tempos do prompt
         busy()
         const spec = currentSpec()
         patchProject(id, (p) => {
@@ -323,7 +341,7 @@ export async function handle(req, res, url) {
       } else if (sid && !act && m === 'PUT') {
         patchProject(id, (p) => {
           const s = shotOf(p, sid)
-          if (s.status === 'running') throw new Error('Este bloco está gerando agora. Espere terminar para editar.')
+          if (s.status === 'running') throw new Error('Este plano está gerando agora. Espere terminar para editar.')
           const patch = cleanShotPatch(body, p, s.videoModel ? findModel(s.videoModel) : currentSpec())
           if (patch.duration && patch.duration !== s.duration && patch.prompt === undefined) patch.prompt = rescaleTimings(s.prompt, s.duration, patch.duration)
           const changes = Object.keys(patch).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
@@ -358,20 +376,43 @@ export async function handle(req, res, url) {
           audio: body.audio !== false,
           reviewFirst: body.reviewFirst !== false,
           reviewEach: !!body.reviewEach,
+          supervisor: body.supervisor !== false,
+          autoRedo: !!body.autoRedo,
         }
       })
     } else if (sub === 'run' && m === 'POST') {
       const task = body.task === 'images' ? 'images' : 'videos'
       if (body.redoShot !== undefined) shotOf(loadProject(id), String(body.redoShot))
       start(id, task, { refsOnly:task==='images'&&body.refsOnly===true, redoShot: body.redoShot === undefined ? undefined : String(body.redoShot) })
+    } else if (sub === 'produce' && m === 'POST') {
+      if (path[3] === 'cancel') {
+        busy()
+        cancelProduction(id)
+      } else produce(id, body)
+    } else if (sub === 'narration' && m === 'POST') {
+      busy()
+      await runOp(id, 'Gravando a narração', () => genNarration(id, { shotId: body.shotId ? shotOf(loadProject(id), String(body.shotId)).id : undefined, force: !!body.force }))
+    } else if (sub === 'music' && path[3] === 'generate' && m === 'POST') {
+      busy()
+      await runOp(id, 'Compondo a trilha', () => genMusic(id))
+    } else if (sub === 'music' && path[3] === 'clear' && m === 'POST') {
+      busy()
+      patchProject(id, (p) => {
+        delete p.outputs.music
+      })
     } else if (sub === 'pause' && m === 'POST') {
       pause(id)
     } else if (sub === 'music' && m === 'POST') {
       const rel = saveDataUrl(id, 'assets', `music-${Date.now().toString(36)}`, body.dataUrl, 'audio')
       patchProject(id, (p) => (p.outputs.music = rel))
+    } else if (sub === 'accept' && m === 'POST') {
+      patchProject(id, (p) => {
+        const s = shotOf(p, String(body.shotId))
+        if (s.review) s.review = { ...s.review, ok: true, accepted: true }
+      })
     } else if (sub === 'make' && m === 'POST') {
       busy()
-      const labels = { film: 'Montando o filme', trailer: 'Montando o trailer', thumb: 'Gerando thumbnail', 'thumb-frame': 'Fazendo a thumbnail', 'thumb-text': 'Escrevendo na thumbnail', youtube: 'Salvando' }
+      const labels = { 'thumb-title': 'Escrevendo na thumbnail', film: 'Montando o filme', trailer: 'Montando o trailer', thumb: 'Gerando thumbnail', 'thumb-frame': 'Fazendo a thumbnail', 'thumb-text': 'Escrevendo na thumbnail', youtube: 'Salvando' }
       await runOp(id, labels[path[3]] ?? 'Trabalhando', () => outputs(id, path[3], body))
     } else return json(res, 404, { error: 'rota desconhecida' })
 

@@ -1,8 +1,9 @@
 // Montagem com ffmpeg (embutido via ffmpeg-static; usa o do sistema se não houver).
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import { lookFilter, matchScene, prepareFonts, writeCaptions, writeCard, writeThumbTitle } from './finish.mjs'
 
 const require = createRequire(import.meta.url)
 let FFMPEG = 'ffmpeg'
@@ -13,9 +14,9 @@ try {
   /* usa o ffmpeg do sistema */
 }
 
-export function run(args) {
+export function run(args, { cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const ps = spawn(FFMPEG, ['-hide_banner', '-y', ...args], { windowsHide: true })
+    const ps = spawn(FFMPEG, ['-hide_banner', '-y', ...args], { windowsHide: true, cwd })
     let err = ''
     ps.stderr.on('data', (d) => (err += d))
     ps.on('error', (e) => reject(new Error(`Não consegui rodar o ffmpeg: ${e.message}`)))
@@ -90,7 +91,7 @@ const sizeFor = (aspect, res) => {
 const scaleTo = (w, h) => `scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p`
 
 /** Deixa um clipe com formato padrão (tamanho, fps, áudio estéreo 48k) para poder juntar sem erro. */
-async function normalize(src, dst, w, h, { from, to } = {}) {
+async function normalize(src, dst, w, h, { from, to } = {}, color = '') {
   const { hasAudio } = await probe(src)
   // Antes o corte só valia com início E fim preenchidos ("de 2 s até o fim" era ignorado).
   const trim = []
@@ -98,14 +99,64 @@ async function normalize(src, dst, w, h, { from, to } = {}) {
   if (to != null && Number.isFinite(Number(to))) trim.push('-to', String(to))
   const args = [...trim, '-i', src]
   if (!hasAudio) args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo')
-  args.push('-vf', scaleTo(w, h), '-map', '0:v:0', '-map', hasAudio ? '0:a:0' : '1:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2')
+  args.push('-vf', scaleTo(w, h) + (color ? `,${color}` : ''), '-map', '0:v:0', '-map', hasAudio ? '0:a:0' : '1:a:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '13', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2')
   if (!hasAudio) args.push('-shortest')
   args.push(dst)
   await run(args)
 }
 
 async function normalizeImage(img, dst, w, h, seconds) {
-  await run(['-loop', '1', '-framerate', '24', '-t', String(seconds), '-i', img, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', scaleTo(w, h), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-t', String(seconds), dst])
+  await run(['-loop', '1', '-framerate', '24', '-t', String(seconds), '-i', img, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', scaleTo(w, h), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '13', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-t', String(seconds), dst])
+}
+
+/** Cartela com texto, em fundo quase preto. */
+async function cardClip(card, dst, w, h, seconds, work, name) {
+  const filter = writeCard(work, name, card, w, h, seconds)
+  await run(['-f', 'lavfi', '-i', `color=c=0x0a0b0c:s=${w}x${h}:r=24:d=${seconds}`, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', `${filter},format=yuv420p`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '13', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-t', String(seconds), dst], { cwd: work })
+}
+
+/** Brilho e cor médios de um trecho (2 quadros por segundo, em miniatura: leva uma fração de segundo). */
+async function colorStats(file, { from, to } = {}) {
+  const trim = [...(Number(from) > 0 ? ['-ss', String(from)] : []), ...(to != null ? ['-to', String(to)] : [])]
+  const log = await run([...trim, '-i', file, '-an', '-vf', 'fps=2,scale=160:-2,format=yuv420p,signalstats,metadata=mode=print', '-f', 'null', '-'])
+  const mean = (k) => {
+    const v = [...log.matchAll(new RegExp(`signalstats\\.${k}=([\\d.]+)`, 'g'))].map((m) => Number(m[1]))
+    return v.length ? v.reduce((a, x) => a + x, 0) / v.length : NaN
+  }
+  const s = { y: mean('YAVG'), u: mean('UAVG'), v: mean('VAVG') }
+  return Object.values(s).every(Number.isFinite) ? s : null
+}
+
+/** Miniaturas para o supervisor: três quadros do clipe depois das imagens de comparação. Devolve [{ label, file }]. */
+export async function sampleFrames(video, images, dir, seconds) {
+  mkdirSync(dir, { recursive: true })
+  const tag = `sup-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+  const jobs = [
+    ...images.map((x) => ({ label: x.label, args: ['-i', x.src] })),
+    ...[0.08, 0.5, 0.92].map((f, i) => ({ label: `CLIPE quadro ${i + 1} de 3`, args: ['-ss', (seconds * f).toFixed(2), '-i', video] })),
+  ]
+  const out = jobs.map((x, i) => ({ label: x.label, file: join(dir, `${tag}-${i}.jpg`) }))
+  try {
+    await Promise.all(jobs.map((x, i) => run([...x.args, '-vf', 'scale=512:512:force_original_aspect_ratio=decrease', '-frames:v', '1', '-q:v', '4', out[i].file])))
+  } catch (e) {
+    for (const x of out) rmSync(x.file, { force: true })
+    throw e
+  }
+  return out
+}
+
+/** Escreve o título na thumbnail (base 1280x720). */
+export async function thumbTitle(base, out, text) {
+  if (!text.trim()) return copyFileSync(base, out)
+  const work = join(dirname(out), '.thumb')
+  rmSync(work, { recursive: true, force: true })
+  mkdirSync(work, { recursive: true })
+  try {
+    prepareFonts(work)
+    await run(['-i', resolve(base), '-vf', writeThumbTitle(work, 't.ass', text), '-frames:v', '1', '-q:v', '2', resolve(out)], { cwd: work })
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
 }
 
 // Nomes de transição do plano -> efeito do ffmpeg (xfade).
@@ -125,31 +176,62 @@ export async function loudnessNormalize(src, dst, { I = -14, TP = -1.5, LRA = 11
   return true
 }
 
+/** Encaixa cada narração no seu plano, meio segundo depois do corte, sem nunca uma falar por cima da outra. */
+export function placeNarration(list, spans, total) {
+  let free = 0
+  const out = []
+  for (const n of [...list].sort((a, b) => a.item - b.item)) {
+    if (!spans[n.item]) continue
+    const at = Math.max(spans[n.item].start + 0.4, free)
+    if (at >= total) continue
+    out.push({ ...n, at })
+    free = at + n.seconds + 0.25
+  }
+  return out
+}
+
 /**
- * Monta a linha do tempo. items: [{ file | image+seconds, from?, to?, transition?: 'cut'|'fade'|'dissolve', tsec? }]
- * (transition = como ESTE item entra depois do anterior). opts: { aspect, resolution, fade, music, musicVolume, loudness }
+ * Monta a linha do tempo. items: [{ file | image+seconds | card+seconds, group? (cena), seam?, from?, to?, transition?: 'cut'|'fade'|'dissolve', tsec? }]
+ * (transition = como ESTE item entra depois do anterior). opts: { aspect, resolution, fade, music, musicVolume, loudness, look, matchColor,
+ * captions(spans) -> [{a,b,t}] gravadas na imagem, narration: [{ file, item, seconds }] }
  * Devolve { duration, spans: [{start, end}] } (onde cada item caiu no filme, usado nas legendas).
  * Áudio: a trilha (se houver) abaixa sozinha quando há som/fala nos blocos (ducking) e o volume final é normalizado.
  */
-export async function assemblePlan(items, out, { aspect = '16:9', resolution = '720p', fade = 0.6, music, musicVolume = 0.25, loudness = true } = {}) {
-  const work = join(dirname(out), '.work')
+export async function assemblePlan(items, out, { aspect = '16:9', resolution = '720p', fade = 0.6, music, musicVolume = 0.25, loudness = true, look, matchColor = false, captions, narration = [] } = {}) {
+  const work = resolve(dirname(out), '.work')
+  const notes = []
   rmSync(work, { recursive: true, force: true })
   mkdirSync(work, { recursive: true })
   try {
     const [w, h] = sizeFor(aspect, resolution)
-    const parts = []
-    for (let i = 0; i < items.length; i++) {
-      const dst = join(work, `p${String(i).padStart(3, '0')}.mp4`)
-      if (items[i].image) await normalizeImage(items[i].image, dst, w, h, items[i].seconds ?? 3)
-      else await normalize(items[i].file, dst, w, h, items[i])
-      parts.push({ file: dst, d: (await probe(dst)).duration })
+    prepareFonts(work)
+    let colors = []
+    if (matchColor) {
+      const stats = await Promise.all(items.map((x) => (x.file && x.group ? colorStats(x.file, x).catch(() => null) : null)))
+      colors = matchScene(stats, items.map((x) => x.group ?? ''), items.map((x) => !!x.seam))
     }
+    // três trechos por vez: aproveita os núcleos sem travar o computador
+    const parts = []
+    const queue = items.map((_, i) => i)
+    const worker = async () => {
+      for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
+        const dst = join(work, `p${String(i).padStart(3, '0')}.mp4`)
+        const it = items[i]
+        if (it.card) await cardClip(it.card, dst, w, h, it.seconds ?? 3, work, `card${i}.ass`)
+        else if (it.image) await normalizeImage(it.image, dst, w, h, it.seconds ?? 3)
+        else await normalize(it.file, dst, w, h, it, colors[i])
+        parts[i] = { file: dst, d: (await probe(dst)).duration }
+      }
+    }
+    const done = await Promise.allSettled([worker(), worker(), worker()]) // espera todos: a pasta de trabalho é apagada no fim
+    const failed = done.find((x) => x.status === 'rejected')
+    if (failed) throw failed.reason
     const args = parts.flatMap((p) => ['-i', p.file])
     const g = []
     // iguala base de tempo/formato de todas as entradas (o xfade exige)
     parts.forEach((_, i) => {
       g.push(`[${i}:v]settb=AVTB,fps=24,format=yuv420p[iv${i}]`)
-      g.push(`[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[ia${i}]`)
+      g.push(`[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,afade=t=in:d=0.015,afade=t=out:st=${Math.max(0, parts[i].d - 0.015).toFixed(3)}:d=0.015[ia${i}]`) // 15 ms: tira o estalo do corte
     })
     let T = parts[0].d
     const spans = [{ start: 0, end: parts[0].d }]
@@ -176,21 +258,39 @@ export async function assemblePlan(items, out, { aspect = '16:9', resolution = '
       a = na
     }
     const dur = T
+    const finish = [lookFilter(look, w, h)]
+    const cues = captions?.(spans) ?? []
+    if (cues.length) finish.push(writeCaptions(work, 'legendas.ass', cues, w, h, !!look?.letterbox))
+    const pre = finish.filter(Boolean).map((x) => `${x},`).join('')
     const vf = fade > 0 ? `fade=t=in:d=${fade},fade=t=out:st=${Math.max(0, dur - fade).toFixed(3)}:d=${fade}` : 'null'
     const af = fade > 0 ? `afade=t=in:d=${fade},afade=t=out:st=${Math.max(0, dur - fade).toFixed(3)}:d=${fade}` : 'anull'
-    g.push(`${v}${vf}[vout]`)
+    g.push(`${v}${pre}${vf},format=yuv420p[vout]`)
+    let inputs = parts.length
+    const voices = placeNarration(narration, spans, dur)
+    if (voices.length) {
+      for (const n of voices) args.push('-i', resolve(n.file))
+      voices.forEach((n, i) => g.push(`[${inputs + i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-2,aresample=48000,adelay=${Math.round(n.at * 1000)}:all=1[n${i}]`))
+      g.push(`${voices.map((_, i) => `[n${i}]`).join('')}amix=inputs=${voices.length}:duration=longest:normalize=0,apad,atrim=0:${dur.toFixed(3)},asplit=2[narr][nsc]`)
+      // o som do plano abaixa enquanto o narrador fala
+      g.push(`${a}[nsc]sidechaincompress=threshold=0.02:ratio=4:attack=30:release=400[bed]`)
+      g.push(`[bed][narr]amix=inputs=2:duration=first:normalize=0[voiced]`)
+      inputs += voices.length
+      a = '[voiced]'
+      const late = voices.filter((n) => n.at + n.seconds > dur)
+      if (late.length) notes.push('A última narração passa do fim do filme e foi cortada. Encurte o texto.')
+    }
     if (music) {
-      args.push('-stream_loop', '-1', '-i', music)
+      args.push('-stream_loop', '-1', '-i', resolve(music))
       const vol = Math.max(0, Math.min(1, Number(musicVolume) || 0.25))
       g.push(`${a}asplit=2[amain][asc]`)
-      g.push(`[${parts.length}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${vol.toFixed(3)}[mus]`)
+      g.push(`[${inputs}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${vol.toFixed(3)}[mus]`)
       // a trilha abaixa sozinha quando os blocos têm fala/som (sidechain), e o volume dos blocos não cai pela metade
       g.push(`[mus][asc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=450[mduck]`)
       g.push(`[amain][mduck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,${af}[aout]`)
     } else g.push(`${a}${af}[aout]`)
     const raw = loudness ? join(work, 'montagem.mp4') : out
-    args.push('-filter_complex', g.join(';'), '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '24', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', raw)
-    await run(args)
+    args.push('-filter_complex', g.join(';'), '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '24', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', resolve(raw))
+    await run(args, { cwd: work })
     if (loudness) {
       let done = false
       try {
@@ -200,7 +300,7 @@ export async function assemblePlan(items, out, { aspect = '16:9', resolution = '
       }
       if (!done) copyFileSync(raw, out)
     }
-    return { duration: (await probe(out)).duration, spans }
+    return { duration: (await probe(out)).duration, spans, notes }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }

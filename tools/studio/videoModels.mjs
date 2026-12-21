@@ -80,6 +80,7 @@ export function specFromApi(raw) {
   const aspects = raw.supported_aspect_ratios ?? out.aspect_ratio?.values ?? []
   const frames = raw.supported_frame_images ?? (inputs.some((i) => i?.type === 'image') ? ['first_frame'] : [])
   const imgEntry = inputs.find((i) => i?.type === 'image')
+  const audEntry = inputs.find((i) => i?.type === 'audio')
   const roles = imgEntry?.supported_inputs?.role?.values
   // null = a API não deixa claro (o Estúdio tenta enviar; se o modelo recusar, o erro vem antes de cobrar)
   let refImages = null
@@ -99,6 +100,7 @@ export function specFromApi(raw) {
     aspects,
     frames: known?.frames ?? frames,
     refImages: known?.refImages ?? refImages,
+    refAudios: known?.refAudios ?? (audEntry ? (audEntry.max_count ?? audEntry.max ?? 1) : 0),
     audio: !!(raw.generate_audio ?? out.generate_audio),
     audioAlways: known?.audioAlways ?? false,
     seed: known?.seed ?? raw.seed !== false,
@@ -129,6 +131,7 @@ function builtin() {
     aspects: f.aspectRatios ?? HAPPYWAN.aspectRatios,
     frames: f.frameImages ?? ['first_frame', 'last_frame'],
     refImages: f.references?.image ?? 50,
+    refAudios: f.references?.audio ?? HAPPYWAN.references.audio,
     audio: f.audio ?? true,
     audioAlways: !!f.audioAlways,
     seed: f.seed !== false,

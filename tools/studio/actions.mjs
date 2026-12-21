@@ -2,28 +2,31 @@
 // Diretor, validação do que ele devolve, edição de planos e montagem das saídas finais.
 import { directFrame, batchData, fingerprint } from './plans.mjs'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { findModel } from './videoModels.mjs'
 import * as director from './director.mjs'
 import { ROLE_OF } from './director.mjs'
-import { buildSrt, continuityCuts, lintShots, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
-import { assemble, assemblePlan, probe, toThumbnail } from './edit.mjs'
+import { SIZES, buildSrt, captionCues, continuityCuts, lintShots, spokenText, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
+import { assemble, assemblePlan, probe, thumbTitle, toThumbnail } from './edit.mjs'
 import { generateImage } from './images.mjs'
 import { listTextModels, resolveRoles } from './llm.mjs'
 import { addSpend, dirOf, loadProject, patchProject, safePath, saveAsset, spent } from './project.mjs'
-import { assertBudget, newShotId } from './runner.mjs'
+import { assertBudget, newShotId, setSupervisor } from './runner.mjs'
+import { voiceId } from './sound.mjs'
 import { getSettings } from './settings.mjs'
 
+const FIRST_MODES = ['auto', 'exact', 'guided']
 const FRAME_MODES = ['start_image', 'prev_last', 'none']
 const ASPECTS = ['16:9', '9:16']
 const LANGS = ['pt-BR', 'en', 'es', 'none']
-export const STAGE_IDS = ['idea', 'script', 'bible', 'shots', 'images', 'videos', 'edit', 'publish']
+export const STAGE_IDS = ['idea', 'script', 'bible', 'shots', 'images', 'videos', 'sound', 'edit', 'publish']
 export const round = (n) => Math.round(n * 100) / 100
 export const str = (v, max) => String(v ?? '').slice(0, max)
 
 export const currentSpec = () => findModel(getSettings().videoModel)
 
-/** Valida um bloco vindo do Diretor ou criado à mão. Duração já no valor que o modelo aceita (tempos reescalados). */
+/** Valida um plano vindo do Diretor ou criado à mão. Duração já no valor que o modelo aceita (tempos reescalados). */
 export function normShot(x, p, spec) {
   const codes = new Set(p.refs.map((r) => r.code))
   const refs = [...new Set((Array.isArray(x.refs) ? x.refs : []).map(String))].filter((c) => codes.has(c))
@@ -32,7 +35,7 @@ export function normShot(x, p, spec) {
   const duration = snapDuration(spec, raw)
   return {
     id: newShotId(),
-    title: str(x.title ?? 'Bloco', 120) || 'Bloco',
+    title: str(x.title ?? 'Plano', 120) || 'Plano',
     summary: str(x.summary, 1000),
     scene: str(x.scene, 120),
     duration,
@@ -41,16 +44,49 @@ export function normShot(x, p, spec) {
     startImage: mode === 'start_image' ? { prompt: str(x.startImage?.prompt, 3000), refs: (Array.isArray(x.startImage?.refs) ? x.startImage.refs : refs).map(String).filter((c) => codes.has(c)) } : undefined,
     continuityNote: str(x.continuityNote, 1000),
     prompt: rescaleTimings(str(x.prompt, 6000), raw, duration),
-    audio: !!x.audio,
+    audio: x.audio !== false,
+    size: SIZES.includes(x.size) ? x.size : '',
+    camera: str(x.camera, 200),
+    sound: str(x.sound, 400),
+    endState: str(x.endState, 400),
+    narration: str(x.narration, 600),
+    speaker: codes.has(x.speaker) ? x.speaker : '',
+    firstMode: FIRST_MODES.includes(x.firstMode) ? x.firstMode : 'auto',
     dialogue: str(x.dialogue, 1000),
     postNotes: str(x.postNotes, 1000),
     status: 'todo',
   }
 }
 
-const compact = (x, i) => ({ n: i + 1, title: x.title, scene: x.scene, duration: x.duration, frameMode: x.frameMode, summary: x.summary })
+const compact = (x, i) => ({ n: i + 1, title: x.title, scene: x.scene, duration: x.duration, frameMode: x.frameMode, size: x.size, summary: x.summary, endState: x.endState })
 
-export async function directorAction(id, action, body) {
+/** Identifica a versão do roteiro que recebeu a nota (mudou o texto, a nota deixa de valer). */
+export const hashText = (t) => createHash('sha256').update(String(t ?? '').trim()).digest('hex').slice(0, 16)
+
+/** Toda chamada de texto confere o orçamento do projeto antes e registra o custo real depois. */
+function billingFor(id, what, model, action) {
+  return {
+    check(cost) {
+      const q = loadProject(id)
+      if (!q.budget.approvedAt && q.planningLimit === 0) throw new Error('O Diretor está desativado pelo teto zero.')
+      if (q.budget.approvedAt) assertBudget(q, cost)
+      else if (spent(q) + cost > (q.planningLimit ?? 0.5) + 1e-9) throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou edite os planos manualmente.')
+    },
+    record(cost, key, estimated) {
+      patchProject(id, (q) => addSpend(q, 'llm', cost, what + (estimated ? ' (reserva estimada)' : ''), { key, model, stage: action, estimated }))
+    },
+  }
+}
+
+setSupervisor(async (p, sh, images) => {
+  const models = await listTextModels()
+  const roles = resolveRoles(models, getSettings())
+  const model = [roles.fast, roles.smart].find((id) => models.some((m) => m.id === id && m.vision && m.priced))
+  if (!model) throw new Error('nenhum modelo do Diretor aceita imagens')
+  return director.supervise(p, { model, billing: billingFor(p.id, 'Supervisor visual', model, 'supervise') }, sh, images)
+})
+
+export async function directorAction(id, action, body = {}) {
   const p = loadProject(id)
   const models = await listTextModels()
   const roles = resolveRoles(models, getSettings())
@@ -58,20 +94,9 @@ export async function directorAction(id, action, body) {
   const st = { ...getSettings(), model: roles[ROLE_OF[action] ?? 'fast'], spec }
   if (action==='inspect' && !models.some(m=>m.id===st.model && m.vision)) throw new Error('Selecione um Diretor principal que aceite imagens.')
   const fb = str(body.feedback ?? (action==='shots' ? p.continuation?.feedback : ''), 20000)
-  const what = { sequence:'Conversa sobre planos', resolve:'Correção de alertas', consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: roteiro', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: shot list', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
+  const what = { sequence:'Conversa sobre planos', resolve:'Correção de alertas', consult:'Conversa', inspect:'Análise visual', ideas: 'Diretor: ideias', develop: 'Diretor: logline', script: 'Diretor: roteiro', scriptReview: 'Diretor: revisão do roteiro', bible: 'Diretor: bíblia', shots: 'Diretor: lista de planos', shotsReview: 'Diretor: revisão de continuidade', editPlan: 'Editor: plano de montagem', publish: 'Diretor: pacote YouTube' }[action]
   if (!what) throw new Error(`ação desconhecida: ${action}`)
-  st.billing = {
-    check(cost) {
-      const q = loadProject(id)
-      if (!q.budget.approvedAt && q.planningLimit===0) throw new Error('O Diretor está desativado pelo teto zero.')
-      if (q.budget.approvedAt) assertBudget(q,cost)
-      else if (spent(q)+cost > (q.planningLimit ?? 0.5)+1e-9)
-        throw new Error('Limite de planejamento atingido. Ajuste o teto do Diretor ou edite os planos manualmente.')
-    },
-    record(cost,key,estimated) {
-      patchProject(id,q=>addSpend(q,'llm',cost,what+(estimated?' (reserva estimada)':''),{key,model:st.model,stage:action,estimated}))
-    }
-  }
+  st.billing = billingFor(id, what, st.model, action)
   switch (action) {
     case 'sequence':
     case 'resolve': {
@@ -112,6 +137,7 @@ export async function directorAction(id, action, body) {
         if (r.data.title) q.title = str(r.data.title, 120)
         q.idea.logline = str(r.data.logline ?? q.idea.logline, 600)
         q.idea.premise = str(r.data.premise, 2000)
+        q.story = director.cleanStory(r.data.story, q.story)
         if (r.data.tone && !q.idea.tone) q.idea.tone = str(r.data.tone, 120)
         q.idea.warnings = (Array.isArray(r.data.warnings) ? r.data.warnings : []).map((w) => str(w, 400)).slice(0, 8)
         const sug = Number(r.data.suggestedSeconds)
@@ -123,15 +149,19 @@ export async function directorAction(id, action, body) {
       const r = await director.script(p,st,{feedback:fb})
       patchProject(id, (q) => {
         q.script = r.data
+        q.scriptManual = false
         q.approved.script = false
         if (q.refs.length) q.stale = { ...q.stale, bible: 'O roteiro mudou depois que a bíblia foi criada. Confira se personagens e cenários ainda batem (ou refaça a bíblia).' }
-        if (q.shots.length) q.stale = { ...q.stale, shots: 'O roteiro mudou depois da shot list. Replaneje os blocos que ainda não foram gerados.' }
+        if (q.shots.length) q.stale = { ...q.stale, shots: 'O roteiro mudou depois da lista de planos. Replaneje os planos que ainda não foram gerados.' }
       })
       return {}
     }
     case 'scriptReview': {
       const r = await director.scriptReview(p, st)
-      patchProject(id, (q) => (q.scriptReview = r.data))
+      patchProject(id, (q) => {
+        q.scriptReview = r.data.text
+        q.scriptScore = r.data.score ? { ...r.data.score, script: hashText(q.script), at: Date.now() } : null
+      })
       return {}
     }
     case 'bible': {
@@ -155,6 +185,9 @@ export async function directorAction(id, action, body) {
             description: str(x.description, 1000),
             lock,
             imagePrompt,
+            voice: str(x.voice, 300) || prev?.voice || '',
+            voiceName: x.kind === 'character' ? voiceId(x.voiceName, prev?.voiceName || '') : '',
+            voiceSample: prev?.voiceSample,
             image: prev?.image,
             baseImage: prev?.baseImage,
             // a imagem antiga continua, mas avisa se a descrição mudou
@@ -163,7 +196,7 @@ export async function directorAction(id, action, body) {
         }
         q.refs = [...fresh, ...q.refs.filter((x) => !used.has(x.code) && x.baseImage)]
         q.approved.bible = false
-        q.stale = { ...q.stale, bible: undefined, ...(q.shots.length ? { shots: 'A bíblia mudou depois da shot list. Confira os códigos dos blocos (ou replaneje os que ainda não foram gerados).' } : {}) }
+        q.stale = { ...q.stale, bible: undefined, ...(q.shots.length ? { shots: 'A bíblia mudou depois da lista de planos. Confira os códigos dos planos (ou replaneje os que ainda não foram gerados).' } : {}) }
       })
       return {}
     }
@@ -241,7 +274,7 @@ export async function directorAction(id, action, body) {
   }
 }
 
-/** Cortes do trailer apontam para o bloco pelo id (reordenar blocos não troca o corte de lugar). */
+/** Cortes do trailer apontam para o plano pelo id (reordenar planos não troca o corte de lugar). */
 export function cleanTrailer(list, shots) {
   const out = []
   for (const c of Array.isArray(list) ? list : []) {
@@ -255,7 +288,7 @@ export function cleanTrailer(list, shots) {
   return out.slice(0, 16)
 }
 
-export const EDITABLE_REF = ['name', 'kind', 'description', 'lock', 'imagePrompt']
+export const EDITABLE_REF = ['name', 'kind', 'description', 'lock', 'imagePrompt', 'voice', 'voiceName']
 
 /** Acha um item ou explica o que faltou (antes dava "Cannot set properties of undefined"). */
 function must(list, pred, what) {
@@ -264,13 +297,13 @@ function must(list, pred, what) {
   return it
 }
 export const refOf = (p, code) => must(p.refs, (x) => x.code === code, `A referência ${code}`)
-export const shotOf = (p, sid) => must(p.shots, (x) => x.id === sid, 'Este bloco')
+export const shotOf = (p, sid) => must(p.shots, (x) => x.id === sid, 'Este plano')
 
-const EDITABLE_SHOT = ['title', 'summary', 'scene', 'duration', 'refs', 'frameMode', 'startImage', 'continuityNote', 'prompt', 'audio', 'dialogue', 'postNotes']
-// mudar estes campos num bloco já gerado pede "Refazer" para valer
-export const AFFECTS_VIDEO = ['duration', 'refs', 'frameMode', 'startImage', 'prompt', 'audio']
+const EDITABLE_SHOT = ['title', 'summary', 'scene', 'duration', 'refs', 'frameMode', 'startImage', 'continuityNote', 'prompt', 'audio', 'dialogue', 'postNotes', 'size', 'camera', 'sound', 'endState', 'narration', 'speaker', 'firstMode']
+// mudar estes campos num plano já gerado pede "Refazer" para valer
+export const AFFECTS_VIDEO = ['duration', 'refs', 'frameMode', 'startImage', 'prompt', 'audio', 'dialogue', 'size', 'camera', 'sound', 'speaker', 'firstMode']
 
-/** Valida a edição de um bloco com as mesmas regras de um bloco novo (duração do modelo, modo de quadro conhecido, refs existentes). */
+/** Valida a edição de um plano com as mesmas regras de um plano novo (duração do modelo, modo de quadro conhecido, refs existentes). */
 export function cleanShotPatch(body, p, spec) {
   const codes = new Set(p.refs.map((r) => r.code))
   const out = {}
@@ -284,6 +317,9 @@ export function cleanShotPatch(body, p, spec) {
     } else if (k === 'refs') out.refs = [...new Set((Array.isArray(v) ? v : []).map(String))].filter((c) => codes.has(c))
     else if (k === 'startImage') out.startImage = v && typeof v === 'object' ? { prompt: str(v.prompt, 3000), refs: (Array.isArray(v.refs) ? v.refs : []).map(String).filter((c) => codes.has(c)) } : undefined
     else if (k === 'audio') out.audio = !!v
+    else if (k === 'size') out.size = SIZES.includes(v) ? v : ''
+    else if (k === 'speaker') out.speaker = codes.has(v) ? v : ''
+    else if (k === 'firstMode') out.firstMode = FIRST_MODES.includes(v) ? v : 'auto'
     else out[k] = str(v, k === 'prompt' ? 6000 : 1000)
   }
   return out
@@ -327,6 +363,7 @@ export function cleanIdea(b) {
   if (LANGS.includes(b.language)) out.language = b.language
   if (typeof b.logline === 'string') out.logline = str(b.logline, 600)
   if (typeof b.premise === 'string') out.premise = str(b.premise, 2000)
+  if (typeof b.voiceover === 'boolean') out.voiceover = b.voiceover
   return out
 }
 
@@ -352,49 +389,64 @@ export function saveDataUrl(id, folder, name, dataUrl, kind = 'image') {
 
 const clipPath = (id, sh) => (sh?.clip ? join(dirOf(id), sh.clip) : null)
 
-export async function outputs(id, what, body) {
+/** Linha do tempo do filme: cartelas e planos na ordem, com quem é dono de cada trecho. */
+function timeline(p, plan) {
+  const items = []
+  const owners = []
+  const push = (item, owner = null) => {
+    items.push(item)
+    owners.push(owner)
+  }
+  if (plan.titleCard) push({ card: plan.titleCard, seconds: plan.titleCard.seconds, transition: 'cut' })
+  for (const c of continuityCuts(plan.clips, p.shots)) {
+    const sh = p.shots.find((x) => x.id === c.shotId)
+    // depois da cartela de abertura, entra com mergulho no preto (fica com cara de abertura de filme)
+    const transition = items.length ? (owners.at(-1) === null && c.transition === 'cut' ? 'fade' : c.transition) : 'cut'
+    push(
+      { file: clipPath(p.id, sh), from: c.from || 0, to: c.to ?? undefined, transition, seam: !!c.seam, group: (sh.scene ?? '').trim().toLowerCase(), tsec: transition === 'fade' && !c.seam ? Math.max(0.8, c.transitionSec) : c.transitionSec },
+      sh,
+    )
+  }
+  if (plan.endCard) push({ card: plan.endCard, seconds: plan.endCard.seconds, transition: 'fade', tsec: 0.8 })
+  return { items, owners }
+}
+
+export async function outputs(id, what, body = {}) {
   const p = loadProject(id)
   const dir = join(dirOf(id), 'final')
   mkdirSync(dir, { recursive: true })
-  const cardFile = (key, data) => {
-    if (!data) return null
-    const rel = saveDataUrl(id, 'final/cards', key, data)
-    return join(dirOf(id), rel)
-  }
-  const musicFile = p.outputs.music && existsSync(join(dirOf(id), p.outputs.music)) ? join(dirOf(id), p.outputs.music) : undefined
+  const fileIn = (rel) => (rel && existsSync(join(dirOf(id), rel)) ? join(dirOf(id), rel) : undefined)
+  const musicFile = fileIn(p.outputs.music)
   if (what === 'film') {
     const missing = p.shots.map((x, i) => (x.clip && existsSync(clipPath(id, x)) ? null : i + 1)).filter(Boolean)
-    if (!p.shots.length || missing.length) throw new Error(`Faltam vídeos dos blocos: ${missing.join(', ') || 'nenhum bloco'}.`)
+    if (!p.shots.length || missing.length) throw new Error(`Faltam vídeos dos planos: ${missing.join(', ') || 'nenhum plano'}.`)
     const { plan } = normalizeEditPlan(p.editPlan ?? { fade: 0.6, music: { volume: 0.25 } }, p.shots)
-    const clips = continuityCuts(plan.clips, p.shots)
-    const items = []
-    const owners = []
-    const tc = plan.titleCard && body.cards?.title ? cardFile('title', body.cards.title) : null
-    if (tc) {
-      items.push({ image: tc, seconds: plan.titleCard.seconds, transition: 'cut' })
-      owners.push(null)
-    }
-    for (const c of clips) {
-      const sh = p.shots.find((x) => x.id === c.shotId)
-      // depois da cartela de abertura, entra com mergulho no preto (fica com cara de abertura de filme)
-      const transition = items.length ? (owners.length && owners[owners.length - 1] === null && c.transition === 'cut' ? 'fade' : c.transition) : 'cut'
-      items.push({ file: clipPath(id, sh), from: c.from || 0, to: c.to ?? undefined, transition, tsec: transition === 'fade' && !c.seam ? Math.max(0.8, c.transitionSec) : c.transitionSec })
-      owners.push(sh)
-    }
-    const ec = plan.endCard && body.cards?.end ? cardFile('end', body.cards.end) : null
-    if (ec) {
-      items.push({ image: ec, seconds: plan.endCard.seconds, transition: 'fade', tsec: 0.8 })
-      owners.push(null)
-    }
+    const { items, owners } = timeline(p, plan)
+    const codes = p.refs.map((r) => r.code)
+    // falas e narração no tempo em que cada plano caiu no filme montado
+    const captions = (spans) =>
+      owners.flatMap((sh, i) => {
+        if (!sh) return []
+        const spoken = spokenText(sh, codes)
+        const told = sh.narrationAudio?.text ?? ''
+        return [spoken && { ...spans[i], text: spoken }, !spoken && told && { ...spans[i], text: told }].filter(Boolean)
+      })
+    const narration = owners.flatMap((sh, i) => {
+      const file = fileIn(sh?.narrationAudio?.file)
+      return file ? [{ file, item: i, seconds: sh.narrationAudio.seconds }] : []
+    })
     const out = join(dir, 'filme.mp4')
-    const res = ['480p', '720p', '1080p'].includes(body.resolution) ? body.resolution : '720p'
-    const r = await assemblePlan(items, out, { aspect: p.idea.aspect, resolution: res, fade: Math.min(2, Math.max(0, Number(body.fade ?? plan.fade ?? 0.6) || 0)), music: musicFile, musicVolume: Number(body.musicVolume ?? plan.music.volume ?? 0.25) })
-    // legendas das falas, no tempo em que cada bloco caiu no filme montado
-    const entries = owners.map((sh, i) => (sh?.dialogue?.trim() ? { start: r.spans[i].start, end: r.spans[i].end, text: sh.dialogue } : null)).filter(Boolean)
-    const srt = buildSrt(entries)
+    const res = ['480p', '720p', '1080p'].includes(body.resolution) ? body.resolution : '1080p'
+    const r = await assemblePlan(items, out, {
+      aspect: p.idea.aspect, resolution: res, look: plan.look, matchColor: plan.matchColor, narration,
+      captions: plan.burnSubtitles ? (spans) => captionCues(captions(spans)) : undefined,
+      fade: Math.min(2, Math.max(0, Number(body.fade ?? plan.fade ?? 0.6) || 0)),
+      music: musicFile, musicVolume: Number(body.musicVolume ?? plan.music.volume ?? 0.25),
+    })
+    const srt = buildSrt(captions(r.spans))
     if (srt) writeFileSync(join(dir, 'legendas.srt'), srt)
     patchProject(id, (q) => {
-      q.outputs.film = { file: 'final/filme.mp4', duration: r.duration, at: Date.now(), resolution: res }
+      q.outputs.film = { file: 'final/filme.mp4', duration: r.duration, at: Date.now(), resolution: res, notes: r.notes }
       if (srt) q.outputs.subtitles = { file: 'final/legendas.srt', at: Date.now() }
       else delete q.outputs.subtitles
     })
@@ -405,15 +457,15 @@ export async function outputs(id, what, body) {
     for (const c of plan) {
       const sh = p.shots.find((x) => x.id === c.shotId)
       const file = clipPath(id, sh)
-      if (!file || !existsSync(file)) throw new Error(`O bloco "${sh?.title ?? '?'}" do plano do trailer não tem vídeo.`)
+      if (!file || !existsSync(file)) throw new Error(`O plano "${sh?.title ?? '?'}" do trailer não tem vídeo.`)
       const d = (await probe(file)).duration
       const from = Math.max(0, Math.min(Number(c.from) || 0, d - 0.5))
       segs.push({ file, from, to: Math.min(d, Math.max(from + 0.5, Number(c.to) || from + 2)), transition: 'cut' })
     }
-    const card = body.cards?.title ? cardFile('trailer-title', body.cards.title) : null
-    if (card) segs.push({ image: card, seconds: 2.5, transition: 'fade', tsec: 0.6 })
+    segs.push({ card: { text: p.title, sub: '' }, seconds: 2.5, transition: 'fade', tsec: 0.6 })
     const out = join(dir, 'trailer.mp4')
-    const r = await assemble(segs, out, { aspect: p.idea.aspect, resolution: '720p', fade: 0.3, music: musicFile, musicVolume: 0.45 })
+    const look = normalizeEditPlan(p.editPlan, p.shots).plan.look
+    const r = await assemble(segs, out, { aspect: p.idea.aspect, resolution: '1080p', fade: 0.3, look, music: musicFile, musicVolume: 0.45 })
     patchProject(id, (q) => (q.outputs.trailer = { file: 'final/trailer.mp4', duration: r.duration, at: Date.now() }))
   } else if (what === 'thumb') {
     const s = getSettings()
@@ -428,7 +480,7 @@ export async function outputs(id, what, body) {
       q.outputs.thumb = { file: 'final/thumbnail.jpg', base: 'final/thumbnail-base.jpg', at: Date.now(), text: '' }
     })
   } else if (what === 'thumb-frame') {
-    // grátis: usa um quadro que já existe (imagem de partida, último quadro de um bloco ou referência)
+    // grátis: usa um quadro que já existe (imagem de partida, último quadro de um plano ou referência)
     const rel = String(body.rel ?? '')
     const allowed = new Set([...p.shots.flatMap((x) => [x.startFrame, x.lastFrame]), ...p.refs.map((r) => r.image)].filter(Boolean))
     if (!allowed.has(rel)) throw new Error('Escolha um quadro do próprio projeto.')
@@ -441,6 +493,13 @@ export async function outputs(id, what, body) {
     const tmp = saveDataUrl(id, 'frames', `thumb-text-${Date.now().toString(36)}`, body.dataUrl)
     await toThumbnail(safePath(id, tmp), join(dir, 'thumbnail.jpg'))
     patchProject(id, (q) => (q.outputs.thumb = { ...q.outputs.thumb, at: Date.now(), text: str(body.text, 40) }))
+  } else if (what === 'thumb-title') {
+    // o mesmo título, escrito pelo motor de vídeo (a produção completa não depende da tela aberta)
+    const base = fileIn(p.outputs.thumb?.base)
+    if (!base) throw new Error('Faça a thumbnail primeiro.')
+    const title = str(body.text, 40)
+    await thumbTitle(base, join(dir, 'thumbnail.jpg'), title)
+    patchProject(id, (q) => (q.outputs.thumb = { ...q.outputs.thumb, at: Date.now(), text: title }))
   } else if (what === 'youtube') {
     const y = p.publish
     const txt = [
