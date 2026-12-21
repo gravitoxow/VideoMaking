@@ -54,7 +54,7 @@
 }
 .paper-wrap {
   border: 1px solid var(--line-2);
-  border-radius: 9px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--panel-solid);
 }
@@ -72,7 +72,7 @@
   font-weight: 450;
 }
 .studio .script-paper {
-  background: #16171b;
+  background: var(--panel-solid);
   font: 14px/1.8 var(--mono);
   padding: 22px clamp(16px, 5cqw, 64px) 42px;
   min-height: 245px;
@@ -89,7 +89,7 @@
   grid-template-columns: minmax(155px, 25%) 1fr;
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   background: var(--panel-solid);
 }
 .ref-index {
@@ -106,7 +106,7 @@
   gap: 10px;
   padding: 9px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   align-items: center;
   background: none;
   color: var(--muted);
@@ -141,13 +141,13 @@
 .ref-index svg {
   width: 36px;
   height: 36px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   object-fit: cover;
   flex: none;
 }
 .ref-index svg {
   padding: 8px;
-  background: #282a32;
+  background: var(--card-2);
 }
 .ref-sheet {
   padding: 18px;
@@ -182,7 +182,7 @@
 }
 .ref-library img {
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
 }
 @container (max-width:770px) {
   .brief-settings {

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 const dir = freshDataDir()
-const { parseEnv, readEnvFile, writeEnv, cleanEnvValue } = await import('../tools/env.mjs')
+const { parseEnv, readEnvFile, writeEnv, cleanEnvValue } = await import('../tools/lib/env.mjs')
 
 test('parseEnv tira aspas e ignora comentários', () => {
   assert.deepEqual(parseEnv('# oi\nA=1\nB="dois"\nC=\'tres\'\n lixo\nD = 4  '), { A: '1', B: 'dois', C: 'tres', D: '4' })

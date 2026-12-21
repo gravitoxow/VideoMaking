@@ -320,7 +320,7 @@ function AssetViewer({
             )}
           </div>
           <div className="viewer-info">
-            <div className="kicker">
+            <div className="tag-line">
               {label} · {a.code}
             </div>
             {a.error && <Notice tone="bad">{a.error}</Notice>}

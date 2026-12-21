@@ -6,7 +6,7 @@ import { KIND_COLOR, KIND_LABEL, type DataKind } from '../lib/types'
 import { useStudio } from '../studio/api'
 
 const STUDIO_KEYS: [string, string][] = [
-  ['Alt+1 a 8', 'Ir da ideia à publicação com o projeto aberto'],
+  ['Alt+1 a 9', 'Ir da ideia à publicação com o projeto aberto'],
   ['Ctrl+S', 'Salvar o campo de texto em edição'],
   ['Ctrl+Enter', 'Enviar a mensagem no chat do plano'],
   ['←|→', 'Navegar no visualizador de imagens'],
@@ -47,7 +47,7 @@ export function HelpModal() {
             <section>
               <span className="field__label">Do roteiro ao curta</span>
               <p className="hint">
-                Crie ou abra um projeto. Use as etapas à esquerda para planejar as cenas, preparar as imagens e gerar os vídeos. O rodapé leva à
+                Crie ou abra um projeto. Use as tiras coloridas no topo para planejar as cenas, preparar as imagens e gerar os vídeos. O rodapé leva à
                 próxima etapa.
               </p>
             </section>

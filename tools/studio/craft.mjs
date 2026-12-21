@@ -6,7 +6,7 @@ import { ROOT } from './project.mjs'
 
 let guide = ''
 try {
-  guide = readFileSync(join(ROOT, 'tools', 'prompt-guide.md'), 'utf8')
+  guide = readFileSync(join(ROOT, 'tools', 'assets', 'prompt-guide.md'), 'utf8')
 } catch {
   /* guia opcional */
 }

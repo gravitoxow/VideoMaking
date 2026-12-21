@@ -1,5 +1,5 @@
 // Catálogo de modelos de vídeo da OpenRouter (GET /api/v1/videos/models) com preço, limites e selos.
-import { HAPPYWAN, MODEL_FACTS, config, estimateCost as builtinCost } from '../core.mjs'
+import { HAPPYWAN, MODEL_FACTS, config, estimateCost as builtinCost } from '../lib/core.mjs'
 
 const RES = ['480p', '720p', '1080p', '2k', '4k']
 const FAMILIES = /happywan|wan|muse|veo|sora|kling|seedance|hailuo|minimax|runway|gen-?\d|luma|ray|vidu|pika|hunyuan|ltx|pixverse|cogvideo|mochi|grok/i

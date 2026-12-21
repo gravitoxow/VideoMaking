@@ -4,9 +4,9 @@ import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { Readable } from 'node:stream'
-import { config } from '../tools/core.mjs'
-import { localApi } from '../tools/localApi.mjs'
-import { denyIfForeign } from '../tools/security.mjs'
+import { config } from '../tools/lib/core.mjs'
+import { localApi } from '../tools/lib/localApi.mjs'
+import { denyIfForeign } from '../tools/lib/security.mjs'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

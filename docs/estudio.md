@@ -1,14 +1,14 @@
 # Estúdio de curtas
 
-[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/prompt-guide.md)
+[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/assets/prompt-guide.md)
 
-Em **Meus projetos → Novo curta**, escreva sua ideia ou escolha um exemplo. Ajuste os campos e clique em **Criar projeto**. A coluna esquerda mostra as nove etapas e o próximo passo. À direita ficam os modelos, o orçamento e as notas de continuidade.
+Em **Meus projetos → Novo curta**, escreva sua ideia ou escolha um exemplo. Ajuste os campos e clique em **Criar projeto**. As tiras coloridas no topo são as nove etapas: a cheia está pronta e a aberta é a atual. Ao lado do nome do projeto aparece o próximo passo. À direita ficam os modelos, o orçamento e as notas de continuidade.
 
 Ao editar um texto do projeto, use **Ctrl+S** ou saia do campo para salvar. Em caso de falha, escolha **Tentar salvar** para recuperar as alterações. **Descartar** reabre a última versão salva no computador.
 
 ## Produzir o curta completo
 
-1. Em **Novo curta**, escreva a ideia e escolha formato, duração, gênero e narrador. Clique em **Produzir curta completo**. Em um projeto existente, use o mesmo botão na etapa Ideia ou na coluna esquerda.
+1. Em **Novo curta**, escreva a ideia e escolha formato, duração, gênero e narrador. Clique em **Produzir curta completo**. Em um projeto existente, use o mesmo botão na etapa Ideia ou no topo do projeto.
 2. Confira o preço previsto e o limite do projeto. Nada é cobrado antes de **Aprovar até US$ … e produzir**.
 3. O Estúdio monta a história, dá nota ao roteiro e planeja as cenas. Depois para, para você ler e mudar o que quiser. Clique em **Continuar** para gerar imagens e vídeos.
 4. O primeiro vídeo também pede sua aprovação. Nos seguintes, o Estúdio só para se o supervisor encontrar um problema.

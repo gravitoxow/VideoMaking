@@ -4,8 +4,8 @@ import { refreshImages, imageCatalog } from './llm.mjs'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { addSpend, patchProject } from './project.mjs'
-import { reserve, commitReservation, settleSpend, releaseReservation, markReservationUncertain } from '../spend.mjs'
-import { apiError, config } from '../core.mjs'
+import { reserve, commitReservation, settleSpend, releaseReservation, markReservationUncertain } from '../lib/spend.mjs'
+import { apiError, config } from '../lib/core.mjs'
 import { geminiKey } from './settings.mjs'
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }

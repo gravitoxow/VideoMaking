@@ -51,4 +51,4 @@ Para consultar um pedido, substitua `ID_DO_PEDIDO` em `npm run vm -- status ID_D
 
 ## Prompts
 
-O [guia de prompts](../tools/prompt-guide.md) explica como descrever cenas e citar referências. Respeite as regras de conteúdo do provedor.
+O [guia de prompts](../tools/assets/prompt-guide.md) explica como descrever cenas e citar referências. Respeite as regras de conteúdo do provedor.

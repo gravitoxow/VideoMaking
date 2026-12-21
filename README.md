@@ -14,7 +14,7 @@
   &nbsp; · &nbsp; <a href="CHANGELOG.md">Novidades</a>
 </p>
 
-![Tela inicial do Estúdio com a ideia do curta e o botão Produzir curta completo](docs/produzir.png)
+![Tela inicial do Estúdio com a ideia do curta e o botão Produzir curta completo](docs/imagens/produzir.png)
 
 ## Por onde começar
 
@@ -24,4 +24,4 @@
 
 Para usar IA, clique em **Adicionar chave** e salve sua [chave da OpenRouter](https://openrouter.ai/settings/keys). As chamadas usam créditos da sua conta. [Veja como definir limites e conferir os gastos](docs/guia.md#creditos).
 
-[Guia de prompts](tools/prompt-guide.md) · [Desenvolvimento](docs/desenvolvimento.md)
+Veja também [toda a documentação](docs/README.md) e como [rodar o projeto](docs/desenvolvimento.md).

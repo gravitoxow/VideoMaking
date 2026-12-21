@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 freshDataDir()
-const core = await import('../tools/core.mjs')
+const core = await import('../tools/lib/core.mjs')
 const vm = await import('../tools/studio/videoModels.mjs')
 const { buildVideoPrompt } = await import('../tools/studio/continuity.mjs')
 const models = await import('../src/lib/models.ts')

@@ -17,6 +17,7 @@ import { Redo2, Undo2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Gallery } from './components/Gallery'
 import { useStudio } from './studio/api'
+import { useTheme } from './lib/theme'
 import { Dialog } from './components/Dialog'
 import { EmptyState } from './components/EmptyState'
 import { Dock } from './components/Dock'
@@ -66,6 +67,7 @@ function Canvas() {
   const wrapper = useRef<HTMLDivElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const [fileOver, setFileOver] = useState(false)
+  const theme = useTheme((s) => s.theme)
 
   useEffect(() => {
     resumeAll()
@@ -307,9 +309,9 @@ function Canvas() {
           onConnect={onConnect}
           isValidConnection={isValidConnection}
           connectionLineType={ConnectionLineType.Bezier}
-          connectionLineStyle={{ stroke: '#ffad5f', strokeWidth: 2, strokeDasharray: '6 4' }}
+          connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 2, strokeDasharray: '6 4' }}
           defaultEdgeOptions={{ type: 'default' }}
-          colorMode="dark"
+          colorMode={theme}
           fitView
           fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
           minZoom={0.15}
@@ -317,7 +319,7 @@ function Canvas() {
           deleteKeyCode={view === 'canvas' ? ['Backspace', 'Delete'] : null}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#3c3e46" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--line-2)" />
           <Controls position="bottom-left" showInteractive={false} aria-label="Zoom e histórico">
             <ControlButton onClick={undo} disabled={!canUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">
               <Undo2 />
@@ -332,8 +334,8 @@ function Canvas() {
               pannable
               zoomable
               style={{ width: 150, height: 100 }}
-              nodeColor={(n) => (n.type === 'generate' ? '#f59e0b' : KIND_COLOR[outputKind(n.type) ?? 'text'])}
-              maskColor="rgba(8,10,20,.7)"
+              nodeColor={(n) => (n.type === 'generate' ? 'var(--k-generate)' : KIND_COLOR[outputKind(n.type) ?? 'text'])}
+              maskColor="color-mix(in srgb, var(--bg) 72%, transparent)"
             />
           )}
           <Panel position="top-left">

@@ -2,7 +2,7 @@
 // Registra o servidor MCP do VideoMaking no Claude Desktop (Windows/macOS/Linux) e mostra o comando
 // para o Claude Code. Faz backup do arquivo de configuração antes. Outros apps: tools/conectar.mjs.
 import { fileURLToPath } from 'node:url'
-import { connectClient, serverSpec } from './mcp-clients.mjs'
+import { connectClient, serverSpec } from './lib/mcp-clients.mjs'
 
 /** Mantido para quem já chamava connect(): devolve quantos arquivos foram gravados. */
 export function connect(log = console.log) {

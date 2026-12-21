@@ -15,8 +15,8 @@ import {
   refsSummary,
   startGeneration,
   writeEnvValue,
-} from './core.mjs'
-import { summary } from './spend.mjs'
+} from './lib/core.mjs'
+import { summary } from './lib/spend.mjs'
 import { estimateLive } from './studio/videoModels.mjs'
 
 const HELP = `

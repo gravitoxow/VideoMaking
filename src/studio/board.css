@@ -73,7 +73,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #07080a;
+  background: var(--screen);
 }
 .board-player {
   position: relative;
@@ -111,7 +111,7 @@
   background: var(--bg-2);
   border-top: 1px solid var(--line);
   padding: 7px 10px;
-  font: 12px var(--mono);
+  font: 12px var(--font);
   color: var(--dim);
   flex-wrap: wrap;
 }
@@ -165,7 +165,7 @@
 .queue-header h3 {
   margin: 0;
   font-size: 16px;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.01em;
 }
 .board-inspector p {
   margin: 0;
@@ -246,7 +246,7 @@
   border-top: 1px solid var(--line);
   width: 100%;
   padding: 12px 16px;
-  font: 12px var(--mono);
+  font: 12px var(--font);
   color: var(--muted);
   text-align: left;
   gap: 14px;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseRange } from '../tools/http.mjs'
+import { parseRange } from '../tools/lib/http.mjs'
 
 test('parseRange entende os formatos que o <video> usa', () => {
   assert.deepEqual(parseRange('bytes=0-', 1000), { start: 0, end: 999 })

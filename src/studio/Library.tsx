@@ -8,7 +8,6 @@ import {
   FilePlus2,
   FolderOpen,
   Grid2X2,
-  HardDrive,
   List,
   Monitor,
   Plus,
@@ -18,7 +17,6 @@ import {
   Trash2,
   Wand2,
   X,
-  type LucideIcon,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useStore } from '../lib/store'
@@ -60,28 +58,6 @@ const filters = [
   ['progress', 'Em produção', Clock3],
   ['done', 'Finalizados', CheckCheck],
 ] as const
-
-function RailItem({
-  icon: Icon,
-  label,
-  count,
-  active,
-  onClick,
-}: {
-  icon: LucideIcon
-  label: string
-  count?: number
-  active?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button className="rail-item" aria-current={active ? 'page' : undefined} onClick={onClick}>
-      <Icon size={17} />
-      <span>{label}</span>
-      {count != null && <small>{count}</small>}
-    </button>
-  )
-}
 
 export function Library({
   list,
@@ -180,41 +156,38 @@ export function Library({
   }
   return (
     <>
-      <aside className="rail library-rail">
-        <nav className="rail-nav" aria-label="Biblioteca">
-          <h2 className="kicker">Biblioteca</h2>
-          {filters.map(([id, label, Icon]) => (
-            <RailItem
-              key={id}
-              icon={Icon}
-              label={label}
-              count={id === 'recent' ? projects.length : id === 'done' ? done : projects.length - done}
-              active={filter === id}
-              onClick={() => {
-                setFilter(id)
-                setSearch('')
-                setCompose(false)
-              }}
-            />
-          ))}
-        </nav>
-        <div className="rail-foot">
-          <RailItem icon={Settings2} label="Ajustes do Estúdio" onClick={settings} />
-          <div className="local-info">
-            <HardDrive size={14} /> Projetos locais
-          </div>
-        </div>
-      </aside>
       <main className="library" aria-label="Projetos">
+        <header className="library-head">
+          <h1>{projects.length || !composing ? 'Meus projetos' : 'Qual filme vamos fazer?'}</h1>
+          {projects.length > 0 && (
+            <nav className="library-filters" aria-label="Biblioteca">
+              {filters.map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  aria-current={filter === id ? 'page' : undefined}
+                  onClick={() => {
+                    setFilter(id)
+                    setSearch('')
+                    setCompose(false)
+                  }}
+                >
+                  <Icon size={15} />
+                  <span>{label}</span>
+                  <small>{id === 'recent' ? projects.length : id === 'done' ? done : projects.length - done}</small>
+                </button>
+              ))}
+            </nav>
+          )}
+          <button className="btn btn--shell" onClick={settings}>
+            <Settings2 size={16} /> Ajustes do Estúdio
+          </button>
+          {!composing && (
+            <button className="btn btn--marker" onClick={() => show(null)}>
+              <Plus size={16} /> Novo curta
+            </button>
+          )}
+        </header>
         <div className="library-inner">
-          <header className="library-head">
-            <h1>{filter === 'recent' ? 'Meus projetos' : filters.find((x) => x[0] === filter)?.[1]}</h1>
-            {!composing && (
-              <button className="btn btn--primary" onClick={() => show(null)}>
-                <Plus size={16} /> Novo curta
-              </button>
-            )}
-          </header>
           {error && (
             <Notice tone="bad">
               <div className="st-banner">
@@ -375,7 +348,7 @@ export function Library({
                           <Clapperboard size={36} />
                         )}
                         <small>
-                          {x.aspect} · {x.seconds}s
+                          {x.seconds}s em {x.aspect}
                         </small>
                       </div>
                       <div className="project-title">

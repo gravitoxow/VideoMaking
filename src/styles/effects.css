@@ -6,7 +6,7 @@
 .react-flow { --xy-background-color: transparent; }
 .react-flow__edge-path { transition: stroke-width .15s; }
 .react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:hover .react-flow__edge-path { stroke-width: 3.5 !important; filter: drop-shadow(0 0 6px currentColor); }
-.react-flow__minimap { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--panel-solid) !important; }
+.react-flow__minimap { border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: var(--panel-solid) !important; }
 .react-flow__node { cursor: default; }
 .react-flow__node .vm-node__header { cursor: grab; }
 

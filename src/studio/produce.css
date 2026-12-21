@@ -1,5 +1,5 @@
 .production {
-  margin: 0 0 18px;
+  margin: 0;
   padding: 14px 16px;
   border: 1px solid var(--accent-line);
   border-radius: var(--r-lg);

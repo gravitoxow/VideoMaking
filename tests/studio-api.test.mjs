@@ -7,7 +7,7 @@ import { test, after } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 const dir = freshDataDir()
-const { localApi } = await import('../tools/localApi.mjs')
+const { localApi } = await import('../tools/lib/localApi.mjs')
 const { genShot } = await import('../tools/studio/runner.mjs')
 const { loadProject, patchProject } = await import('../tools/studio/project.mjs')
 const { createServer } = await import('node:http')
@@ -332,7 +332,7 @@ test('um bloqueio permanente do Windows mantém o projeto completo e não expõe
 test('cancelar uma prévia pausada libera o arquivo para exclusão no Windows', async () => {
   const { once } = await import('node:events')
   const { PassThrough } = await import('node:stream')
-  const { sendFile } = await import('../tools/http.mjs')
+  const { sendFile } = await import('../tools/lib/http.mjs')
   const file = join(dir, 'preview.mp4')
   writeFileSync(file, Buffer.alloc(256 * 1024))
   const res = new PassThrough({ highWaterMark: 1 })

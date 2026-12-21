@@ -1,7 +1,7 @@
 // Configurações do Estúdio (valem para todos os projetos): studio/settings.json
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readEnvFile } from '../core.mjs'
+import { readEnvFile } from '../lib/core.mjs'
 import { STUDIO } from './project.mjs'
 
 const FILE = join(STUDIO, 'settings.json')

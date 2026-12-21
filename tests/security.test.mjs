@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isLoopbackHost, isLoopbackOrigin, rejectReason } from '../tools/security.mjs'
+import { isLoopbackHost, isLoopbackOrigin, rejectReason } from '../tools/lib/security.mjs'
 
 const req = (headers) => ({ headers, socket: { remoteAddress: '127.0.0.1' } })
 

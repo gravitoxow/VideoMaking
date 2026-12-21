@@ -1,7 +1,7 @@
 // Piloto automático: gera imagens e vídeos em sequência, dentro do orçamento aprovado.
 // Regras de segurança (todas valem aqui):
 //  - nada é gerado sem orçamento aprovado pelo Gabriel; o total do projeto nunca passa do limite;
-//  - continuam valendo o limite diário e por vídeo (tools/spend.mjs) e o bloqueio de pedido duplicado;
+//  - continuam valendo o limite diário e por vídeo (tools/lib/spend.mjs) e o bloqueio de pedido duplicado;
 //  - NUNCA reenvia sozinho: se algo falha, para e avisa; reenviar só por clique do Gabriel;
 //  - se o servidor reiniciar no meio de um vídeo, retoma acompanhando o MESMO job (não paga de novo);
 //  - (0.5.0) uma operação por projeto por vez: dois cliques, duas janelas ou o piloto + um clique manual não
@@ -9,8 +9,8 @@
 import { remember } from './plans.mjs'
 import { copyFileSync, existsSync, linkSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { OUTPUTS, assertBalance, follow, startGeneration } from '../core.mjs'
-import { checkBudget } from '../spend.mjs'
+import { OUTPUTS, assertBalance, follow, startGeneration } from '../lib/core.mjs'
+import { checkBudget } from '../lib/spend.mjs'
 import { buildVideoPrompt, dialogueLines, firstFrameMode } from './continuity.mjs'
 import { extractBestLastFrame, probe, sampleFrames } from './edit.mjs'
 import { generateImage, refPromptFor } from './images.mjs'

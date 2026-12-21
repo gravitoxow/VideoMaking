@@ -1,5 +1,13 @@
 # Novidades do VideoMaking
 
+## 1.1.0 · Cara nova
+- O app tem um visual novo, inspirado no quadro de tiras coloridas de um set de filmagem: moldura petróleo, papel claro e uma cor para cada fase do curta.
+- As nove etapas saíram da lateral e viraram tiras no topo. A tira cheia está pronta, a aberta é a etapa atual. Sobra mais espaço para a cena.
+- Na sequência, a largura de cada tira é a duração do plano e a cor mostra se ele está pronto, gerando ou com problema.
+- Escolha entre tema claro e escuro no botão ao lado da ajuda. O app lembra da escolha.
+- A biblioteca abre com o novo curta em destaque, e os filtros de projetos ficam no topo.
+- Canvas, Galeria, Configurações, ícone, tela de abertura e instalador seguem o mesmo visual.
+
 ## 1.0.0 · Curta completo, da ideia ao filme
 - **Produzir curta completo**: escreva a ideia, veja o preço, aprove um limite e o Estúdio faz história, roteiro, personagens, planos, imagens, vídeos, trilha, montagem, capa e trailer. Ele para nos planos e no primeiro vídeo para você conferir, e retoma de onde parou sem pagar de novo.
 - A história agora tem estrutura editável (desejo, obstáculo, virada, final) e o roteiro recebe nota. Se ficar fraco, o Diretor reescreve uma vez.
@@ -91,7 +99,7 @@
 - Trailer editável e checklist de publicação (inclui o aviso de conteúdo feito com IA do YouTube).
 - Nenhum caminho de cobrança dupla: envio interrompido nunca é reenviado sem você conferir, e só uma ação paga por vez em cada projeto.
 - Botão "Próximo passo", orçamento com total, divisão e valor sugerido, e "Tentar de novo" grátis quando nada foi cobrado.
-- Detalhes de tudo (o que mudou, por quê e as vantagens) em docs/estudio-0.5.md.
+- Detalhes de tudo (o que mudou, por quê e as vantagens) em docs/historico/estudio-0.5.md.
 
 ## 0.4.0 · Mais seguro e mais econômico
 - Segurança: sites abertos no seu navegador não conseguem mais mexer no VideoMaking (limites de gasto, chave ou piloto automático do Estúdio).
@@ -103,7 +111,7 @@
 - Nova aba Configurações → Arquivos: veja o espaço usado, libere os arquivos sem uso e proteja seus vídeos contra limpeza automática.
 - Remover um vídeo da Galeria agora pede confirmação e libera o espaço.
 - O app abre mais rápido: o Estúdio só carrega quando você abre a aba.
-- Detalhes de tudo (o que mudou, por quê e como) em docs/analise-e-melhorias-0.4.md.
+- Detalhes de tudo (o que mudou, por quê e como) em docs/historico/analise-e-melhorias-0.4.md.
 
 ## 0.3.1 · Chave volta sozinha
 - Se a chave da OpenRouter estiver salva na sua pasta de dados (como no app antigo), o app a carrega sozinho na primeira abertura.

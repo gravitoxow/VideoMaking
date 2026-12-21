@@ -292,7 +292,7 @@ export async function inputVideoSeconds(o) {
     let d = 0
     if (!/^(https?:|data:)/i.test(r.path) && existsSync(resolve(r.path))) {
       try {
-        const { probe } = await import('./studio/edit.mjs')
+        const { probe } = await import('../studio/edit.mjs')
         d = (await probe(resolve(r.path))).duration
       } catch {
         d = 0
@@ -514,7 +514,7 @@ export function describeRequest(o) {
 
 // ---------------- aprimorar prompt (CLI) ----------------
 
-export const GUIDE = readFileSync(join(ROOT, 'tools', 'prompt-guide.md'), 'utf8')
+export const GUIDE = readFileSync(join(ROOT, 'tools', 'assets', 'prompt-guide.md'), 'utf8')
 
 export async function enhancePrompt(request, ctx = {}) {
   const c = requireKey()
@@ -525,7 +525,7 @@ export async function enhancePrompt(request, ctx = {}) {
   const cite = at ? 'cite them exactly as @Image1 / @Video1 / @Audio1, no space' : 'cite them as Image N / Video N / Audio N'
   const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, ${cite}): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}\nAudio output: ${facts?.audioAlways ? 'always on (this model always generates synchronized audio)' : ctx.audio === false ? 'off' : 'on'}`
   // passa pelo mesmo caminho do Diretor: reserva no teto diário, custo real no registro e preço conhecido
-  const { chat, listTextModels, picks } = await import('./studio/llm.mjs')
+  const { chat, listTextModels, picks } = await import('../studio/llm.mjs')
   const models = await listTextModels()
   const model = models.find((m) => m.id === c.promptModel && m.priced)?.id ?? picks(models).flash
   return (await chat({ model, system: sys, user, maxTokens: 2500 })).text

@@ -178,7 +178,7 @@ if (!app.requestSingleInstanceLock()) {
       minHeight: 640,
       title: 'VideoMaking',
       icon: ICON,
-      backgroundColor: '#101115',
+      backgroundColor: '#0f3b40',
       autoHideMenuBar: true,
       show: false,
       webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -228,7 +228,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // ---- ações (menu, bandeja e site) ----
   const openData = () => shell.openPath(dataDir)
-  const mcpClients = () => import(pathToFileURL(join(APP_DIR, 'tools', 'mcp-clients.mjs')).href)
+  const mcpClients = () => import(pathToFileURL(join(APP_DIR, 'tools', 'lib', 'mcp-clients.mjs')).href)
   const MCP_IDS = ['claude', 'codex', 'cursor', 'gemini', 'vscode']
 
   /** Conecta o MCP do VideoMaking a um app de IA. Pelo menu mostra uma janela; pela tela devolve o resultado. */
@@ -357,7 +357,7 @@ if (!app.requestSingleInstanceLock()) {
     handle('vm:install-update', () => updater.install())
     handle('vm:whats-new', () => updater.whatsNew())
     handle('vm:dismiss-whats-new', () => updater.dismissWhatsNew())
-    const core = await import(pathToFileURL(join(APP_DIR,'tools','core.mjs')).href)
+    const core = await import(pathToFileURL(join(APP_DIR,'tools', 'lib', 'core.mjs')).href)
     const vault = join(app.getPath('userData'),'openrouter.enc')
     const storeKey = (value) => {
       if (!value) {
