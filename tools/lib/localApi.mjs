@@ -8,6 +8,7 @@ import { readEnvFile, writeEnv } from './env.mjs'
 import { finishToOutputs } from './finish.mjs'
 import { readJsonBody, saveBody, sendFile, sendJson as json } from './http.mjs'
 import { OUTPUTS_DIR } from './paths.mjs'
+import { videoRanking } from './ranking.mjs'
 import { denyIfForeign } from './security.mjs'
 import { checkBudget, commitReservation, limits, markReservationUncertain, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
 import { handle as studioHandle } from '../studio/api.mjs'
@@ -137,6 +138,11 @@ export const localApi = (req, res, next) => {
     void getBalance(url.searchParams.has('refresh'))
       .catch(() => ({ usd: null, source: 'unknown' }))
       .then((b) => json(res, 200, b))
+    return
+  }
+
+  if (url.pathname === '/local-api/video-ranking' && req.method === 'GET') {
+    void videoRanking(url.searchParams.has('refresh')).then((r) => json(res, 200, r))
     return
   }
 

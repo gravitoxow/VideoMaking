@@ -1,5 +1,14 @@
 # Novidades do VideoMaking
 
+## 1.3.0 · Qualquer modelo no Canvas
+- O bloco **Gerar vídeo** agora usa qualquer modelo de vídeo da OpenRouter. Os mais usados, os mais bem avaliados e os lançamentos aparecem primeiro, e a busca cobre o catálogo inteiro.
+- O catálogo, os preços e o ranking de uso atualizam sozinhos ao abrir o app e a cada hora. Quando sai um modelo novo, o app avisa.
+- Cada modelo mostra preço por segundo, duração, resolução e o que aceita. Ao trocar, o app ajusta os parâmetros, e **Ajustar ligações** resolve as entradas que não servem.
+- Avatares, ampliação e edição de vídeo também funcionam no Canvas, com aviso do que falta antes de gastar.
+- A estimativa cobre as formas de cobrança do catálogo atual, inclusive por tokens, com 10% de folga.
+- Canvas mais rápido de usar: clique duplo para adicionar, solte uma ligação no vazio para criar o bloco que falta, copie e cole blocos, imagens e texto, e organize tudo com um botão.
+- Um modelo que sai da OpenRouter agora aparece como indisponível, em vez de virar HappyWan sem avisar.
+
 ## 1.2.0 · Direção de verdade
 - O Diretor passou a escrever como quem filma: de onde vem a luz, onde a câmera está, o peso do corpo e o gesto no lugar da emoção. Cada filme ganha uma receita visual própria.
 - **Fiscal de clichês**: o app avisa, de graça e antes de gerar, quando o texto usa a receita comum da IA, como "cinematic", luz dourada ou câmera lenta. Ele só avisa e nunca bloqueia.

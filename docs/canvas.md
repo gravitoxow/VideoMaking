@@ -22,7 +22,18 @@ Na **Galeria**, o botão com brilhos cria uma cópia do vídeo em 1080p ou mais,
 
 ## Escolher o modelo
 
-O bloco de geração mostra as entradas disponíveis e o formato das referências. Atualize o catálogo em **Configurações → Modelos → Sincronizar modelos**. Confira a estimativa antes de gerar. Alguns modelos cobram também pela duração dos vídeos de referência.
+Clique no nome do modelo, no bloco **Gerar vídeo**, para ver todos os modelos de vídeo da OpenRouter.
+
+- **Destaques** abre primeiro, com os mais usados na semana, os mais bem avaliados e os lançamentos dos últimos 30 dias. **Todos**, **Recentes** e **Menor preço** mostram o catálogo completo.
+- **Precisa de** filtra por primeiro quadro, último quadro, referências, áudio ou edição de vídeo.
+- O painel ao lado mostra preço, duração, resolução, formatos e o que o modelo aceita.
+- Ao trocar de modelo, o app ajusta duração, resolução e formato para o valor aceito mais próximo. Se alguma ligação não servir, **Ajustar ligações** passa para **Referências** o que couber e desliga o resto. `Ctrl + Z` desfaz.
+
+O catálogo, os preços e o ranking de uso atualizam sozinhos ao abrir o app e depois a cada hora, sem usar créditos. Quando chega um modelo novo, o app avisa. Para atualizar na hora, use **Configurações → Modelos → Atualizar agora**. A nota de qualidade vem da votação da Artificial Analysis e só muda com uma nova versão do app; a data aparece na lista.
+
+Confira a estimativa antes de gerar. O sinal **≈** ao lado do preço por segundo indica modelo cobrado por tokens, com valor aproximado. Alguns modelos cobram também pela duração dos vídeos de referência. Vídeos de entrada precisam de um link `https`, porque a OpenRouter não aceita arquivos do computador.
+
+Os dois modelos com guia próprio de prompt:
 
 | Recurso | HappyWan e HappyWan Prime | Muse Video 2 |
 | --- | --- | --- |
@@ -41,9 +52,12 @@ Para **editar ou estender no HappyWan**, conecte um clipe à entrada **Vídeo ba
 | Atalho | Ação |
 | --- | --- |
 | `Ctrl + Enter` | Gerar o bloco selecionado ou os pendentes |
-| `Ctrl + D` | Duplicar a seleção |
+| `Ctrl + D` | Duplicar a seleção com as ligações |
+| `Ctrl + C` / `Ctrl + V` | Copiar e colar blocos, imagens ou texto |
+| Clique duplo ou botão direito no fundo | Adicionar um bloco ali |
+| Soltar uma ligação no vazio | Criar o bloco que falta, já ligado |
 | `Ctrl + Z` / `Ctrl + Y` | Desfazer ou refazer |
 | `Delete` | Excluir a seleção |
 | `?` | Ver conexões e atalhos |
 
-Use o menu **Fluxo** para exportar ou importar o JSON. Guarde as mídias locais separadamente. Em **Configurações → Arquivos**, confira o espaço ocupado e libere arquivos sem uso. Excluir um vídeo da Galeria também apaga o arquivo após a confirmação.
+O botão **Organizar os nós**, junto do zoom, alinha tudo em colunas. Use o menu **Fluxo** para exportar ou importar o JSON. Guarde as mídias locais separadamente. Em **Configurações → Arquivos**, confira o espaço ocupado e libere arquivos sem uso. Excluir um vídeo da Galeria também apaga o arquivo após a confirmação.

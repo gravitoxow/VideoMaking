@@ -1,256 +1,12 @@
-import { bindDialog } from '../lib/dialog'
-import { Bot, Check, Film, Images, RefreshCw, Scissors, Search, Settings2, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Bot, Film, Images, Scissors } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Catalog, Tabs } from '../components/Catalog'
 import { call, durationLabel, rateOf, useStudio, type Settings, type TextModel } from './api'
-import { Notice, Spin, usd } from './ui'
-import './catalog.css'
-
-interface Option {
-  key: string
-  name: string
-  detail: string
-  badges?: string[]
-  price?: string
-  created?: number | null
-  active?: boolean
-}
-
-type Facets = Record<string, string>
-
-function Tabs({ options, selected, change }: { options: Facets; selected: string; change: (id: string) => void }) {
-  return (
-    <div className="catalog-tabs">
-      {Object.entries(options).map(([k, label]) => (
-        <button key={k} aria-pressed={selected === k} onClick={() => change(k)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function Catalog<T extends Option>({
-  options,
-  filters,
-  initial = 'all',
-  filterList,
-  title,
-  subtitle,
-  icon: Icon,
-  onClose,
-  children,
-  choose,
-  disabled,
-  action,
-  reload,
-  mode,
-  extra,
-  auto,
-  autoLabel,
-  configure,
-}: {
-  options: T[]
-  title: string
-  subtitle: string
-  icon: LucideIcon
-  filters: Facets
-  initial?: string
-  filterList: (list: T[], filter: string) => T[]
-  onClose: () => void
-  children: (option: T) => ReactNode
-  action: (option: T) => string
-  disabled: (option: T) => boolean
-  choose: (option: T) => Promise<void>
-  reload: () => Promise<void>
-  mode?: ReactNode
-  extra?: ReactNode
-  auto?: () => Promise<void>
-  autoLabel?: string
-  configure?: () => void
-}) {
-  const [query, search] = useState('')
-  const [filter, setFilter] = useState(initial)
-  const [preview, select] = useState<string>()
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const listRef = useRef<HTMLDivElement>(null)
-  const blocked = useStudio((s) => !!s.busy || !!s.project?.busy || s.project?.active)
-  const q = query.trim().toLowerCase()
-  const list = q ? options.filter((m) => (m.name + ' ' + m.detail + ' ' + m.key).toLowerCase().includes(q)) : filterList([...options], filter)
-  const current = list.find((m) => m.key === preview) ?? list.find((m) => m.active) ?? list[0]
-  const active = options.find((m) => m.active)
-  const change = (key: string) => {
-    setFilter(key)
-    search('')
-    select(undefined)
-    listRef.current?.scrollTo(0, 0)
-  }
-  async function perform(id: string, task: () => Promise<void>) {
-    if (busy) return
-    setError('')
-    setBusy(id)
-    try {
-      await task()
-      if (id === 'save') onClose()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível concluir. Tente novamente.')
-    } finally {
-      setBusy('')
-    }
-  }
-  function navigate(e: React.KeyboardEvent) {
-    if (!current || !['ArrowUp', 'ArrowDown'].includes(e.key)) return
-    e.preventDefault()
-    const next = list[list.indexOf(current) + (e.key === 'ArrowDown' ? 1 : -1)]
-    if (!next) return
-    select(next.key)
-    const button = listRef.current?.querySelectorAll('button')[list.indexOf(next)]
-    if (e.target instanceof HTMLButtonElement) button?.focus()
-    button?.scrollIntoView({ block: 'nearest' })
-  }
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && busy !== 'save') onClose()
-      }}
-    >
-      <div className="modal catalog" ref={bindDialog} role="dialog" aria-modal="true" aria-label={title}>
-        <header>
-          <div>
-            <h2>
-              <Icon size={19} />
-              {title}
-            </h2>
-            <p>{subtitle}</p>
-          </div>
-          <button className="icon-btn" data-dialog-close aria-label="Fechar" disabled={busy === 'save'} onClick={onClose}>
-            <X size={17} />
-          </button>
-        </header>
-        {mode}
-        <div className="catalog-tools">
-          <label className="catalog-search">
-            <Search size={16} />
-            <input
-              data-initial-focus
-              aria-label="Buscar modelo"
-              type="search"
-              value={query}
-              onKeyDown={navigate}
-              placeholder="Buscar por nome ou ID"
-              onChange={(e) => {
-                search(e.target.value)
-                select(undefined)
-                listRef.current?.scrollTo(0, 0)
-              }}
-            />
-          </label>
-          <Tabs options={filters} selected={q ? '' : filter} change={change} />
-          <button
-            className="icon-btn"
-            disabled={!!busy}
-            title="Atualizar catálogo"
-            aria-label="Atualizar catálogo"
-            onClick={() => perform('load', reload)}
-          >
-            <RefreshCw size={15} className={busy === 'load' ? 'spin' : ''} />
-          </button>
-        </div>
-        {error && (
-          <div role="alert" className="catalog-error">
-            {error}
-          </div>
-        )}
-        {extra}
-        <div className="catalog-body">
-          <div className="catalog-results">
-            <div className="catalog-counter" role="status">
-              <span>
-                {list.length} {list.length === 1 ? 'modelo' : 'modelos'}
-                {q ? ' · busca em todo o catálogo' : ''}
-              </span>
-              {q && (
-                <button className="text-action" onClick={() => change(filter)}>
-                  Limpar busca
-                </button>
-              )}
-            </div>
-            <div className="catalog-list" ref={listRef} onKeyDown={navigate}>
-              {list.map((m) => (
-                <button key={m.key} title={m.detail} className="catalog-row" aria-pressed={m.key === current?.key} onClick={() => select(m.key)}>
-                  <div>
-                    <strong>{m.name}</strong>
-                    <small>{m.detail}</small>
-                  </div>
-                  <div>
-                    {m.active ? (
-                      <span className="catalog-on">
-                        <Check size={12} />
-                        Em uso
-                      </span>
-                    ) : m.badges?.[0] ? (
-                      <span>{m.badges[0]}</span>
-                    ) : null}
-                    {m.price && <small>{m.price}</small>}
-                  </div>
-                </button>
-              ))}
-              {!list.length && <div className="no-models">Nenhum resultado. Tente outro nome ou atualize o catálogo.</div>}
-            </div>
-          </div>
-          {current && (
-            <aside className="catalog-preview">
-              <div className="catalog-data" key={current.key}>
-                <div className="tag-line">{current.active ? 'Em uso' : 'Modelo selecionado'}</div>
-                <h3>{current.name}</h3>
-                <code>{current.detail}</code>
-                {!!current.badges?.length && (
-                  <div className="catalog-tags">
-                    {current.badges.map((b) => (
-                      <span key={b}>{b}</span>
-                    ))}
-                  </div>
-                )}
-                {children(current)}
-              </div>
-              <div className="catalog-apply">
-                <button
-                  className="btn btn--primary"
-                  disabled={!!busy || blocked || disabled(current)}
-                  onClick={() => perform('save', () => choose(current))}
-                >
-                  <Spin on={busy === 'save'} />
-                  {action(current)}
-                </button>
-              </div>
-            </aside>
-          )}
-        </div>
-        <div className="catalog-footer">
-          <span title={active?.detail}>
-            Em uso · <b>{active?.name ?? 'Automático'}</b>
-          </span>
-          {auto && (
-            <button className="btn btn--sm" disabled={!!busy || blocked} onClick={() => perform('save', auto)}>
-              {autoLabel ?? 'Usar automático'}
-            </button>
-          )}
-          {configure && (
-            <button className="btn btn--sm" disabled={!!busy} onClick={configure}>
-              <Settings2 size={14} />
-              Chave e ID manual
-            </button>
-          )}
-          <small>A escolha vale para todo o Estúdio.</small>
-        </div>
-      </div>
-    </div>
-  )
-}
+import { Notice, usd } from './ui'
 
 export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: () => void; seconds: number; resolution: string }) {
   const { videoModels, settings, saveSettings, loadModels, project } = useStudio()
+  const blocked = useBlocked()
   const aspect = project?.idea.aspect
   const options = videoModels.map((m) => {
     const res = m.resolutions.includes(resolution) ? resolution : (m.resolutions[0] ?? resolution)
@@ -267,6 +23,8 @@ export function VideoModelPicker({ onClose, seconds, resolution }: { onClose: ()
   })
   return (
     <Catalog
+      blocked={blocked}
+      footnote={FOOTNOTE}
       title="Modelo de vídeo"
       icon={Film}
       subtitle={
@@ -350,10 +108,13 @@ const textTasks: Record<TextFieldId, string> = {
   directorSmart: 'Roteiro, Bíblia visual, planos e conversas sobre as cenas.',
   editorModel: 'Ordem dos planos, cortes, transições e cartelas.',
 }
+const FOOTNOTE = 'A escolha vale para todo o Estúdio.'
+const useBlocked = () => useStudio((s) => !!s.busy || !!s.project?.busy || !!s.project?.active)
 const textCost = (m: TextModel) => (3000 * m.promptPrice + 4000 * m.completionPrice) / 1e6
 
 export function TextModelPicker({ field: initial, onClose }: { field: TextFieldId; onClose: () => void }) {
   const { models, featured, settings, roles, saveSettings, loadModels } = useStudio()
+  const blocked = useBlocked()
   const [field, setField] = useState(initial)
   const editor = field === 'editorModel'
   const current = settings?.[field] || ''
@@ -369,6 +130,8 @@ export function TextModelPicker({ field: initial, onClose }: { field: TextFieldI
   }))
   return (
     <Catalog
+      blocked={blocked}
+      footnote={FOOTNOTE}
       key={field}
       title={editor ? 'Modelo de edição' : 'Modelos do Diretor'}
       icon={editor ? Scissors : Bot}
@@ -424,6 +187,7 @@ export function TextModelPicker({ field: initial, onClose }: { field: TextFieldI
 
 export function ImageModelPicker({ initialFrame, onClose, configure }: { initialFrame: boolean; onClose: () => void; configure: () => void }) {
   const { settings, imageModels, hasGeminiKey, saveSettings } = useStudio()
+  const blocked = useBlocked()
   const [frame, setFrame] = useState(initialFrame)
   const [imageCost, setImageCost] = useState(String(settings?.imageCostUsd ?? 0.04))
   const [frameCost, setFrameCost] = useState(String(settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0.04)))
@@ -488,6 +252,8 @@ export function ImageModelPicker({ initialFrame, onClose, configure }: { initial
   }
   return (
     <Catalog
+      blocked={blocked}
+      footnote={FOOTNOTE}
       key={frame ? 'frame' : 'image'}
       options={options}
       title="Modelos de imagem"

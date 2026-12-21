@@ -4,7 +4,7 @@ import { nanoid } from 'nanoid'
 import { formatUsd } from './hooks'
 import { checkSpend, commitSpend, getBalance, getSpend, releaseSpend, reserveSpend, settleSpend, uncertainSpend } from './localApi'
 import { blobToDataUrl, getMedia, putMedia } from './media'
-import { citeRef, durationBounds, estimateCost, type MediaKind } from './models'
+import { citeRef, estimateCost, nearestDuration, takesSource, type MediaKind, type VideoModelSpec } from './models'
 import { OpenRouterClient, OpenRouterError, sleep, type ContentPart, type VideoRequest } from './openrouter'
 import { getModel, useStore } from './store'
 import type { AppNode, GenData, GenRun, MediaData, PromptData } from './types'
@@ -117,6 +117,57 @@ export function buildPromptText(nodeId: string): string {
   return parts.join('\n\n')
 }
 
+/** Vídeo do computador não serve de entrada: a OpenRouter só aceita link https. */
+const isLocalVideo = (n: AppNode) => n.type === 'video' && !/^https:/i.test((n.data as MediaData).mode === 'url' ? ((n.data as MediaData).url ?? '') : '')
+
+/** Este pedido transforma o vídeo ligado em "Vídeo base"? */
+const usesSource = (m: VideoModelSpec, d: GenData) => d.params.task !== 'generate' || !!m.requires?.includes('video')
+
+/**
+ * HappyWan continua um job anterior dele mesmo pelo id. Nos outros casos (outro modelo, vídeo por link) o
+ * vídeo vai como entrada: a OpenRouter exige que previous_job_id seja do mesmo modelo.
+ */
+function continuesJob(m: VideoModelSpec, source?: AppNode): string | null {
+  if (source?.type !== 'generate' || !m.id.startsWith('alibaba/happywan')) return null
+  const d = source.data as GenData
+  return d.result && (d.result.modelId ?? d.modelId) === m.id ? d.result.jobId : null
+}
+
+/** Ligações que o modelo escolhido não aceita, e o que dá para fazer com cada uma. */
+export function misfits(nodeId: string): { id: string; to: 'refs' | null }[] {
+  const d = node(nodeId)?.data as GenData | undefined
+  if (!d) return []
+  const m = getModel(d.modelId)
+  const { edges } = useStore.getState()
+  return edges
+    .filter((e) => e.target === nodeId)
+    .flatMap((e) => {
+      const src = node(e.source)
+      const h = e.targetHandle
+      if (!src) return []
+      if ((h === 'first_frame' || h === 'last_frame') && !m.frameImages.includes(h)) return [{ id: e.id, to: (m.references.image ?? 0) > 0 ? ('refs' as const) : null }]
+      if (h === 'refs' && !(m.references[refKind(src)] ?? 0)) return [{ id: e.id, to: null }]
+      if (h === 'source' && !takesSource(m)) return [{ id: e.id, to: (m.references.video ?? 0) > 0 ? ('refs' as const) : null }]
+      return []
+    })
+}
+
+/** Passa para "Referências" o que couber e desliga o resto (dá para desfazer). */
+export function fixInputs(nodeId: string) {
+  const list = new Map(misfits(nodeId).map((x) => [x.id, x.to]))
+  if (!list.size) return
+  const st = useStore.getState()
+  st.mark()
+  const taken = new Set(st.edges.filter((e) => e.target === nodeId && e.targetHandle === 'refs').map((e) => e.source))
+  const edges = st.edges.flatMap((e) => {
+    if (!list.has(e.id)) return [e]
+    if (!list.get(e.id) || taken.has(e.source)) return []
+    taken.add(e.source)
+    return [{ ...e, targetHandle: 'refs' }]
+  })
+  useStore.setState({ edges })
+}
+
 /** Problemas que impedem a execução (mostrados no nó antes de rodar). */
 export function validate(nodeId: string): string[] {
   const n = node(nodeId)
@@ -125,8 +176,16 @@ export function validate(nodeId: string): string[] {
   const m = getModel(d.modelId)
   const inputs = gatherInputs(nodeId)
   const errs: string[] = []
+  if (m.missing)
+    return [
+      useStore.getState().syncedAt
+        ? `O modelo ${d.modelId} não está mais no catálogo da OpenRouter. Escolha outro.`
+        : `Ainda não carreguei os dados do modelo ${d.modelId}. Confira a internet ou escolha outro.`,
+    ]
   const prompt = buildPromptText(nodeId)
-  if (!prompt && !inputs.firstFrame) errs.push('Escreva um prompt ou conecte um nó de Texto.')
+  const requires = m.requires ?? []
+  const promptOptional = !!inputs.firstFrame || (requires.length > 0 && !requires.includes('text'))
+  if (!prompt && !promptOptional) errs.push('Escreva um prompt ou conecte um nó de Texto.')
   const asRef = (m.references.image ?? 0) > 0 ? ` Ligue a imagem em "Referências" e cite no prompt como ${citeRef(m, 'image', 1)}.` : ''
   if (inputs.firstFrame && !m.frameImages.includes('first_frame')) errs.push(`${m.name} não aceita primeiro quadro.${asRef}`)
   if (inputs.lastFrame && !m.frameImages.includes('last_frame')) errs.push(`${m.name} não aceita último quadro.${asRef}`)
@@ -137,11 +196,16 @@ export function validate(nodeId: string): string[] {
     if (counts[k] > max)
       errs.push(max === 0 ? `${m.name} não aceita referência de ${k === 'image' ? 'imagem' : k === 'video' ? 'vídeo' : 'áudio'}.` : `Máximo de ${max} referências de ${k === 'image' ? 'imagem' : k === 'video' ? 'vídeo' : 'áudio'}.`)
   }
-  const localVideo = inputs.refs.find((r) => r.type === 'video' && !/^https:/i.test((r.data as MediaData).mode === 'url' ? ((r.data as MediaData).url ?? '') : ''))
+  if (requires.includes('audio') && !counts.audio) errs.push(`${m.name} precisa de um áudio com a fala em "Referências".`)
+  // os avatares da HeyGen falam a partir de uma foto ou de um vídeo da pessoa
+  if (requires.includes('audio') && !counts.image && !counts.video) errs.push(`${m.name} precisa de uma foto${m.references.video ? ' ou vídeo' : ''} da pessoa em "Referências".`)
+  else if (requires.includes('image') && !counts.image && !inputs.firstFrame)
+    errs.push(m.frameImages.includes('first_frame') ? `${m.name} precisa de uma imagem em "Primeiro quadro".` : `${m.name} precisa de uma imagem em "Referências".`)
+  const localVideo = [...inputs.refs, ...(inputs.source ? [inputs.source] : [])].find(isLocalVideo)
   if (localVideo)
-    errs.push(`A OpenRouter só aceita vídeo de referência por link https. No nó "${localVideo.data.label ?? 'Vídeo'}", troque o arquivo do computador por um link.`)
-  if ((inputs.firstFrame || inputs.lastFrame) && inputs.refs.length && m.id.startsWith('alibaba/'))
-    errs.push(`${m.name} ignora as referências quando há primeiro ou último quadro. Desligue o quadro, ou ligue a imagem em "Referências" e escreva "Use Image 1 as the opening frame".`)
+    errs.push(`A OpenRouter só aceita vídeo de entrada por link https. No nó "${localVideo.data.label ?? 'Vídeo'}", troque o arquivo do computador por um link.`)
+  if ((inputs.firstFrame || inputs.lastFrame) && inputs.refs.length)
+    errs.push(`${m.name} ignora as referências quando há primeiro ou último quadro. Desligue o quadro, ou ligue a imagem em "Referências" e escreva "Use ${citeRef(m, 'image', 1)} as the opening frame".`)
   if (m.maxReferencesTotal && inputs.refs.length > m.maxReferencesTotal)
     errs.push(`Máximo de ${m.maxReferencesTotal} referências no total.`)
   if (m.maxInputVideoSeconds && counts.video > 0) {
@@ -149,10 +213,11 @@ export function validate(nodeId: string): string[] {
     if (sent.known > m.maxInputVideoSeconds)
       errs.push(`${m.name} aceita no máximo ${m.maxInputVideoSeconds}s de vídeo de referência por pedido (conectados: ${Math.round(sent.known)}s).`)
   }
-  if (d.params.task !== 'generate' && !inputs.source)
-    errs.push(`Para ${d.params.task === 'edit' ? 'editar' : 'estender'}, conecte um vídeo gerado na entrada "Vídeo base".`)
-  if (d.params.task !== 'generate' && !m.tasks.includes(d.params.task))
-    errs.push(`${m.name} não suporta ${d.params.task}.`)
+  if (usesSource(m, d) && !inputs.source)
+    errs.push(`Para ${m.upscale ? 'ampliar' : d.params.task === 'extend' ? 'estender' : 'editar'}, conecte um vídeo na entrada "Vídeo base".`)
+  if (!usesSource(m, d) && inputs.source && takesSource(m)) errs.push('Há um vídeo em "Vídeo base", mas o modo está em Gerar. Escolha Editar ou Estender, ou desligue o vídeo.')
+  if (inputs.source && !takesSource(m)) errs.push(`${m.name} não edita nem estende vídeos.`)
+  if (!m.tasks.includes(d.params.task)) errs.push(`${m.name} não suporta ${d.params.task === 'edit' ? 'editar' : d.params.task === 'extend' ? 'estender' : 'gerar do zero'}.`)
   if (d.params.extraJson?.trim()) {
     try {
       JSON.parse(d.params.extraJson)
@@ -169,14 +234,15 @@ export async function buildRequest(nodeId: string): Promise<VideoRequest> {
   const m = getModel(d.modelId)
   const p = d.params
   const inputs = gatherInputs(nodeId)
-  const b = durationBounds(m)
 
   const body: VideoRequest = { model: m.id }
   const prompt = buildPromptText(nodeId)
   if (prompt) body.prompt = prompt
-  body.duration = Math.min(b.max, Math.max(b.min, p.duration))
+  if (!m.lengthFrom) body.duration = nearestDuration(m, p.duration)
   if (p.resolution) body.resolution = p.resolution
   if (p.aspectRatio && !inputs.firstFrame) body.aspect_ratio = p.aspectRatio
+  if (m.upscale) body.upscale_factor = p.upscaleFactor
+  if (m.creativity?.length) body.creativity = p.creativity
   if (p.quality) body.quality = p.quality
   // modelos com áudio sempre ligado (Muse Video 2) recusam o campo generate_audio
   if (m.audioOutput && !m.audioAlways) body.generate_audio = p.generateAudio
@@ -199,11 +265,19 @@ export async function buildRequest(nodeId: string): Promise<VideoRequest> {
     body.input_references = await Promise.all(inputs.refs.map(async (r) => part(refKind(r), await mediaUrl(r))))
   }
 
-  if (p.task !== 'generate' && inputs.source?.type === 'generate') {
-    const src = (inputs.source.data as GenData).result
-    if (src?.jobId) {
-      body.previous_job_id = src.jobId
-      body.task = p.task
+  if (usesSource(m, d) && inputs.source) {
+    const previous = continuesJob(m, inputs.source)
+    if (previous) body.previous_job_id = previous
+    else body.input_references = [part('video', await mediaUrl(inputs.source)), ...(body.input_references ?? [])]
+    if (p.task !== 'generate') body.task = p.task
+    // a xAI devolve o vídeo com o formato do original e recusa estes campos
+    if (m.id.startsWith('x-ai/') && p.task !== 'generate') {
+      delete body.resolution
+      delete body.aspect_ratio
+      delete body.seed
+      delete body.generate_audio
+      if (p.task === 'edit') delete body.duration
+      else body.duration = Math.min(10, Math.max(2, body.duration ?? 6))
     }
   }
 
@@ -326,11 +400,11 @@ export function inputVideoSeconds(nodeId: string, m = getModel((node(nodeId)?.da
   if (!d) return { known: 0, total: 0 }
   const inputs = gatherInputs(nodeId)
   const videos = inputs.refs.filter((r) => refKind(r) === 'video')
-  if (d.params.task !== 'generate' && inputs.source && !videos.includes(inputs.source)) videos.push(inputs.source)
+  if (usesSource(m, d) && inputs.source && !videos.includes(inputs.source)) videos.push(inputs.source)
   let known = 0
   let unknown = 0
   for (const v of videos) {
-    const secs = v.type === 'generate' ? (v.data as GenData).params.duration : (v.data as MediaData).duration
+    const secs = mediaSeconds(v)
     if (secs && secs > 0) known += secs
     else unknown++
   }
@@ -339,13 +413,39 @@ export function inputVideoSeconds(nodeId: string, m = getModel((node(nodeId)?.da
   return { known, total: known + (unknown ? worst : 0) }
 }
 
+/** Duração de um nó de mídia ou de geração. undefined = ainda não lida. */
+function mediaSeconds(n: AppNode): number | undefined {
+  if (n.type !== 'generate') return (n.data as MediaData).duration
+  const d = n.data as GenData
+  return getModel(d.modelId).lengthFrom ? undefined : d.params.duration
+}
+
+/** Segundos que o nó vai gerar. null = depende de um áudio ou vídeo cuja duração ainda não se sabe. */
+export function outputSeconds(nodeId: string, m: VideoModelSpec): number | null {
+  const d = node(nodeId)!.data as GenData
+  const inputs = gatherInputs(nodeId)
+  if (m.lengthFrom === 'audio') {
+    const audios = inputs.refs.filter((r) => r.type === 'audio').map((r) => (r.data as MediaData).duration)
+    return audios.length && audios.every((s) => s) ? audios.reduce<number>((a, s) => a + s!, 0) : null
+  }
+  if (m.lengthFrom === 'video') return (inputs.source && mediaSeconds(inputs.source)) || null
+  const own = nearestDuration(m, d.params.duration)
+  if (!m.id.startsWith('x-ai/') || d.params.task === 'generate') return own
+  // na xAI, editar mantém a duração do original e estender devolve o original mais o trecho novo
+  const base = inputs.source && mediaSeconds(inputs.source)
+  if (!base) return null
+  return d.params.task === 'edit' ? base : base + own
+}
+
 export function estimateNode(nodeId: string): number | null {
   const d = node(nodeId)?.data as GenData | undefined
   if (!d) return null
   const m = getModel(d.modelId)
-  const b = durationBounds(m)
-  const seconds = Math.min(b.max, Math.max(b.min, d.params.duration))
-  return estimateCost(m, d.params.resolution, seconds, inputVideoSeconds(nodeId, m).total)
+  const seconds = outputSeconds(nodeId, m)
+  if (seconds == null) return null
+  const inputs = gatherInputs(nodeId)
+  const images = inputs.refs.filter((r) => r.type === 'image').length + (inputs.firstFrame ? 1 : 0) + (inputs.lastFrame ? 1 : 0)
+  return estimateCost(m, d.params.resolution, seconds, inputVideoSeconds(nodeId, m).total, { audio: d.params.generateAudio, references: inputs.refs.length > 0, images })
 }
 
 /** Retoma o acompanhamento de um job já enviado (não cria um novo, não cobra de novo). */
@@ -410,7 +510,11 @@ export async function requestRun(ids: string[]) {
   const notes: string[] = []
   if (plan.length > ids.length) notes.push('Inclui nós anteriores que ainda não têm vídeo (eles alimentam o que você pediu).')
   if (plan.some((id) => (node(id)?.data as GenData | undefined)?.result)) notes.push('Alguns nós já têm vídeo: gerar de novo cobra outra vez.')
-  if (unknown) notes.push('Preço desconhecido para algum modelo; o total pode ser maior.')
+  if (unknown) notes.push('Não dá para calcular o preço de algum vídeo; o total pode ser maior.')
+  const planned = plan.map((id) => ({ m: getModel((node(id)!.data as GenData).modelId), refs: gatherInputs(id).refs }))
+  if (planned.some(({ m }) => m.priceApprox)) notes.push('A OpenRouter cobra algum destes modelos por tokens: o valor é aproximado, com 10% de folga.')
+  const unsure = planned.find(({ m, refs }) => m.refsUnconfirmed && refs.some((r) => r.type === 'image'))
+  if (unsure) notes.push(`A OpenRouter não confirma que ${unsure.m.name} usa imagens de referência. Ele pode ignorar as suas.`)
 
   const ok = await st.ask({
     title: plan.length > 1 ? `Gerar ${plan.length} vídeos?` : 'Gerar este vídeo?',
@@ -419,7 +523,7 @@ export async function requestRun(ids: string[]) {
       const m = getModel(d.modelId)
       return {
         label: d.label || 'Gerar vídeo',
-        detail: `${m.name} · ${d.params.duration}s · ${d.params.resolution ?? ''}${d.params.task !== 'generate' ? ` · ${d.params.task === 'extend' ? 'estender' : 'editar'}` : ''}`,
+        detail: `${[m.name, m.lengthFrom ? '' : `${d.params.duration}s`, d.params.resolution].filter(Boolean).join(' · ')}${d.params.task !== 'generate' ? ` · ${d.params.task === 'extend' ? 'estender' : 'editar'}` : ''}`,
         cost: costs[i] == null ? '?' : formatUsd(costs[i]),
       }
     }),
@@ -481,7 +585,7 @@ async function followLoop(nodeId: string, jobId: string, token: number) {
       const mediaId = await putMedia(blob, `${jobId}.mp4`)
       const d = node(nodeId)?.data as GenData | undefined
       const signedUrl = job.urls?.[0]
-      const result = { mediaId, jobId, signedUrl, expiresAt: job.expires_at }
+      const result = { mediaId, jobId, modelId: meta.modelId, signedUrl, expiresAt: job.expires_at }
       const cost = job.usage?.cost
       void settleSpend(jobId, cost)
       if (d) {

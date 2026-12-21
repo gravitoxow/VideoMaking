@@ -21,6 +21,8 @@ export interface VideoRequest {
   generate_audio?: boolean
   frame_images?: (ContentPart & { frame_type: 'first_frame' | 'last_frame' })[]
   input_references?: ContentPart[]
+  upscale_factor?: number
+  creativity?: number
   previous_job_id?: string
   task?: 'generate' | 'edit' | 'extend'
   provider?: Record<string, unknown>
@@ -59,10 +61,8 @@ export class OpenRouterClient {
   }
 
   private headers(json = true): HeadersInit {
-    const h: Record<string, string> = {
-      Authorization: `Bearer ${this.apiKey}`,
-      'X-Title': 'VideoMaking',
-    }
+    const h: Record<string, string> = { 'X-Title': 'VideoMaking' }
+    if (this.apiKey) h.Authorization = `Bearer ${this.apiKey}`
     if (json) h['Content-Type'] = 'application/json'
     return h
   }

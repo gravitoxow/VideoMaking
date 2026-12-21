@@ -1,5 +1,6 @@
 // Catálogo de modelos de vídeo da OpenRouter (GET /api/v1/videos/models) com preço, limites e selos.
 import { HAPPYWAN, MODEL_FACTS, config, estimateCost as builtinCost } from '../lib/core.mjs'
+import { cleanDurations, outputFlags, parsePricing } from '../lib/videoCatalog.mjs'
 
 const RES = ['480p', '720p', '1080p', '2k', '4k']
 const FAMILIES = /happywan|wan|muse|veo|sora|kling|seedance|hailuo|minimax|runway|gen-?\d|luma|ray|vidu|pika|hunyuan|ltx|pixverse|cogvideo|mochi|grok/i
@@ -14,65 +15,14 @@ export function cleanText(t) {
     .trim()
 }
 
-// Pixels por resolução (16:9) para converter preço por token em preço por segundo.
-const PIXELS = { '360p': 640 * 360, '480p': 854 * 480, '720p': 1280 * 720, '768p': 1365 * 768, '1080p': 1920 * 1080, '2k': 2560 * 1440, '4k': 3840 * 2160 }
-const TOKEN_FPS = 24 // fórmula de tokens do Seedance: largura x altura x fps x segundos / 1024
-const TOKEN_MARGIN = 1.1 // folga de segurança: é estimativa, a cobrança real vem da API
-const RES_RE = /(?:^|_)(\d{3,4}p|[1-4]k)(?:_|$)/
-const SKIP_RE = /input_video|video_input|video_continuation|per_image|input_image|reference_image|reference_input|minimum|megapixel|per_generation|upscale|per_video(?!_output)/
-
-/**
- * Converte o "pricing_skus" da OpenRouter em US$ por segundo, por resolução (chaves em minúsculas, '*' = qualquer).
- * Formatos conhecidos: "duration_seconds[_audio][_res]" (US$/s), "video_output_seconds[_res]" (US$/s, Muse),
- * "cents_per_[video_]second[_output][_res]" (centavos/s) e "video_tokens[_res]" (US$ por token → convertido com a
- * fórmula de tokens, marcado como estimado). "input_video_seconds[_res]" / "video_input_seconds" (vídeo enviado
- * para editar/estender/referência) vão para "input".
- * Quando há variantes (com/sem áudio, qualidade low/high, referência) usa a MAIS CARA, para nunca subestimar.
- * Formato desconhecido ou fora do plausível = sem preço (o Estúdio não gera e mostra o preço bruto).
- */
-export function parsePricing(skus, resolutions = []) {
-  const price = {}
-  const input = {}
-  const raw = {}
-  let approx = false
-  const put = (res, val) => {
-    if (!Number.isFinite(val) || val < 0.005 || val > 5) return // fora do plausível por segundo
-    if (price[res] == null || val > price[res]) price[res] = val
-  }
-  const tokens = {}
-  for (const [k, v] of Object.entries(skus ?? {})) {
-    const key = k.toLowerCase()
-    const n = parseFloat(String(v))
-    raw[k] = String(v)
-    if (!Number.isFinite(n) || n <= 0) continue
-    const res = key.match(RES_RE)?.[1] ?? '*'
-    if (/^(input_video|video_input)_seconds/.test(key)) {
-      if (n >= 0.005 && n <= 5 && (input[res] == null || n > input[res])) input[res] = n
-      continue
-    }
-    if (SKIP_RE.test(key)) continue
-    if (/^cents_per_(video_)?(output_)?second|^cents_per_second/.test(key) || /cents_per_(video_)?(output_)?second/.test(key)) put(res, n / 100)
-    else if (/duration_seconds|per_second|output_seconds/.test(key) && !key.includes('cents')) put(res, n)
-    else if (/^video_tokens(_(\d{3,4}p|[1-4]k))?$/.test(key)) tokens[res] = n
-  }
-  if (!Object.keys(price).length && Object.keys(tokens).length) {
-    const list = [...new Set([...resolutions.map((r) => String(r).toLowerCase()), ...Object.keys(tokens).filter((r) => r !== '*')])]
-    for (const r of list) {
-      const per = tokens[r] ?? tokens['*']
-      if (per == null || !PIXELS[r]) continue
-      put(r, per * ((PIXELS[r] * TOKEN_FPS) / 1024) * TOKEN_MARGIN)
-      approx = true
-    }
-  }
-  return { price, input, approx, raw: Object.keys(price).length ? null : raw }
-}
+export { parsePricing }
 
 export function specFromApi(raw) {
   const out = (raw.output_modalities ?? []).find((o) => o?.type === 'video')?.supported_parameters ?? {}
   const inputs = raw.input_modalities ?? []
-  const durList = (raw.supported_durations ?? (out.duration?.type === 'enum' ? out.duration.values : undefined))?.filter((d) => d > 0)
+  const durList = cleanDurations(raw.supported_durations ?? (out.duration?.type === 'enum' ? out.duration.values : undefined))
   const durations = durList?.length
-    ? { min: Math.min(...durList), max: Math.max(...durList), list: [...durList].sort((a, b) => a - b) }
+    ? { min: Math.min(...durList), max: Math.max(...durList), list: durList }
     : out.duration?.min != null
       ? { min: out.duration.min, max: out.duration.max }
       : { min: 1, max: 10 }
@@ -88,7 +38,10 @@ export function specFromApi(raw) {
   else if (roles && roles.every((r) => r === 'first_frame' || r === 'last_frame')) refImages = 0
   else if (imgEntry.max_count ?? imgEntry.max) refImages = imgEntry.max_count ?? imgEntry.max
   const known = builtin().find((b) => b.id === raw.id) // fatos já conhecidos/testados têm prioridade
-  const { price, input, approx, raw: priceRaw } = parsePricing(raw.pricing_skus, resolutions)
+  const { price, reference, input, approx, raw: priceRaw } = parsePricing(raw.pricing_skus, resolutions)
+  // o Estúdio quase sempre envia referências: vale o maior dos dois preços
+  for (const [r, v] of Object.entries(reference)) price[r] = Math.max(price[r] ?? 0, v)
+  const flags = outputFlags(raw)
   return {
     id: raw.id,
     name: String(raw.name ?? raw.id).replace(/^[^:]+:\s*/, ''),
@@ -101,9 +54,9 @@ export function specFromApi(raw) {
     frames: known?.frames ?? frames,
     refImages: known?.refImages ?? refImages,
     refAudios: known?.refAudios ?? (audEntry ? (audEntry.max_count ?? audEntry.max ?? 1) : 0),
-    audio: !!(raw.generate_audio ?? out.generate_audio),
-    audioAlways: known?.audioAlways ?? false,
-    seed: known?.seed ?? raw.seed !== false,
+    audio: flags.audio,
+    audioAlways: known?.audioAlways || flags.audioAlways,
+    seed: known?.seed ?? flags.seed,
     citation: known?.citation ?? 'plain',
     price: Object.keys(price).length ? price : known?.price ?? {},
     inputPrice: Object.keys(input).length ? input : known?.inputPrice ?? {},

@@ -31,6 +31,9 @@ export interface GenParams {
   lockSeed: boolean
   generateAudio: boolean
   task: VideoTask
+  /** Modelos de ampliação de vídeo */
+  upscaleFactor?: number
+  creativity?: number
   /** JSON livre enviado em provider.options (parâmetros extras do provedor). */
   extraJson?: string
 }
@@ -53,6 +56,8 @@ export interface GenRun {
 export interface GenResult {
   mediaId: string
   jobId: string
+  /** modelo que gerou (o nó pode ter trocado depois) */
+  modelId?: string
   signedUrl?: string
   expiresAt?: number
 }
@@ -112,12 +117,12 @@ export function outputKind(nodeType: string | undefined): DataKind | null {
 }
 
 /** Entradas do nó de geração. */
-export const GEN_INPUTS: Record<string, { accepts: DataKind[]; multiple: boolean; onlyFromGenerate?: boolean }> = {
+export const GEN_INPUTS: Record<string, { accepts: DataKind[]; multiple: boolean }> = {
   prompt: { accepts: ['text'], multiple: true },
   first_frame: { accepts: ['image'], multiple: false },
   last_frame: { accepts: ['image'], multiple: false },
   refs: { accepts: ['image', 'video', 'audio'], multiple: true },
-  source: { accepts: ['video'], multiple: false, onlyFromGenerate: true },
+  source: { accepts: ['video'], multiple: false },
 }
 
 export const KIND_COLOR: Record<DataKind, string> = {

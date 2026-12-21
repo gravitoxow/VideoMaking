@@ -31,7 +31,7 @@ interface Props {
 export function NodeShell({ id, icon, title, accent, selected, label, width = 280, collapsed, status, children, className }: Props) {
   const updateData = useStore((s) => s.updateData)
   const removeNode = useStore((s) => s.removeNode)
-  const duplicateNode = useStore((s) => s.duplicateNode)
+  const duplicateNodes = useStore((s) => s.duplicateNodes)
   return (
     <div
       className={`vm-node ${selected ? 'is-selected' : ''} ${collapsed ? 'is-collapsed' : ''} ${className ?? ''}`}
@@ -58,7 +58,7 @@ export function NodeShell({ id, icon, title, accent, selected, label, width = 28
         />
         {status}
         <div className="vm-node__actions">
-          <button className="icon-btn nodrag" title="Duplicar (Ctrl+D)" aria-label="Duplicar nó" onClick={() => duplicateNode(id)}>
+          <button className="icon-btn nodrag" title="Duplicar com as ligações (Ctrl+D)" aria-label="Duplicar nó" onClick={() => duplicateNodes([id])}>
             <Copy size={13} />
           </button>
           <button className="icon-btn nodrag danger" title="Excluir" aria-label="Excluir nó" onClick={() => removeNode(id)}>
