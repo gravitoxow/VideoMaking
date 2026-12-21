@@ -87,7 +87,7 @@ const PRESET = {
 export function filmFilter(w, h, { mono = false } = {}) {
   const k = Math.min(w, h) / 1080
   const even = (x) => Math.max(2, Math.round(x / 2) * 2)
-  const glow = mono ? 'rr=0.15:gg=0.15:bb=0.15' : 'rr=0.26:gg=0.13:bb=0.07'
+  const glow = mono ? 'rr=0.15:gg=0.15:bb=0.15' : 'rr=0.21:gg=0.15:bb=0.08'
   // pretos um pouco abertos, sombras mais fundas e branco que não estoura
   const tone = "lutyuv=y='clip(16+(val-16)*0.936+4.8-5.4*sin(PI*clip((val-16)/219\\,0\\,1))*lt(val\\,126)\\,16\\,235)'"
   return [
