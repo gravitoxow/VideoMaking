@@ -223,7 +223,7 @@ export function StaleNotice({ p, which }: { p: Project; which: 'bible' | 'shots'
 }
 
 export const usd = (n: number | null | undefined) =>
-  n == null ? '—' : 'US$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: n !== 0 && Math.abs(n) < 0.01 ? 8 : 4 })
+  n == null ? '—' : 'US$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(n) >= 1 || n === 0 ? 2 : Math.abs(n) < 0.01 ? 8 : 4 })
 
 export function StageFooter({
   stage,
@@ -239,6 +239,8 @@ export function StageFooter({
   next: string
 }) {
   const step = useStudio((s) => s.stage)
+  // na produção completa o botão principal é o Continuar do painel
+  const producing = useStudio((s) => !!s.project?.production && !s.project.production.finishedAt)
   const previous = STAGES[STAGES.findIndex((s) => s.id === step) - 1]
   return (
     <div className="st-footer">
@@ -248,7 +250,7 @@ export function StageFooter({
         </button>
       )}
       <span>{stage}</span>
-      <button className="btn btn--primary" onClick={onApprove} disabled={disabled}>
+      <button className={'btn' + (producing ? '' : ' btn--primary')} onClick={onApprove} disabled={disabled}>
         {label ?? `Aprovar e ir para ${next}`} <ArrowRight size={15} />
       </button>
     </div>

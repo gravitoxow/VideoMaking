@@ -14,11 +14,13 @@ import {
   Trash2,
   Upload,
   UserRound,
+  Wand2,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { call, fileUrl, readFileAsDataUrl, useStudio, type Project, type Ref, type Stage } from './api'
+import { call, fileUrl, readFileAsDataUrl, useStudio, type Project, type Ref, type ScriptScore, type Stage, type Story } from './api'
+import { VoiceBox } from './SoundStage'
 import { flushEdits, Field, Notice, Spin, StageFooter, StaleNotice, TextField, useApi } from './ui'
 import './writing.css'
 
@@ -99,7 +101,79 @@ function DocumentField({
   )
 }
 
-export function IdeaStage({ p }: { p: Project }) {
+const storyFields: [keyof Omit<Story, 'beats'>, string, string][] = [
+  ['protagonist', 'Protagonista', 'Quem é e o que o torna específico'],
+  ['want', 'O que quer', 'Um objetivo visível'],
+  ['flaw', 'Falha ou necessidade', 'O que precisa enfrentar em si'],
+  ['obstacle', 'Obstáculo', 'O que impede'],
+  ['stakes', 'O que perde se falhar', ''],
+  ['turn', 'Virada', 'O que muda tudo no meio'],
+  ['climax', 'Clímax', 'A escolha difícil'],
+  ['ending', 'Final', 'Consequência da escolha'],
+  ['finalImage', 'Imagem final', 'O último quadro do filme'],
+  ['theme', 'Tema', ''],
+  ['motif', 'Elemento que volta', 'Objeto ou gesto que muda de sentido'],
+]
+
+function StoryCard({ p }: { p: Project }) {
+  const { busy, run } = useApi()
+  const story = p.story
+  const save = (patch: Partial<Story>) => run('Salvando', 'PUT', '/fields', { story: patch })
+  if (!story) return null
+  const beats = (next: Story['beats']) => save({ beats: next })
+  const seconds = story.beats.reduce((a, b) => a + b.seconds, 0)
+  return (
+    <section className="st-card">
+      <div className="section-line">
+        <h3>
+          <BookOpen size={16} /> Estrutura da história
+        </h3>
+        <small>O roteiro e os planos seguem isto</small>
+      </div>
+      <div className="st-grid">
+        {storyFields.map(([key, label, hint]) => (
+          <Field key={key} label={label}>
+            <TextField area rows={2} value={story[key] ?? ''} placeholder={hint} onSave={(v) => save({ [key]: v })} />
+          </Field>
+        ))}
+      </div>
+      <div className="st-field">
+        <span>
+          Batidas · {seconds}s de {p.idea.targetSeconds}s
+        </span>
+        <div className="beats">
+          {story.beats.map((b, i) => (
+            <div className="beat" key={i + b.what}>
+              {i + 1}
+              <TextField value={b.what} onSave={(what) => beats(story.beats.map((x, k) => (k === i ? { ...x, what } : x)))} />
+              <input
+                type="number"
+                min={1}
+                max={300}
+                aria-label={'Segundos da batida ' + (i + 1)}
+                defaultValue={b.seconds}
+                onBlur={(e) => {
+                  const n = Number(e.target.value)
+                  if (n > 0 && n !== b.seconds) void beats(story.beats.map((x, k) => (k === i ? { ...x, seconds: n } : x)))
+                }}
+              />
+              <button className="icon-btn" aria-label={'Remover batida ' + (i + 1)} disabled={!!busy} onClick={() => beats(story.beats.filter((_, k) => k !== i))}>
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+        {story.beats.length < 12 && (
+          <button className="btn btn--sm btn--ghost" disabled={!!busy} onClick={() => beats([...story.beats, { what: 'Nova batida', seconds: 5 }])}>
+            <Plus size={13} /> Adicionar batida
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export function IdeaStage({ p, produce }: { p: Project; produce: () => void }) {
   const { busy, run, act } = useApi()
   const [ideas, setIdeas] = useState<{ title: string; logline: string; why: string }[]>([])
   const [seed, setSeed] = useState('')
@@ -155,11 +229,33 @@ export function IdeaStage({ p }: { p: Project }) {
             </select>
           </Field>
         </div>
+        <label className="st-check">
+          <input type="checkbox" checked={!!p.idea.voiceover} onChange={(e) => save({ voiceover: e.target.checked })} /> O filme tem um narrador em off
+        </label>
       </section>
+      {!p.production && !p.outputs.film && (
+        <section className="st-card produce-offer">
+          <div>
+            <h3>
+              <Wand2 size={16} /> Produzir curta completo
+            </h3>
+            <p>O Estúdio faz todas as etapas, da história ao filme com trilha, capa e trailer. Você aprova o valor uma vez e revê os planos antes dos vídeos.</p>
+          </div>
+          <button
+            className="btn btn--primary"
+            disabled={!!busy || !draft.trim()}
+            onClick={async () => {
+              if (await flushEdits(p.id)) produce()
+            }}
+          >
+            Ver preço e produzir <ArrowRight size={15} />
+          </button>
+        </section>
+      )}
       <section className="st-card director-kit">
         <div className="section-line">
           <h3>
-            <Sparkles size={16} /> Assistência do Diretor
+            <Sparkles size={16} /> Etapa por etapa com o Diretor
           </h3>
           <small>Opcional · usa créditos</small>
         </div>
@@ -218,7 +314,7 @@ export function IdeaStage({ p }: { p: Project }) {
             {p.idea.premise && <p>{p.idea.premise}</p>}
           </div>
         ) : (
-          <p className="stage-note">Desenvolver cria um título e uma sinopse. Você também pode ir direto para o roteiro.</p>
+          <p className="stage-note">Desenvolver cria o título, a sinopse e a estrutura da história: objetivo, obstáculo, virada e final. Você também pode ir direto para o roteiro.</p>
         )}
         {!!p.idea.suggestedSeconds && p.idea.suggestedSeconds !== seconds && (
           <Notice>
@@ -236,6 +332,7 @@ export function IdeaStage({ p }: { p: Project }) {
           </Notice>
         ))}
       </section>
+      <StoryCard p={p} />
       <StageFooter
         stage={draft.trim() ? 'A aprovação não gasta créditos.' : 'Escreva a ideia para continuar.'}
         next="Roteiro"
@@ -246,6 +343,66 @@ export function IdeaStage({ p }: { p: Project }) {
   )
 }
 
+const scoreLabels: [keyof ScriptScore['scores'], string][] = [
+  ['hook', 'Abertura'],
+  ['conflict', 'Conflito'],
+  ['turn', 'Virada'],
+  ['ending', 'Final'],
+  ['dialogue', 'Diálogos'],
+  ['feasibility', 'Filmável em IA'],
+]
+
+/** Notas do Diretor para o roteiro, com o que funciona e o que corrigir. */
+function ScoreCard({ score, rewrite, busy }: { score: ScriptScore; rewrite: () => void; busy: boolean }) {
+  return (
+    <section className="st-card" aria-label="Notas do roteiro">
+      <div className="st-banner">
+        <h3>Nota do roteiro · {score.average.toLocaleString('pt-BR')}</h3>
+        {score.outdated && <small>O texto mudou depois desta nota</small>}
+        {score.mustFix.length > 0 && !score.outdated && (
+          <button className="btn btn--sm btn--soft" disabled={busy} onClick={rewrite}>
+            <RefreshCw size={13} /> Reescrever com essas notas
+          </button>
+        )}
+      </div>
+      {score.verdict && <p className="st-sub">{score.verdict}</p>}
+      <div className="script-score">
+        <dl>
+          {scoreLabels.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <meter min={0} max={10} low={6} high={7.5} optimum={10} value={score.scores[key]} aria-label={label} />
+              <dd>{score.scores[key].toLocaleString('pt-BR')}</dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          {score.mustFix.length > 0 && (
+            <>
+              <h4>Corrigir</h4>
+              <ul>
+                {score.mustFix.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {score.strengths.length > 0 && (
+            <>
+              <h4>Funciona</h4>
+              <ul>
+                {score.strengths.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function ScriptStage({ p }: { p: Project }) {
   const { busy, run } = useApi()
   const dialog = useStore((s) => s.dialog)
@@ -253,7 +410,7 @@ export function ScriptStage({ p }: { p: Project }) {
   const [text, setText] = useState(p.script)
   const [undo, setUndo] = useState<string>()
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
-  async function generate() {
+  async function generate(notes = '') {
     if (
       words &&
       !(await dialog({
@@ -263,7 +420,7 @@ export function ScriptStage({ p }: { p: Project }) {
       }))
     )
       return
-    const feedback = fb.trim() || (words ? 'Aprimore o roteiro mantendo a história.' : '')
+    const feedback = notes || fb.trim() || (words ? 'Aprimore o roteiro mantendo a história.' : '')
     if (await run('Diretor escrevendo', 'POST', '/director/script', { feedback })) {
       setUndo(text)
       setFb('')
@@ -272,14 +429,14 @@ export function ScriptStage({ p }: { p: Project }) {
   return (
     <div className="st-stack">
       <div className="writing-tools">
-        <button className="btn btn--soft" disabled={!!busy || !p.idea.text.trim()} onClick={generate}>
+        <button className="btn btn--soft" disabled={!!busy || !p.idea.text.trim()} onClick={() => generate()}>
           <Spin on={busy === 'Diretor escrevendo'} />
           <Sparkles size={15} />
           {words ? 'Reescrever com o Diretor' : 'Gerar roteiro com o Diretor'}
         </button>
         <button className="btn" disabled={!!busy || !words} onClick={() => run('Diretor revisando', 'POST', '/director/scriptReview')}>
           <Spin on={busy === 'Diretor revisando'} />
-          Pedir revisão
+          Dar nota ao roteiro
         </button>
         <small>Consultas usam créditos</small>
       </div>
@@ -330,7 +487,14 @@ export function ScriptStage({ p }: { p: Project }) {
       <Field label="Notas para o Diretor" hint="O Diretor usa estas instruções ao gerar ou reescrever o roteiro.">
         <input value={fb} onChange={(e) => setFb(e.target.value)} placeholder="Ex.: menos diálogos e um final em aberto" />
       </Field>
-      {p.scriptReview && (
+      {p.scriptScore && (
+        <ScoreCard
+          score={p.scriptScore}
+          busy={!!busy}
+          rewrite={() => generate('Mantenha o que funciona e corrija:\n- ' + p.scriptScore!.mustFix.join('\n- '))}
+        />
+      )}
+      {p.scriptReview && !p.scriptScore && (
         <div className="st-card">
           <h3>Revisão do Diretor</h3>
           <pre className="st-pre">{p.scriptReview}</pre>
@@ -402,6 +566,7 @@ function RefCard({ p, r }: { p: Project; r: Ref }) {
       <Field label="Prompt da imagem · inglês">
         <TextField area rows={3} value={r.imagePrompt} onSave={(imagePrompt) => put({ imagePrompt })} />
       </Field>
+      {r.kind === 'character' && <VoiceBox p={p} r={r} />}
       {r.kind === 'character' && (
         <div className="st-base">
           {r.baseImage ? <img src={fileUrl(p, r.baseImage, 1)} alt="Foto base" /> : <UserRound size={18} />}

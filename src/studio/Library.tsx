@@ -16,6 +16,7 @@ import {
   Settings2,
   Smartphone,
   Trash2,
+  Wand2,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -53,6 +54,7 @@ const starts = [
   },
 ]
 const fresh = { title: '', text: '', tone: '', targetSeconds: 30 }
+const tones = ['Suspense', 'Drama', 'Ficção científica', 'Terror', 'Comédia', 'Aventura', 'Romance', 'Fantasia', 'Animação', 'Documental']
 const filters = [
   ['recent', 'Todos os projetos', FolderOpen],
   ['progress', 'Em produção', Clock3],
@@ -100,6 +102,7 @@ export function Library({
   const [chosen, choose] = useState<number | null>(null)
   const [draft, write] = useState(fresh)
   const [aspect, setAspect] = useState('16:9')
+  const [voiceover, setVoiceover] = useState(false)
   const [working, setWorking] = useState(false)
   const title = useRef<HTMLInputElement>(null)
   const toast = useStore((s) => s.toast)
@@ -136,7 +139,7 @@ export function Library({
       title.current?.select()
     })
   }
-  async function visit(id?: string) {
+  async function visit(id?: string, produce = false) {
     if (working) return
     setWorking(true)
     try {
@@ -144,8 +147,9 @@ export function Library({
         ? await call('GET', '/projects/' + id)
         : await call('POST', '/projects', {
             title: draft.title.trim() || 'Novo curta',
-            idea: { text: draft.text.trim(), tone: draft.tone, aspect, targetSeconds: draft.targetSeconds },
+            idea: { text: draft.text.trim(), tone: draft.tone, aspect, voiceover, targetSeconds: draft.targetSeconds },
           })
+      if (produce) useStudio.setState({ offer: true })
       await useStudio.getState().open(project.id, project)
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Não foi possível abrir o projeto.', 'error')
@@ -236,7 +240,7 @@ export function Library({
             >
               <div className="composer-head">
                 <FilePlus2 size={18} /> Novo curta
-                <span className="muted">Criação local · sem cobrança</span>
+                <span className="muted">Criar não gasta créditos</span>
                 {projects.length > 0 && (
                   <button className="icon-btn" type="button" aria-label="Fechar criação" onClick={() => setCompose(false)}>
                     <X size={16} />
@@ -257,14 +261,14 @@ export function Library({
                   </label>
                   <label className="st-field">
                     <span>
-                      Ideia inicial <em>Opcional</em>
+                      Sua ideia <em>uma frase já basta</em>
                     </span>
                     <textarea
                       rows={3}
                       maxLength={8000}
                       value={draft.text}
                       onChange={(e) => write({ ...draft, text: e.target.value })}
-                      placeholder="Quem está em cena? O que acontece?"
+                      placeholder="Quem é o personagem, o que ele quer e o que atrapalha?"
                     />
                   </label>
                 </div>
@@ -290,10 +294,32 @@ export function Library({
                       ))}
                     </select>
                   </label>
-                  <button className="btn btn--primary" disabled={working}>
-                    <Spin on={working} /> Criar projeto <ArrowRight size={16} />
-                  </button>
+                  <label className="st-field">
+                    <span>Gênero ou tom</span>
+                    <input list="vm-tones" maxLength={120} value={draft.tone} placeholder="Livre" onChange={(e) => write({ ...draft, tone: e.target.value })} />
+                    <datalist id="vm-tones">
+                      {tones.map((t) => (
+                        <option key={t} value={t} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <label className="st-check">
+                    <input type="checkbox" checked={voiceover} onChange={(e) => setVoiceover(e.target.checked)} /> Com narrador
+                  </label>
                 </div>
+              </div>
+              <div className="composer-foot">
+                <small>
+                  {draft.text.trim()
+                    ? 'Você vê o preço e aprova o limite antes de qualquer gasto.'
+                    : 'Escreva a ideia para o Estúdio produzir por você, ou crie um projeto vazio.'}
+                </small>
+                <button type="submit" className="btn" disabled={working}>
+                  <Spin on={working} /> Criar projeto <ArrowRight size={16} />
+                </button>
+                <button type="button" className="btn btn--primary" disabled={working || !draft.text.trim()} onClick={() => visit(undefined, true)}>
+                  <Wand2 size={16} /> Produzir curta completo
+                </button>
               </div>
             </form>
           )}

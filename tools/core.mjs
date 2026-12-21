@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, extname, join, resolve } from 'node:path'
 import { APP_ROOT, ENV_PATH, OUTPUTS_DIR } from './paths.mjs'
 import { readEnvFile, writeEnvValue } from './env.mjs'
-import { commitReservation, markReservationUncertain, recentDuplicate, recordSpend, releaseReservation, requestHash, reserve, settleSpend } from './spend.mjs'
+import { commitReservation, markReservationUncertain, recentDuplicate, releaseReservation, requestHash, reserve, settleSpend } from './spend.mjs'
 
 export const ROOT = APP_ROOT
 export const OUTPUTS = OUTPUTS_DIR
@@ -48,19 +48,74 @@ async function api(path, init = {}) {
     },
   })
   if (!res.ok) {
-    const txt = await res.text().catch(() => '')
-    let msg = txt
-    try {
-      const j = JSON.parse(txt)
-      msg = j?.error?.message ?? j?.message ?? txt
-    } catch {
-      /* texto */
-    }
-    const err = new Error(`OpenRouter ${res.status}: ${String(msg).slice(0, 500)}`)
-    err.status = res.status
-    throw err
+    throw await apiError(res)
   }
   return res
+}
+
+/**
+ * Transforma uma resposta de erro da OpenRouter em um Error com .status e texto que diz o que fazer.
+ * O 402 tem três causas diferentes (error.metadata.limit_source) e cada uma pede uma ação diferente.
+ */
+export async function apiError(res, where = 'OpenRouter') {
+  const txt = await res.text().catch(() => '')
+  let msg = txt
+  let meta = {}
+  try {
+    const j = JSON.parse(txt)
+    msg = j?.error?.message ?? j?.message ?? txt
+    meta = j?.error?.metadata ?? {}
+  } catch {
+    /* texto */
+  }
+  const wait = Number(res.headers?.get?.('retry-after')) || 0
+  const err = new Error(paymentHint(res.status, meta.limit_source, wait) ?? `${where} ${res.status}: ${String(msg).slice(0, 500)}`)
+  err.status = res.status
+  err.limitSource = meta.limit_source ?? null
+  return err
+}
+
+export function paymentHint(status, source, wait = 0) {
+  if (status !== 402) return null
+  if (source === 'openrouter_in_flight_budget')
+    return `A OpenRouter segurou este pedido (402) porque os pedidos em andamento já reservam o seu saldo. Espere ${wait ? `${wait} s` : 'os vídeos atuais terminarem'} e tente de novo. Nada foi cobrado.`
+  if (source === 'openrouter_key_limit') return 'O limite de gasto desta chave da OpenRouter acabou (402). Aumente o limite em openrouter.ai/settings/keys. Nada foi cobrado.'
+  return 'Saldo insuficiente na OpenRouter para este pedido (402). Ela exige uma folga acima do preço do vídeo. Adicione créditos em openrouter.ai/settings/credits ou diminua a duração/resolução. Nada foi cobrado.'
+}
+
+let balanceCache = { at: 0, value: null }
+/**
+ * Quanto resta na OpenRouter, em US$. Consulta grátis, com cache de 60 s.
+ * /credits só responde a chaves de administração; as comuns informam apenas o limite da própria chave (/key).
+ * { usd: null } = a OpenRouter não informa (nunca inventamos um saldo).
+ */
+export async function getBalance(force = false) {
+  if (!force && balanceCache.value && Date.now() - balanceCache.at < 60_000) return balanceCache.value
+  const c = config()
+  let value = { usd: null, source: 'unknown' }
+  if (c.apiKey) {
+    const read = async (path) => {
+      const res = await fetch(`${c.baseUrl}${path}`, { headers: { Authorization: `Bearer ${c.apiKey}` }, signal: AbortSignal.timeout(6000) })
+      return res.ok ? (await res.json())?.data : null
+    }
+    const credits = await read('/credits').catch(() => null)
+    if (Number.isFinite(credits?.total_credits) && Number.isFinite(credits?.total_usage)) value = { usd: credits.total_credits - credits.total_usage, source: 'credits' }
+    else {
+      const key = await read('/key').catch(() => null)
+      if (Number.isFinite(key?.limit_remaining)) value = { usd: key.limit_remaining, source: 'key' }
+    }
+  }
+  if (value.usd != null) value.usd = Math.round(value.usd * 100) / 100
+  balanceCache = { at: Date.now(), value }
+  return value
+}
+
+/** Recusa antes de enviar quando o saldo conhecido não cobre o pedido. Saldo desconhecido não bloqueia. */
+export async function assertBalance(usd) {
+  if (!(usd > 0)) return
+  const b = await getBalance()
+  if (b.usd != null && b.usd < usd)
+    throw new Error(`Saldo insuficiente na OpenRouter: ${b.source === 'key' ? 'esta chave ainda pode gastar' : 'restam'} $${b.usd.toFixed(2)} e este pedido custa ~$${usd.toFixed(2)}. Nada foi enviado.`)
 }
 
 // ---------------- modelos ----------------
@@ -95,7 +150,8 @@ export const MODEL_FACTS = {
   'alibaba/happywan-prime': {
     name: 'HappyWan Prime',
     vendor: 'Alibaba',
-    price: { '480p': 0.068, '720p': 0.14, '1080p': 0.28 },
+    price: { '480p': 0.068, '720p': 0.14, '1080p': 0.28, '4k': 0.51 },
+    resolutions: ['480p', '720p', '1080p', '4k'],
     inputVideoPrice: { '480p': 0.0408, '720p': 0.084, '1080p': 0.168 },
   },
   'meta/muse-video-2': {
@@ -193,11 +249,6 @@ export async function startGeneration(o, { force = false } = {}) {
   }
   commitReservation(reservation, job.id)
   return { job, body, estimate }
-}
-
-/** Registra no controle de gastos global um custo que não vem de vídeo (imagens do Estúdio, por ex.). */
-export function recordSpendFor(usd, jobId, model) {
-  recordSpend({ usd, job_id: jobId, source: 'studio', model })
 }
 
 // ---------------- referências ----------------
@@ -303,12 +354,18 @@ export function buildRequest(o) {
   if (facts.tasks && o.task && o.task !== 'generate' && !facts.tasks.includes(o.task))
     throw new Error(`${facts.name} não tem o modo "${o.task}". Para editar, envie o vídeo como referência e comece o prompt com "Edit ${citeRef(model, 'video', 1)}: ...".`)
 
+  const refs = (o.references ?? []).map((r) => (typeof r === 'string' ? { path: r } : r))
+  if ((o.firstFrame || o.lastFrame) && refs.length && model.startsWith('alibaba/'))
+    throw new Error(`${facts.name ?? model} não combina primeiro/último quadro com referências no mesmo pedido: as referências seriam ignoradas. Tire o quadro, ou envie-o como primeira referência e escreva "Use Image 1 as the opening frame" no prompt.`)
+  // conferido ANTES de reservar: a OpenRouter aceita imagem e áudio embutidos, mas vídeo só por endereço https
+  if (refs.some((r) => (r.kind || kindOf(r.path)) === 'video' && !/^https:/i.test(r.path)))
+    throw new Error('A OpenRouter só aceita vídeo de referência por link https; um arquivo do computador é recusado. Hospede o vídeo e use o link, ou, se ele foi gerado aqui, use editar/estender com o job_id.')
+
   const frames = []
   if (o.firstFrame) frames.push({ ...part('image', toUrl(o.firstFrame)), frame_type: 'first_frame' })
   if (o.lastFrame) frames.push({ ...part('image', toUrl(o.lastFrame)), frame_type: 'last_frame' })
   if (frames.length) body.frame_images = frames
 
-  const refs = (o.references ?? []).map((r) => (typeof r === 'string' ? { path: r } : r))
   if (refs.length) {
     body.input_references = refs.map((r) => {
       const kind = r.kind || kindOf(r.path)
@@ -467,14 +524,11 @@ export async function enhancePrompt(request, ctx = {}) {
   const sys = `You are a senior film director and prompt engineer for the ${facts?.name ?? modelId} video model. Rewrite the user's request into ONE production-ready video prompt following this guide strictly. Reply with the prompt only, no commentary.\n\n${GUIDE}`
   const cite = at ? 'cite them exactly as @Image1 / @Video1 / @Audio1, no space' : 'cite them as Image N / Video N / Audio N'
   const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, ${cite}): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}\nAudio output: ${facts?.audioAlways ? 'always on (this model always generates synchronized audio)' : ctx.audio === false ? 'off' : 'on'}`
-  const res = await fetch(`${c.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking' },
-    body: JSON.stringify({ model: c.promptModel, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }),
-  })
-  if (!res.ok) throw new Error(`Falha ao aprimorar o prompt (${res.status}): ${(await res.text()).slice(0, 300)}`)
-  const j = await res.json()
-  return j.choices?.[0]?.message?.content?.trim() || request
+  // passa pelo mesmo caminho do Diretor: reserva no teto diário, custo real no registro e preço conhecido
+  const { chat, listTextModels, picks } = await import('./studio/llm.mjs')
+  const models = await listTextModels()
+  const model = models.find((m) => m.id === c.promptModel && m.priced)?.id ?? picks(models).flash
+  return (await chat({ model, system: sys, user, maxTokens: 2500 })).text
 }
 
 /** Resumo "Image 1: personagem.png, Audio 1: voz.mp3" (ou "@Image1: ..." no Muse) para o prompt citar as referências. */

@@ -5,7 +5,7 @@
 <h1 align="center">VideoMaking</h1>
 
 <p align="center">
-  Crie curtas no Windows, do roteiro à montagem, com arquivos próprios e modelos de IA.
+  Escreva uma ideia, aprove o orçamento e receba um curta completo, com história, som e montagem.
 </p>
 
 <p align="center">
@@ -14,12 +14,11 @@
   &nbsp; · &nbsp; <a href="CHANGELOG.md">Novidades</a>
 </p>
 
-![Etapa Vídeos do Estúdio com prévia do plano, sequência, modelos e orçamento](docs/producao.png)
-*A última transmissão · Projeto fictício com preços e gastos simulados.*
+![Tela inicial do Estúdio com a ideia do curta e o botão Produzir curta completo](docs/produzir.png)
 
 ## Por onde começar
 
-- **[Estúdio](docs/estudio.md)** — Escreva sua ideia ou escolha um exemplo. Planeje as cenas com o Diretor, confira o custo de cada plano e monte o filme no computador.
+- **[Estúdio](docs/estudio.md)** — Clique em **Produzir curta completo** e confira os planos antes dos vídeos, ou conduza cada etapa à mão. A montagem é feita no seu computador.
 - **[Canvas](docs/canvas.md)** — Anime uma foto, combine referências ou estenda um clipe conectando os blocos do fluxo.
 - **[Integrações](docs/integracoes.md)** — Gere vídeos pelo terminal ou conecte um assistente como Codex ou Claude via MCP.
 

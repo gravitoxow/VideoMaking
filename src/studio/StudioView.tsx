@@ -15,6 +15,7 @@ import {
   Coins,
   FileText,
   Film,
+  AudioLines,
   Focus,
   Frame,
   HardDrive,
@@ -29,6 +30,7 @@ import {
   SlidersHorizontal,
   StickyNote,
   Wallet,
+  Wand2,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -42,12 +44,14 @@ import { EditStage, PublishStage } from './Stages3'
 import { StudioSettings } from './StudioSettings'
 import { ImageModelPicker, TextModelPicker, VideoModelPicker } from './ModelPicker'
 import { VideosStage, Costs } from './Board'
+import { SoundStage } from './SoundStage'
+import { ProduceCard, ProductionPanel } from './Produce'
 import { Library } from './Library'
 import { discardEdits, retryEdits, flushEdits, Notice, Spin, TextField, usd, useApi } from './ui'
 import './studio.css'
 import './workspace.css'
 
-type Tool = 'settings' | 'manual' | 'director' | 'image' | 'frame' | 'video' | 'editor' | 'budget' | 'costs'
+type Tool = 'produce' | 'settings' | 'manual' | 'director' | 'image' | 'frame' | 'video' | 'editor' | 'budget' | 'costs'
 type OpenTool = (tool: Tool) => void
 const stages: Record<Stage, [LucideIcon, string, string]> = {
   idea: [Lightbulb, 'Ideia', 'Defina o ponto de partida do curta.'],
@@ -56,7 +60,8 @@ const stages: Record<Stage, [LucideIcon, string, string]> = {
   shots: [ListVideo, 'Planos', 'Organize a ação, o tempo e a continuidade de cada plano.'],
   images: [Images, 'Imagens', 'Prepare as referências e os quadros iniciais.'],
   videos: [Clapperboard, 'Vídeos', 'Confira os planos antes de iniciar a geração.'],
-  edit: [Scissors, 'Edição', 'Ajuste a sequência, as transições e o áudio do filme.'],
+  sound: [AudioLines, 'Som', 'Componha a trilha e grave a narração.'],
+  edit: [Scissors, 'Edição', 'Ajuste a sequência, as transições e o acabamento do filme.'],
   publish: [Rocket, 'Publicação', 'Prepare a capa, o trailer e os arquivos de lançamento.'],
 }
 const groups: Partial<Record<Stage, string>> = { idea: 'Planejamento', images: 'Produção', edit: 'Finalização' }
@@ -87,7 +92,7 @@ function StageRail({ p, show }: { p: Project; show: OpenTool }) {
           {p.idea.aspect}
           <i /> {p.idea.targetSeconds}s <i /> {p.budget.resolution}
         </div>
-        <div className="progress-track" aria-label={complete + ' de 8 etapas concluídas'} role="img">
+        <div className="progress-track" aria-label={complete + ' de ' + STAGES.length + ' etapas concluídas'} role="img">
           {STAGES.map(({ id }) => (
             <i key={id} className={'state-' + stageState(p, id)} />
           ))}
@@ -132,6 +137,12 @@ function StageRail({ p, show }: { p: Project; show: OpenTool }) {
               Próximo passo <ArrowRight size={13} />
             </small>
             {next.label}
+          </button>
+        )}
+        {!p.production && !p.outputs.film && stage !== 'idea' && (
+          <button className="rail-item" aria-label="Produzir curta completo" title="O Estúdio faz as etapas que faltam" onClick={() => show('produce')}>
+            <Wand2 size={17} />
+            <span>Produzir curta completo</span>
           </button>
         )}
         <button className="rail-item" aria-label="Ajustes do Estúdio" title="Ajustes do Estúdio" onClick={() => show('settings')}>
@@ -306,7 +317,7 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (document.querySelector('.modal-backdrop,.gallery.open') || useStore.getState().galleryOpen || e.repeat) return
-      if (e.altKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) {
+      if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault()
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
         setStage(STAGES[Number(e.key) - 1].id)
@@ -322,7 +333,7 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
       <main className="workbench">
         <header className="bench-header">
           <div className="bench-title">
-            <span className="stage-index">0{index + 1} / 08</span>
+            <span className="stage-index">0{index + 1} / 0{STAGES.length}</span>
             <h1 title={hint}>{stages[stage][1]}</h1>
           </div>
           <div className="bench-actions">
@@ -381,7 +392,7 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
         <div className="bench-scroll" ref={scrolling}>
           <div className="stage-content" key={stage + reload}>
             {p.recovered && <Notice tone="warn">Versão recuperada. Confira os últimos pedidos na OpenRouter antes de reaprovar o orçamento.</Notice>}
-            {(stage === 'images' || stage === 'videos') && !p.budget.approvedAt && (
+            {(stage === 'images' || stage === 'videos') && !p.budget.approvedAt && !p.production && (
               <div className="budget-gate">
                 <Wallet size={17} />
                 <span>Defina um limite para liberar as gerações pagas.</span>
@@ -390,12 +401,14 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
                 </button>
               </div>
             )}
-            {stage === 'idea' && <IdeaStage p={p} />}
+            <ProductionPanel p={p} open={() => show('produce')} />
+            {stage === 'idea' && <IdeaStage p={p} produce={() => show('produce')} />}
             {stage === 'script' && <ScriptStage p={p} />}
             {stage === 'bible' && <BibleStage p={p} />}
             {stage === 'shots' && <ShotsStage p={p} />}
             {stage === 'images' && <ImagesStage p={p} chooseModel={show} />}
             {stage === 'videos' && <VideosStage p={p} show={show} />}
+            {stage === 'sound' && <SoundStage p={p} />}
             {stage === 'edit' && <EditStage p={p} />}
             {stage === 'publish' && <PublishStage p={p} />}
           </div>
@@ -407,8 +420,15 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
 }
 
 export function StudioView() {
-  const { project: p, projectId, open, refresh, loadModels } = useStudio()
+  const { project: p, projectId, open, refresh, loadModels, offer } = useStudio()
   const [tool, show] = useState<Tool | null>(null)
+  useEffect(() => {
+    // veio do botão "Produzir curta completo" da biblioteca
+    if (p && offer) {
+      useStudio.setState({ offer: false })
+      show('produce')
+    }
+  }, [p, offer])
   const [list, setList] = useState<ProjectSummary[] | null>(null)
   const [error, setError] = useState('')
   const loadList = useCallback(() => {
@@ -468,6 +488,11 @@ export function StudioView() {
       )}
       {(tool === 'editor' || tool === 'director') && (
         <TextModelPicker field={tool === 'director' ? 'directorSmart' : 'editorModel'} onClose={close} />
+      )}
+      {tool === 'produce' && p && (
+        <Panel title="Produzir curta completo" icon={Wand2} close={close}>
+          <ProduceCard p={p} onDone={close} />
+        </Panel>
       )}
       {tool === 'budget' && p && (
         <Panel title="Orçamento de produção" icon={Wallet} close={close}>

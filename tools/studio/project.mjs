@@ -10,7 +10,7 @@ import { join, resolve, sep } from 'node:path'
 export const ROOT = APP_ROOT
 export const STUDIO = STUDIO_DIR
 
-export const STAGES = ['idea', 'script', 'bible', 'shots', 'images', 'videos', 'edit', 'publish']
+export const STAGES = ['idea', 'script', 'bible', 'shots', 'images', 'videos', 'sound', 'edit', 'publish']
 
 export function newId() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -35,13 +35,15 @@ export function defaultProject(init = {}) {
     title: init.title || 'Novo curta',
     createdAt: Date.now(),
     updatedAt: Date.now(),
-    idea: { text: '', aspect: '16:9', targetSeconds: 60, tone: '', language: 'pt-BR', logline: '' },
+    idea: { text: '', aspect: '16:9', targetSeconds: 60, tone: '', language: 'pt-BR', logline: '', voiceover: false },
+    story: null,
     script: '',
+    sound: { narratorVoice: '', narratorStyle: '', musicPrompt: '' },
     style: { look: '', negative: '' },
     refs: [],
     shots: [],
     approved: {},
-    budget: { limit: 0, approvedAt: null, resolution: '480p', audio: true, reviewFirst: true, reviewEach: false },
+    budget: { limit: 0, approvedAt: null, resolution: '480p', audio: true, reviewFirst: true, reviewEach: false, supervisor: true, autoRedo: false },
     spendLog: [],
     run: { state: 'idle', detail: '', updatedAt: Date.now() },
     publish: { youtubeTitle: '', description: '', tags: [], hashtags: '', thumbPrompt: '', thumbText: '', thumbRefs: [], trailerPlan: [], pinnedComment: '' },

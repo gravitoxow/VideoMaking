@@ -137,9 +137,19 @@ export const uncertainSpend = (reservation: string | null, reason: string) => re
 /** Troca a estimativa pelo custo real cobrado. */
 export const settleSpend = (job_id: string, usd: number | undefined) => usd != null && Number.isFinite(usd) && quiet('/local-api/spend/settle', { job_id, usd })
 
-/** Antigo (0.3.x): registrar depois de enviar. Mantido para compatibilidade. */
-export async function recordSpend(usd: number | null, job_id: string, model: string) {
-  await quiet('/local-api/spend/record', { usd, job_id, model })
+export interface Balance {
+  /** US$ restantes; null quando a OpenRouter não informa */
+  usd: number | null
+  source: 'credits' | 'key' | 'unknown'
+}
+
+export async function getBalance(refresh = false): Promise<Balance | null> {
+  try {
+    const r = await fetch(`/local-api/balance${refresh ? '?refresh' : ''}`)
+    return r.ok && !(await noLocalApi(r)) ? await r.json() : null
+  } catch {
+    return null
+  }
 }
 
 export async function saveLimits(l: { daily: number; perVideo: number; confirmAbove: number }): Promise<SpendSummary | null> {

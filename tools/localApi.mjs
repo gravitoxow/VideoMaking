@@ -2,11 +2,12 @@
 // Usada tanto pelo servidor de desenvolvimento (Vite) quanto pelo app instalado (Electron).
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { getBalance } from './core.mjs'
 import { readEnvFile, writeEnv } from './env.mjs'
 import { readJsonBody, sendFile, sendJson as json } from './http.mjs'
 import { OUTPUTS_DIR } from './paths.mjs'
 import { denyIfForeign } from './security.mjs'
-import { checkBudget, commitReservation, limits, markReservationUncertain, recordSpend, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
+import { checkBudget, commitReservation, limits, markReservationUncertain, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
 import { handle as studioHandle } from './studio/api.mjs'
 
 const OUTPUTS = OUTPUTS_DIR
@@ -24,12 +25,7 @@ const POST = {
     checkBudget(usdOrNull(usd), typeof count === 'number' ? count : 1)
     return { ok: true, ...summary() }
   },
-  // Antigo (até 0.3.x): registra depois de enviar. Mantido para compatibilidade.
-  '/local-api/spend/record': (b) => {
-    recordSpend({ usd: usdOrNull(b.usd), job_id: str(b.job_id), source: 'app', model: str(b.model) })
-    return summary()
-  },
-  // Novo fluxo do app: reserva -> envia -> confirma (ou devolve se a OpenRouter recusou).
+  // Fluxo do app: reserva -> envia -> confirma (ou devolve se a OpenRouter recusou).
   '/local-api/spend/reserve': (b) => {
     const id = reserve({ usd: usdOrNull(b.usd), count: typeof b.count === 'number' ? b.count : 1, model: str(b.model), source: 'app' })
     return { ok: true, reservation: id, ...summary() }
@@ -105,6 +101,13 @@ export const localApi = (req, res, next) => {
   }
 
   if (url.pathname === '/local-api/spend' && req.method === 'GET') return json(res, 200, summary())
+
+  if (url.pathname === '/local-api/balance' && req.method === 'GET') {
+    void getBalance(url.searchParams.has('refresh'))
+      .catch(() => ({ usd: null, source: 'unknown' }))
+      .then((b) => json(res, 200, b))
+    return
+  }
 
   const handler = req.method === 'POST' ? POST[url.pathname] : undefined
   if (handler) {

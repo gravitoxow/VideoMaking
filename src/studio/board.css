@@ -1,3 +1,10 @@
+.supervisor {
+  display: grid;
+  gap: 7px;
+}
+.supervisor p {
+  margin: 0;
+}
 .video-tariff,
 .production-check,
 .production-check > *,

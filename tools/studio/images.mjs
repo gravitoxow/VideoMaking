@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { addSpend, patchProject } from './project.mjs'
 import { reserve, commitReservation, settleSpend, releaseReservation, markReservationUncertain } from '../spend.mjs'
-import { config } from '../core.mjs'
+import { apiError, config } from '../core.mjs'
 import { geminiKey } from './settings.mjs'
 
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
@@ -82,14 +82,17 @@ async function viaOpenRouter(prompt, refs, aspect, s) {
     headers: { Authorization: `Bearer ${c.apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'VideoMaking Studio' },
     body: JSON.stringify({ model: s.imageModelOpenrouter, messages: [{ role: 'user', content }], modalities: imageCatalog().find(m=>m.id===s.imageModelOpenrouter)?.text === false ? ['image'] : ['image', 'text'], image_config: { aspect_ratio: aspect }, usage: { include: true } }),
   })
-  if (!res.ok) throw Object.assign(new Error(`OpenRouter (imagem) ${res.status}: ${(await res.text()).slice(0, 300)}`),{rejected:res.status<500})
+  if (!res.ok) throw Object.assign(await apiError(res, 'OpenRouter (imagem)'), { rejected: res.status < 500 })
   const j = await res.json()
   const url = j.choices?.[0]?.message?.images?.[0]?.image_url?.url
   if (!url) throw new Error('O modelo não devolveu imagem. Verifique o modelo de imagem nas configurações do Estúdio ou suavize o prompt.')
   const m = url.match(/^data:([^;]+);base64,(.*)$/s)
   if (m) return { buffer: Buffer.from(m[2], 'base64'), ext: extFor(m[1]), cost: j.usage?.cost ?? null }
-  const img = await fetch(url)
-  return { buffer: Buffer.from(await img.arrayBuffer()), ext: 'png', cost: j.usage?.cost ?? null }
+  if (!/^https:/i.test(url)) throw new Error('O provedor devolveu um endereço de imagem inseguro. Nada foi baixado.')
+  const img = await fetch(url, { signal: AbortSignal.timeout(60000) })
+  const mime = img.headers.get('content-type') ?? ''
+  if (!img.ok || !mime.startsWith('image/')) throw new Error(`Não consegui baixar a imagem pronta (${img.status}).`)
+  return { buffer: Buffer.from(await img.arrayBuffer()), ext: extFor(mime), cost: j.usage?.cost ?? null }
 }
 
 export function refPromptFor(r, p) {

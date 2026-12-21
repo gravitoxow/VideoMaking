@@ -1,5 +1,5 @@
 // Chamadas de texto (o "Diretor") pela OpenRouter, com a mesma chave do app.
-import { config } from '../core.mjs'
+import { config, paymentHint } from '../core.mjs'
 import { reserve, commitReservation, settleSpend, markReservationUncertain, releaseReservation } from '../spend.mjs'
 
 export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 6000, planning=false, billing, images = 0 }) {
@@ -37,7 +37,7 @@ export async function chat({ model, system, user, messages, temperature = 0.8, m
           '): HTTP ' +
           res.status +
           '. ' +
-          (res.status === 429 ? 'Limite de requisições atingido. Aguarde antes de retomar.' : 'Confira o modelo, o saldo e a chave.'),
+          (paymentHint(res.status, (await res.json().catch(() => null))?.error?.metadata?.limit_source) ?? (res.status === 429 ? 'Limite de requisições atingido. Aguarde antes de retomar.' : 'Confira o modelo, o saldo e a chave.')),
       )
     }
     j = await res.json()

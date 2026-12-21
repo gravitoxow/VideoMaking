@@ -45,7 +45,7 @@ export function Costs({ p }: { p: Project }) {
       </div>
       <p>
         Registrado no projeto, incluindo reservas · Diretor {exact(e.byKind.llm ?? 0)} · Imagens {exact(e.byKind.image ?? 0)} · Vídeos{' '}
-        {exact(e.byKind.video ?? 0)}
+        {exact(e.byKind.video ?? 0)} · Som {exact(e.byKind.audio ?? 0)}
       </p>
       <p>
         Faltam {e.missingRefs} referências e {e.missingStarts} quadros iniciais (≈ {usd(e.images)}). Vídeos previstos{' '}
@@ -141,6 +141,7 @@ function VideoInspector({ p, s, i }: { p: Project; s: Shot; i: number }) {
     if (ok) await run('Iniciando', 'POST', '/run', { task: 'videos', redoShot: s.id })
   }
   const mode = MODES[s.frameMode]
+  const rejected = s.review?.ok === false
   return (
     <aside className="board-inspector">
       <div className="board-heading">
@@ -172,6 +173,29 @@ function VideoInspector({ p, s, i }: { p: Project; s: Shot; i: number }) {
         <a className="text-action" target="_blank" rel="noreferrer" href="https://openrouter.ai/activity">
           Conferir cobrança na OpenRouter <ExternalLink size={12} />
         </a>
+      )}
+      {rejected && (
+        <Notice tone="warn">
+          <div className="supervisor">
+            <strong>O supervisor encontrou um problema</strong>
+            {s.review!.issues.map((x) => (
+              <p key={x.what}>{x.what}</p>
+            ))}
+            <div className="st-actions">
+              <button className="btn btn--sm btn--soft" disabled={!redoAllowed} onClick={redo}>
+                <RotateCcw size={13} /> Refazer com a correção · {usd(estimate)}
+              </button>
+              <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Salvando', 'POST', '/accept', { shotId: s.id })}>
+                <Check size={13} /> Aceitar assim
+              </button>
+            </div>
+          </div>
+        </Notice>
+      )}
+      {s.review?.ok && (
+        <div className="clip-data">
+          <Check size={14} className="okc" /> {s.review.accepted ? 'Aceito por você' : 'Aprovado pelo supervisor'}
+        </div>
       )}
       {s.stale && <Notice tone="warn">O plano anterior mudou. Confira se os quadros ainda combinam.</Notice>}
       {s.edited && <Notice tone="warn">O vídeo ainda usa a versão anterior do plano.</Notice>}
@@ -317,6 +341,8 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
   const missing = p.refs.filter((r) => !r.image && pending.some((x) => x.refs.includes(r.code) && (!x.jobId || x.jobFailed)))
   const stuck = pending[0]?.uncertain || pending[0]?.jobFailed
   const review = p.run.state === 'review' && !p.active
+  // na produção completa quem continua a fila é o painel do topo
+  const producing = !!p.production && !p.production.finishedAt
   const incomplete = p.estimate.priceUnknown || p.estimate.uncertain
   const starts = pending.filter((x) => x.frameMode === 'start_image' && !x.startFrame && (!x.jobId || x.jobFailed)).length
   const cost = p.estimate.videos + starts * (settings?.frameProvider ? settings.frameCostUsd : (settings?.imageCostUsd ?? 0))
@@ -350,7 +376,7 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
             {p.budget.resolution} · {rate != null ? usd(rate) + '/s' : 'Preço indisponível'}
           </span>
         </button>
-        {pending.length > 0 && !p.active ? (
+        {pending.length > 0 && !p.active && !producing ? (
           <button
             className="btn btn--primary"
             disabled={!!busy || !canGo}
@@ -479,7 +505,7 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
             <b>{String(k + 1).padStart(2, '0')}</b>
             <span>{x.title}</span>
             <span className={'clip-state ' + x.status}>
-              {x.stale || x.edited ? 'Alterado' : x.status === 'running' && x.progress ? x.progress + '%' : stateName[x.status]}
+              {x.review?.ok === false ? 'Conferir' : x.stale || x.edited ? 'Alterado' : x.status === 'running' && x.progress ? x.progress + '%' : stateName[x.status]}
             </span>
             <span>{x.duration}s</span>
             <span>
@@ -491,10 +517,10 @@ export function VideosStage({ p, show }: { p: Project; show: (tool: 'budget' | '
       </div>
       <StageFooter
         stage={done + ' de ' + p.shots.length + ' prontos'}
-        next="Edição"
-        label="Ir para a edição"
+        next="Som"
+        label="Ir para Som"
         disabled={!done}
-        onApprove={() => setStage('edit')}
+        onApprove={() => setStage('sound')}
       />
     </div>
   )

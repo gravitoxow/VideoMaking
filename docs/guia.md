@@ -35,6 +35,8 @@ O app reserva o valor antes de enviar um pedido e ajusta o registro quando receb
 - Se o envio ficou sem confirmação, confira a [atividade da OpenRouter](https://openrouter.ai/activity) antes de repetir. A reserva pode permanecer no medidor.
 - A CLI e o MCP verificam pedidos repetidos nos últimos 15 minutos. Use `--novo` ou `force_new` apenas para pedir outra versão paga.
 
+O **saldo** no topo aparece quando a chave tem limite próprio ou permissão para consultar créditos. Com saldo conhecido abaixo do preço, o app não envia o pedido.
+
 ## Arquivos e privacidade
 
 Os projetos ficam em `Documentos\VideoMaking\studio\<projeto>` e os materiais exportados na subpasta `final`. Vídeos da CLI e do MCP ficam em `Documentos\VideoMaking\outputs`. Em **Configurações → Arquivos**, confira o espaço usado pelo Canvas e limpe mídias sem uso.

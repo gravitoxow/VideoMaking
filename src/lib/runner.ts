@@ -2,7 +2,7 @@
 // OpenRouter, acompanha o job e salva o vídeo final.
 import { nanoid } from 'nanoid'
 import { formatUsd } from './hooks'
-import { checkSpend, commitSpend, getSpend, releaseSpend, reserveSpend, settleSpend, uncertainSpend } from './localApi'
+import { checkSpend, commitSpend, getBalance, getSpend, releaseSpend, reserveSpend, settleSpend, uncertainSpend } from './localApi'
 import { blobToDataUrl, getMedia, putMedia } from './media'
 import { citeRef, durationBounds, estimateCost, type MediaKind } from './models'
 import { OpenRouterClient, OpenRouterError, sleep, type ContentPart, type VideoRequest } from './openrouter'
@@ -78,10 +78,15 @@ async function mediaUrl(n: AppNode): Promise<string> {
   if (n.type === 'generate') {
     const r = (n.data as GenData).result
     if (!r) throw new Error('Um nó de geração conectado ainda não tem vídeo.')
-    if (r.signedUrl && (!r.expiresAt || r.expiresAt * 1000 > Date.now() + 60_000)) return r.signedUrl
-    const m = await getMedia(r.mediaId)
-    if (!m) throw new Error('Vídeo gerado não encontrado no armazenamento local.')
-    return blobToDataUrl(m.blob)
+    if (r.signedUrl && r.expiresAt && r.expiresAt * 1000 > Date.now() + 60_000) return r.signedUrl
+    // A OpenRouter só aceita vídeo por link. O link vence: consultar o job de novo é grátis e devolve um novo.
+    const job = await client()
+      .poll(r.jobId)
+      .catch(() => null)
+    const url = job?.urls?.[0]
+    if (!url) throw new Error('A OpenRouter não guarda mais este vídeo, então ele não pode ser usado como referência. Gere-o de novo ou use um link https.')
+    useStore.getState().updateData<GenData>(n.id, (d) => ({ result: d.result && { ...d.result, signedUrl: url, expiresAt: job.expires_at } }))
+    return url
   }
   const d = n.data as MediaData
   if (d.mode === 'url') {
@@ -132,6 +137,11 @@ export function validate(nodeId: string): string[] {
     if (counts[k] > max)
       errs.push(max === 0 ? `${m.name} não aceita referência de ${k === 'image' ? 'imagem' : k === 'video' ? 'vídeo' : 'áudio'}.` : `Máximo de ${max} referências de ${k === 'image' ? 'imagem' : k === 'video' ? 'vídeo' : 'áudio'}.`)
   }
+  const localVideo = inputs.refs.find((r) => r.type === 'video' && !/^https:/i.test((r.data as MediaData).mode === 'url' ? ((r.data as MediaData).url ?? '') : ''))
+  if (localVideo)
+    errs.push(`A OpenRouter só aceita vídeo de referência por link https. No nó "${localVideo.data.label ?? 'Vídeo'}", troque o arquivo do computador por um link.`)
+  if ((inputs.firstFrame || inputs.lastFrame) && inputs.refs.length && m.id.startsWith('alibaba/'))
+    errs.push(`${m.name} ignora as referências quando há primeiro ou último quadro. Desligue o quadro, ou ligue a imagem em "Referências" e escreva "Use Image 1 as the opening frame".`)
   if (m.maxReferencesTotal && inputs.refs.length > m.maxReferencesTotal)
     errs.push(`Máximo de ${m.maxReferencesTotal} referências no total.`)
   if (m.maxInputVideoSeconds && counts.video > 0) {
@@ -389,6 +399,11 @@ export async function requestRun(ids: string[]) {
   const blocked = await checkSpend(unknown ? null : total, plan.length)
   if (blocked) {
     st.toast(blocked, 'error')
+    return
+  }
+  const balance = await getBalance()
+  if (balance?.usd != null && !unknown && balance.usd < total) {
+    st.toast(`Saldo insuficiente na OpenRouter: ${balance.source === 'key' ? 'a chave ainda pode gastar' : 'restam'} ${formatUsd(balance.usd)} e o pedido custa ~${formatUsd(total)}. Nada foi enviado.`, 'error')
     return
   }
   const spend = await getSpend()

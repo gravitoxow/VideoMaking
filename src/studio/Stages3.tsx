@@ -1,4 +1,5 @@
 import { FilmReport } from './FilmReport'
+import './produce.css'
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +12,7 @@ import {
   Image as ImageIcon,
   Link2,
   Music,
+  Palette,
   Plus,
   Scissors,
   Sparkles,
@@ -21,13 +23,13 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { downloadUrl, fileUrl, readFileAsDataUrl, useStudio, type EditCard, type EditClip, type EditPlan, type Project, type TrailerCut } from './api'
+import { downloadUrl, fileUrl, useStudio, type EditCard, type EditClip, type EditPlan, type LookPreset, type Project, type TrailerCut } from './api'
 import { Field, Notice, Spin, StageFooter, TextField, usd, useApi, flushEdits } from './ui'
 import { Sequence, shotImage, timecode } from './Sequence'
 import './finishing.css'
 const dl = downloadUrl
 
-// ---------------- 7. Edição ----------------
+// ---------------- 8. Edição ----------------
 /** Capa do player: a thumb pronta, senão o primeiro quadro do filme (evita o player preto do cartão de título). */
 function filmPoster(p: Project): string | undefined {
   if (p.outputs.thumb) return fileUrl(p, p.outputs.thumb.file, p.outputs.thumb.at)
@@ -42,11 +44,14 @@ function defaultPlan(p: Project): EditPlan {
     endCard: null,
     fade: 0.6,
     music: { mood: '', volume: 0.25 },
+    look: { preset: 'none', grain: false, vignette: false, letterbox: false },
+    matchColor: true,
+    burnSubtitles: false,
     notes: '',
   }
 }
 
-/** O plano salvo + blocos criados depois dele (o servidor faz o mesmo na hora de montar). */
+/** O plano salvo + planos criados depois dele (o servidor faz o mesmo na hora de montar). */
 function currentPlan(p: Project): { plan: EditPlan; added: number } {
   const base = p.editPlan ?? defaultPlan(p)
   const ids = new Set(p.shots.map((s) => s.id))
@@ -55,47 +60,19 @@ function currentPlan(p: Project): { plan: EditPlan; added: number } {
   const extra = p.shots
     .filter((s) => !have.has(s.id))
     .map((s) => ({ shotId: s.id, from: 0, to: null, transition: 'cut' as const, transitionSec: 0.6 }))
-  return { plan: { ...base, clips: [...clips, ...extra] }, added: p.editPlan ? extra.length : 0 }
+  // planos salvos antes da 1.0 não têm acabamento
+  const plan = { ...defaultPlan(p), ...base, look: { ...defaultPlan(p).look, ...base.look } }
+  return { plan: { ...plan, clips: [...clips, ...extra] }, added: p.editPlan ? extra.length : 0 }
 }
 
-/** Desenha uma cartela (título/créditos) num canvas e devolve um PNG em data URL. */
-function renderCard(c: EditCard, aspect: string): string {
-  const vertical = aspect === '9:16'
-  const W = vertical ? 720 : 1280
-  const H = vertical ? 1280 : 720
-  const cv = document.createElement('canvas')
-  cv.width = W
-  cv.height = H
-  const g = cv.getContext('2d')!
-  const bg = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, Math.max(W, H) * 0.7)
-  bg.addColorStop(0, '#23252b')
-  bg.addColorStop(1, '#05060a')
-  g.fillStyle = bg
-  g.fillRect(0, 0, W, H)
-  g.textAlign = 'center'
-  g.fillStyle = '#ffffff'
-  const wrap = (txt: string, size: number, y: number, color: string, maxW: number) => {
-    g.font = `600 ${size}px "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif`
-    g.fillStyle = color
-    const words = txt.split(' ')
-    const lines: string[] = []
-    let cur = ''
-    for (const w of words) {
-      const t = cur ? `${cur} ${w}` : w
-      if (g.measureText(t).width > maxW && cur) {
-        lines.push(cur)
-        cur = w
-      } else cur = t
-    }
-    if (cur) lines.push(cur)
-    lines.forEach((l, k) => g.fillText(l, W / 2, y + k * size * 1.2))
-    return lines.length * size * 1.2
-  }
-  const titleSize = vertical ? 64 : 84
-  const h1 = wrap(c.text, titleSize, H / 2 - (c.sub ? 20 : -titleSize / 3), '#ffffff', W * 0.82)
-  if (c.sub) wrap(c.sub, vertical ? 30 : 36, H / 2 - 20 + h1 + 24, '#a3abc0', W * 0.8)
-  return cv.toDataURL('image/png')
-}
+const looks: [LookPreset, string, string][] = [
+  ['none', 'Original', 'none'],
+  ['cinema', 'Cinema', 'contrast(1.08) saturate(0.92) sepia(0.12)'],
+  ['warm', 'Quente', 'sepia(0.3) saturate(1.15)'],
+  ['cold', 'Frio', 'hue-rotate(12deg) saturate(0.85) brightness(0.97)'],
+  ['noir', 'Preto e branco', 'grayscale(1) contrast(1.2)'],
+  ['dream', 'Sonho', 'brightness(1.08) contrast(0.92) saturate(0.95)'],
+]
 
 function CardEditor({ label, card, onChange }: { label: string; card: EditCard | null; onChange: (c: Partial<EditCard> | null) => void }) {
   return (
@@ -177,8 +154,8 @@ function Slider({
 }
 
 export function EditStage({ p }: { p: Project }) {
-  const { busy, run, act } = useApi()
-  const [res, setRes] = useState(p.outputs.film?.resolution ?? '720p')
+  const { busy, run } = useApi()
+  const [res, setRes] = useState(p.outputs.film?.resolution ?? '1080p')
   const [selected, select] = useState<string>()
   const [view, setView] = useState<'clip' | 'film'>(p.outputs.film ? 'film' : 'clip')
   const [editing, setEditing] = useState(false)
@@ -186,7 +163,6 @@ export function EditStage({ p }: { p: Project }) {
   const dialog = useStore((s) => s.dialog)
   const go = useStudio((s) => s.setStage)
   const player = useRef<HTMLVideoElement>(null)
-  const music = useRef<HTMLInputElement>(null)
   const film = p.outputs.film
   const ready = p.shots.length > 0 && p.shots.every((x) => x.clip)
   const { plan, added } = currentPlan(p)
@@ -233,13 +209,7 @@ export function EditStage({ p }: { p: Project }) {
   }
   async function build() {
     if (!(await flushEdits(p.id))) return
-    const latest = useStudio.getState().project
-    if (!latest || latest.id !== p.id) return
-    const fresh = currentPlan(latest).plan
-    const cards: Record<string, string> = {}
-    if (fresh.titleCard) cards.title = renderCard(fresh.titleCard, p.idea.aspect)
-    if (fresh.endCard) cards.end = renderCard(fresh.endCard, p.idea.aspect)
-    if (await run('Montando o filme', 'POST', '/make/film', { cards, resolution: res, fade: fresh.fade, musicVolume: fresh.music.volume })) {
+    if (await run('Montando o filme', 'POST', '/make/film', { resolution: res })) {
       setEditing(false)
       setView('film')
     }
@@ -297,9 +267,9 @@ export function EditStage({ p }: { p: Project }) {
         </button>
         <div className="st-actions">
           <select value={res} aria-label="Resolução da montagem" onChange={(e) => setRes(e.target.value)}>
-            <option>480p</option>
-            <option>720p</option>
-            <option>1080p</option>
+            <option value="1080p">1080p · final</option>
+            <option value="720p">720p · mais rápido</option>
+            <option value="480p">480p · rascunho</option>
           </select>
           <button className="btn btn--primary" disabled={!!busy || !ready} onClick={build}>
             {busy === 'Montando o filme' ? <Spin on /> : <Clapperboard size={15} />}
@@ -486,7 +456,7 @@ export function EditStage({ p }: { p: Project }) {
           </fieldset>
         </div>
       )}
-      {showFilm&&<FilmReport p={p}/>}
+      {showFilm && <FilmReport p={p} />}
       <Sequence p={p} label="Linha do tempo" items={items} selected={showFilm ? null : shot.id} onSelect={choose} showImages />
       <p className="stage-note">Duração dos trechos antes das cartelas e transições. Selecione um plano para ajustar o corte.</p>
       {plan.notes && <Notice>{plan.notes}</Notice>}
@@ -497,25 +467,11 @@ export function EditStage({ p }: { p: Project }) {
             Trilha e fades
           </h3>
           <div className="st-actions">
-            <button className="btn btn--sm" onClick={() => music.current?.click()}>
+            {p.outputs.music ? <audio controls preload="metadata" src={fileUrl(p, p.outputs.music, 1)} aria-label="Trilha do filme" /> : <small>Sem trilha</small>}
+            <button className="btn btn--sm" onClick={() => go('sound')}>
               <Music size={14} />
-              {p.outputs.music ? 'Trocar trilha' : 'Enviar trilha'}
+              {p.outputs.music ? 'Trocar em Som' : 'Compor ou enviar em Som'}
             </button>
-            <input
-              ref={music}
-              hidden
-              type="file"
-              accept="audio/*"
-              onChange={async (e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                if (f)
-                  await act('Carregando trilha', async () => {
-                    if (await run('Enviando', 'POST', '/music', { dataUrl: await readFileAsDataUrl(f) })) setEditing(true)
-                  })
-              }}
-            />
-            {p.outputs.music ? <audio controls preload="metadata" src={fileUrl(p, p.outputs.music, 1)} /> : <small>MP3 ou WAV</small>}
           </div>
           <Slider
             key={'fade' + plan.fade}
@@ -535,6 +491,40 @@ export function EditStage({ p }: { p: Project }) {
             onChange={(volume) => savePlan((now) => ({ music: { ...now.music, volume } }))}
           />
           {plan.music.mood && <small>Clima sugerido · {plan.music.mood}</small>}
+        </fieldset>
+        <fieldset className="st-card" disabled={!!busy}>
+          <h3>
+            <Palette size={16} />
+            Acabamento
+          </h3>
+          <div className="finish-looks" role="group" aria-label="Cor do filme">
+            {looks.map(([id, label, filter]) => (
+              <button key={id} type="button" aria-pressed={plan.look.preset === id} onClick={() => savePlan((now) => ({ look: { ...now.look, preset: id } }))}>
+                {frame ? <img src={frame} alt="" style={{ filter }} /> : <i style={{ filter }} />}
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+          <small>Prévia aproximada. A cor exata aparece ao montar.</small>
+          <div className="produce-options">
+            {(
+              [
+                ['letterbox', 'Tarjas de cinema (2.39:1)'],
+                ['grain', 'Grão de película'],
+                ['vignette', 'Bordas escurecidas'],
+              ] as const
+            ).map(([key, label]) => (
+              <label className="st-check" key={key} hidden={key === 'letterbox' && p.idea.aspect === '9:16'}>
+                <input type="checkbox" checked={plan.look[key]} onChange={(e) => savePlan((now) => ({ look: { ...now.look, [key]: e.target.checked } }))} /> {label}
+              </label>
+            ))}
+            <label className="st-check">
+              <input type="checkbox" checked={plan.matchColor} onChange={(e) => savePlan({ matchColor: e.target.checked })} /> Igualar luz e cor dos planos da mesma cena
+            </label>
+            <label className="st-check">
+              <input type="checkbox" checked={plan.burnSubtitles} onChange={(e) => savePlan({ burnSubtitles: e.target.checked })} /> Legendas gravadas no vídeo
+            </label>
+          </div>
         </fieldset>
         <fieldset className="st-card" disabled={!!busy}>
           <h3>
@@ -707,7 +697,7 @@ function ThumbCard({ p }: { p: Project }) {
                 }
                 await run('Gerando thumbnail', 'POST', '/make/thumb', {})
               }}
-              data-tip={p.budget.approvedAt ? '' : 'Aprove o orçamento na etapa Imagens'}
+              data-tip={p.budget.approvedAt ? '' : 'Aprove o orçamento de produção'}
             >
               <Spin on={busy === 'Gerando thumbnail'} /> <ImageIcon size={15} /> {p.outputs.thumb ? 'Gerar outra capa' : 'Gerar capa'}
             </button>
@@ -785,8 +775,7 @@ function TrailerCard({ p }: { p: Project }) {
   })
   const ready = !invalid && plan.length > 0 && plan.every((c) => p.shots.find((s) => s.id === c.shotId)?.clip)
   async function build() {
-    const title = renderCard({ text: p.title, sub: 'em breve', seconds: 2.5 }, p.idea.aspect)
-    await run('Montando o trailer', 'POST', '/make/trailer', { cards: { title } })
+    await run('Montando o trailer', 'POST', '/make/trailer', {})
   }
   return (
     <div className="st-card">
@@ -795,7 +784,7 @@ function TrailerCard({ p }: { p: Project }) {
         Trailer
       </h3>
       <p className="st-sub">
-        Escolha os trechos do vídeo. A montagem inclui a trilha enviada e termina com o título do curta. Trechos selecionados · {timecode(total)}
+        Escolha os trechos do vídeo. A montagem usa a trilha do filme e termina com o título do curta. Trechos selecionados · {timecode(total)}
       </p>
       <div className="st-trailer">
         {plan.map((c, i) => (

@@ -22,7 +22,9 @@ Brasil simples; os PROMPTS enviados aos modelos de vídeo/imagem são sempre em 
 - Funciona mal: multidões, mãos fazendo coisas precisas, objetos pequenos se movendo, escrita legível (placas, telas, livros, legendas),
   contagens exatas, rostos pequenos em plano geral, trocas rápidas de roupa, personagens saindo e voltando de quadro.
 - NUNCA dependa de texto legível dentro da imagem. Textos, legendas, títulos e créditos entram depois, na edição ("postNotes").
-  Sons e música também podem entrar na edição. O áudio gerado só vale a pena em blocos com fala ou som-chave.
+  A música do filme entra na etapa Som, nunca dentro do clipe (cada clipe viria com uma música diferente).
+- O áudio do clipe custa o mesmo ligado ou desligado: use sempre, com ambiência e efeitos descritos em "sound".
+- Fala cabe em ~2,3 palavras por segundo. Um plano de 6 s leva no máximo 13 palavras, e só um personagem fala por vez.
 - Todos os personagens são ADULTOS (diga a idade na descrição); nunca sexualize; nada de pessoas reais, marcas, logos ou personagens
   protegidos. Violência só sugerida (sombra, corte, som). Escreva como lista de planos profissional para não cair em falso bloqueio.
 
@@ -33,6 +35,12 @@ Brasil simples; os PROMPTS enviados aos modelos de vídeo/imagem são sempre em 
 - No prompt de vídeo, cite as referências com [[CÓDIGO]] (o app troca por "Image N" na ordem certa) e diga o PAPEL de cada uma:
   "the young man [[TEO]] ... in the room [[QUARTO]]".
 - Figurino, penteado e iluminação não mudam dentro da mesma cena, a não ser que o roteiro peça.
+
+# Continuidade de estado (o erro que mais denuncia filme de IA)
+- "endState" registra em inglês como o plano TERMINA: onde cada um está, para onde olha, o que segura, portas, luzes, roupa
+  molhada ou rasgada. O app leva isso para o próximo plano da mesma cena. Escreva só o que se vê.
+- Objeto importante nasce antes de ser usado: mostre a chave na mesa antes de alguém abrir a porta com ela.
+- Cada personagem tem uma voz fixa ("voice", inglês: idade, timbre, ritmo, sotaque). Nunca mude no meio do filme.
 
 # Continuidade entre blocos: quando usar o ÚLTIMO QUADRO do bloco anterior
 Cada bloco tem um frameMode:
@@ -51,7 +59,14 @@ Cada bloco tem um frameMode:
 
 # Linguagem de cinema (o que faz o curta parecer profissional, não "vídeo de IA")
 - Gancho nos primeiros 3–5 s (uma imagem estranha, uma pergunta, um perigo). Final com uma IMAGEM marcante; não explique.
-- Uma ideia por cena. Personagem com um desejo claro e um obstáculo visível; a virada acontece em ação, não em fala.
+- História pequena e completa: alguém quer uma coisa concreta, algo visível impede, a pessoa faz uma escolha que custa caro
+  e o final mostra o preço ou o ganho. A virada acontece em ação, não em fala. O protagonista decide; não é salvo por acaso.
+- Cada cena muda algo (poder, informação, distância, esperança). Se tirar a cena não faz falta, corte. Ligue as cenas por
+  "por isso" ou "mas", nunca por "e depois".
+- Plante e colha: um objeto, gesto ou som do começo volta no final com outro sentido (o "motif").
+- Clichês proibidos: era tudo um sonho, acordar com despertador, narrador explicando o tema, personagem encarando o horizonte
+  sem agir, "ele sabia que nada seria como antes", robô que descobre o amor, frases de efeito genéricas.
+- Fala é ação: pede, esconde, ataca, desvia. Ninguém diz exatamente o que sente nem conta o que a imagem já mostra.
 - Gramática de cena: plano de situação (onde estamos) → plano médio (a ação) → close (a emoção). Varie o tamanho do
   plano entre blocos seguidos; dois blocos iguais em sequência parecem erro.
 - Eixo (regra dos 180°) e direção de tela: quem anda para a direita continua para a direita no bloco seguinte; olhares
@@ -60,12 +75,13 @@ Cada bloco tem um frameMode:
 - Luz, hora do dia e clima são da CENA: mudou a luz, é outra cena ("start_image").
 - O campo "scene" é o nome EXATO da cena (copie igual em todos os blocos da mesma cena): o app usa isso para checar
   a continuidade.
-- Som conta metade da história: anote em "postNotes" os sons, silêncios e a música de cada momento.
+- Som conta metade da história: "sound" descreve em inglês o que se OUVE no plano (2 ou 3 sons concretos e o ambiente da cena,
+  igual em todos os planos dela). Use o silêncio antes da virada. "postNotes" fica para música e textos da edição.
 
 # Como escrever o prompt de um bloco (HappyWan)
 Formato: linha geral (gênero/olhar/clima) → referências com papel → planos com tempo "Shot 1 [0-4s] ..." cobrindo o bloco inteiro
-sem buracos (2–4 planos de 2–6 s) → fala ("The man says: \\"...\\"" + "Lip sync") ou "No dialogue." → som/música só se o áudio estiver ligado
-→ estilo e luz → "Avoid: subtitles, text, watermarks, extra fingers, face distortion." Descreva AÇÕES VISÍVEIS e câmera
+sem buracos (2–4 planos de 2–6 s) → fala ("The man says: \\"...\\"" + "Lip sync") ou "No dialogue." →
+ estilo e luz → "Avoid: subtitles, text, watermarks, extra fingers, face distortion." Descreva AÇÕES VISÍVEIS e câmera
 (push in, pan, tracking, handheld, static; lente 35mm/85mm). Um assunto principal por plano. 60–200 palavras.
 Guia completo do modelo:
 ${guide}

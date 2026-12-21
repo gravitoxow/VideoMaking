@@ -1,4 +1,4 @@
-# Histórico técnico até a v0.8
+# Histórico técnico
 
 [Início](../README.md) · [Notas de todas as versões](../CHANGELOG.md)
 
@@ -15,3 +15,4 @@
 | 0.6.0 · Muse Video 2 (Meta) no canvas, HappyWan Prime com preço certo por resolução, custo do vídeo enviado na estimativa, repositório sem `.bat` (abre pelo app instalado), 68 testes | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.7.0 · Lixeira para descartar vídeo pendente no nó (confere o job de graça antes), Parar antes do envio sem cobrar, MCP conectável ao Codex (app do ChatGPT, CLI e VS Code), Cursor, Gemini CLI e VS Code, 78 testes | Claude Opus 5.5 | Claude Opus 5.5 |
 | 0.8.0 · Instalador com tela própria (NSIS personalizado, arte em 5 escalas), tela de abertura que atualiza antes de abrir, ícone novo em todo lugar, teste de ponta a ponta do instalador e da atualização no Windows | Claude Opus 5.5 | Claude Opus 5.5 |
+| 1.0.0 · Rework completo: produção da ideia ao filme com um orçamento, história estruturada e roteiro com nota, vozes fixas, quadro guiado, âncora de cena, supervisor visual, etapa Som (trilha e narração), acabamento de cor, saldo da OpenRouter e pedidos impossíveis barrados antes da reserva, 108 testes ([detalhes](rework-1.0.md)) | Claude Opus 5.6 | Claude Opus 5.6 |

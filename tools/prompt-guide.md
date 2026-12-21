@@ -42,10 +42,19 @@ Always turn the user's short idea into a full, concrete, cinematic prompt. Never
   `Edit @Video1:` then say exactly what changes and what stays identical (add "keep @Video1's original audio unchanged" if
   the sound must stay). Input videos: MP4/MOV, 24 fps, 4–30 s, at most 30 s of input per request.
 
+## Provider limits worth knowing (HappyWan on OpenRouter)
+- **First frame and references do not mix**: with `first_frame`, the provider ignores every reference (face, set and voice).
+  To keep both, use a *guided frame*: send the frame as the first reference and start with `Use Image 1 as the exact opening
+  frame composition.` The app does this by itself in the Studio.
+- **Voice**: one 2–45 s clip per speaker as audio reference, cited as `Teo speaks with the exact voice from Audio 1`.
+- **Video references must be public https links.** Images and audio can come from the computer; local videos are refused.
+- Cuts inside a scene: send the last frame of the previous shot as an extra reference and say what must carry over.
+- Ask for ambience and effects and add `No music.` when the soundtrack is added in the edit.
+
 ## Choosing parameters (when the user didn't say)
 - Duration: 5 s for a single moment, 8–10 s for a small scene, 15–45 s only for multi-shot sequences.
 - Resolution (HappyWan): 720p for drafts/tests ($0.10/s), 1080p for finals ($0.20/s), 480p for very cheap previews ($0.05/s).
-  HappyWan Prime: $0.068 / $0.14 / $0.28 per second. Muse Video 2: 720p only, $0.08/s (+ $0.08/s of input video when editing).
+  HappyWan Prime: $0.068 / $0.14 / $0.28 per second, 4K $0.51. Muse Video 2: 720p only, $0.08/s (+ $0.08/s of input video when editing).
 - Aspect: 9:16 for Reels/TikTok/Shorts, 16:9 for YouTube/cinema, 1:1 for feed posts.
 - Audio on by default; turn off if the user will add their own soundtrack.
 - Reuse the same `seed` to make small prompt tweaks while keeping the composition (HappyWan only; Muse has no seed).

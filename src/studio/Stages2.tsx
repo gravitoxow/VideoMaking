@@ -9,6 +9,8 @@ export function BudgetCard({ p, onDone }: { p: Project; onDone: () => void }) {
   const [limit, setLimit] = useState(String(p.budget.limit || Math.min(200, p.estimate.suggested)))
   const [res, setRes] = useState(p.budget.resolution)
   const [audio, setAudio] = useState(p.budget.audio)
+  const [supervisor, setSupervisor] = useState(p.budget.supervisor !== false)
+  const [autoRedo, setAutoRedo] = useState(!!p.budget.autoRedo)
   const [review, setReview] = useState(p.budget.reviewEach ? 'each' : p.budget.reviewFirst ? 'first' : 'all')
   const dialog = useStore((s) => s.dialog)
   const approved = !!p.budget.approvedAt
@@ -58,6 +60,8 @@ export function BudgetCard({ p, onDone }: { p: Project; onDone: () => void }) {
         audio,
         reviewFirst: review === 'first',
         reviewEach: review === 'each',
+        supervisor,
+        autoRedo: supervisor && autoRedo,
       }))
     )
       onDone()
@@ -128,7 +132,15 @@ export function BudgetCard({ p, onDone }: { p: Project; onDone: () => void }) {
       </Field>
       <label className="st-check">
         <input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />
-        Permitir áudio nos planos com essa opção marcada
+        Gerar som e falas junto com o vídeo (mesmo preço)
+      </label>
+      <label className="st-check">
+        <input type="checkbox" checked={supervisor} onChange={(e) => setSupervisor(e.target.checked)} />
+        Supervisor confere cada vídeo e para se achar um erro (centavos por vídeo)
+      </label>
+      <label className="st-check">
+        <input type="checkbox" disabled={!supervisor} checked={supervisor && autoRedo} onChange={(e) => setAutoRedo(e.target.checked)} />
+        Refazer uma vez, sozinho, o vídeo reprovado (paga de novo)
       </label>
       <div className="st-actions">
         <button className="btn btn--primary" disabled={!!busy || !valid || !estimate} onClick={approveBudget}>
