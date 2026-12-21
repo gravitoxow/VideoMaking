@@ -21,6 +21,11 @@ const stages: Record<string, string> = {
   editPlan: 'Edição',
   publish: 'Publicação',
   image: 'Imagens',
+  voice: 'Vozes dos personagens',
+  narration: 'Narração',
+  music: 'Trilha',
+  audio: 'Som',
+  supervise: 'Supervisor',
   llm: 'Diretor',
 }
 export function FilmReport({ p }: { p: Project }) {

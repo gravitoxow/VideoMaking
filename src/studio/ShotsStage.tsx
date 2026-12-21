@@ -32,6 +32,15 @@ export const MODES = {
   none: { label: 'Só referências', icon: Images, tip: 'Usa as referências disponíveis, sem fixar o primeiro quadro.' },
 }
 
+const sizes: [NonNullable<Shot['size']>, string][] = [
+  ['', 'Livre'],
+  ['wide', 'Aberto (mostra o lugar)'],
+  ['full', 'Corpo inteiro'],
+  ['medium', 'Médio (cintura para cima)'],
+  ['close', 'Fechado (rosto)'],
+  ['extreme', 'Detalhe'],
+]
+
 /** Mostra o prompt que vai de verdade para o modelo (com descrição fixa, estilo e "Image N"). */
 function PromptPreview({ p, s }: { p: Project; s: Shot }) {
   const [data, setData] = useState<{
@@ -165,6 +174,13 @@ function SequenceChat({ p, alerts }: { p: Project; alerts: number }) {
                               continuityNote: 'Continuidade',
                               postNotes: 'Notas',
                               audio: 'Áudio',
+                              size: 'Enquadramento',
+                              camera: 'Câmera',
+                              sound: 'Sons',
+                              endState: 'Final do plano',
+                              narration: 'Narração',
+                              speaker: 'Quem fala',
+                              firstMode: 'Uso do quadro',
                               prompt: 'Prompt',
                               startImage: 'Quadro',
                             } as Record<string, string>
@@ -489,9 +505,34 @@ function ShotCard({
                 </div>
               </div>
               <div className="st-grid">
-                <Field label="Fala e legenda">
-                  <TextField area rows={2} value={s.dialogue} onSave={(dialogue) => put({ dialogue })} placeholder="Trecho para o arquivo SRT" />
+                <Field label="Enquadramento">
+                  <select value={s.size ?? ''} onChange={(e) => put({ size: e.target.value as Shot['size'] })}>
+                    {sizes.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
+                <Field label="Movimento de câmera · inglês">
+                  <TextField value={s.camera ?? ''} onSave={(camera) => put({ camera })} placeholder="slow push in, eye level" />
+                </Field>
+                <Field label="Como o plano termina · inglês" hint="O próximo plano da cena começa daqui.">
+                  <TextField value={s.endState ?? ''} onSave={(endState) => put({ endState })} placeholder="She holds the letter, door still open" />
+                </Field>
+              </div>
+              <div className="st-grid">
+                <Field label="Fala e legenda" hint="Uma linha por fala, com o código de quem fala.">
+                  <TextField area rows={2} value={s.dialogue} onSave={(dialogue) => put({ dialogue })} placeholder={(p.refs.find((r) => r.kind === 'character')?.code ?? 'CÓDIGO') + ': Quem está aí?'} />
+                </Field>
+                <Field label="Sons da cena">
+                  <TextField area rows={2} value={s.sound ?? ''} onSave={(sound) => put({ sound })} placeholder="Ex.: chuva no vidro, relógio, passos" />
+                </Field>
+                {(p.idea.voiceover || s.narration) && (
+                  <Field label="Narração em off">
+                    <TextField area rows={2} value={s.narration ?? ''} onSave={(narration) => put({ narration })} placeholder="Texto do narrador" />
+                  </Field>
+                )}
                 <Field label="Notas para a edição">
                   <TextField area rows={2} value={s.postNotes} onSave={(postNotes) => put({ postNotes })} placeholder="Textos, música ou sons" />
                 </Field>
@@ -534,6 +575,17 @@ function ShotCard({
                 <small>Prévia local e gratuita</small>
               </div>
               {preview && <PromptPreview p={p} s={s} />}
+              {s.frameMode === 'start_image' && (
+                <Field
+                  label="Como usar o quadro inicial"
+                  hint="Guiar mantém rosto e voz pelas referências. Exato começa no próprio quadro, mas o HappyWan ignora as referências nesse modo."
+                >
+                  <select value={s.firstMode === 'exact' ? 'exact' : 'auto'} onChange={(e) => put({ firstMode: e.target.value as Shot['firstMode'] })}>
+                    <option value="auto">Guiar (recomendado)</option>
+                    <option value="exact">Começar exatamente nele</option>
+                  </select>
+                </Field>
+              )}
               {s.frameMode === 'start_image' && (
                 <Field label="Prompt do quadro inicial · inglês">
                   <TextField

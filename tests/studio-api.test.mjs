@@ -71,7 +71,7 @@ test('criação com ideia filtra campos, aplica limites e mantém os padrões', 
   const idea = { text: 'x'.repeat(8010), tone: 'suspense', language: 'pt-PT', targetSeconds: 1, aspect: '9:16', extra: 'não salvar' }
   const r = await call('POST', '/projects', { title: 'Vertical', idea })
   assert.equal(r.status, 200)
-  const expected = { text: 'x'.repeat(8000), tone: 'suspense', language: 'pt-BR', targetSeconds: 10, aspect: '9:16', logline: '' }
+  const expected = { text: 'x'.repeat(8000), tone: 'suspense', language: 'pt-BR', targetSeconds: 10, aspect: '9:16', logline: '', voiceover: false }
   assert.deepEqual(r.json.idea, expected)
   assert.deepEqual(loadProject(r.json.id).idea, expected)
 })

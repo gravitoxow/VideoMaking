@@ -1,6 +1,6 @@
 import { bindDialog } from '../lib/dialog'
 import { useEffect, useState } from 'react'
-import { Bot, Check, Image as ImageIcon, Settings2, X } from 'lucide-react'
+import { AudioLines, Bot, Check, Image as ImageIcon, Settings2, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { call, useStudio, type Settings } from './api'
 import { Field, Notice, Spin, usd } from './ui'
@@ -13,11 +13,12 @@ interface Picks {
 
 export function StudioSettings({ onClose, manual = false }: { onClose: () => void; manual?: boolean }) {
   const toast = useStore((x) => x.toast)
-  const { settings, hasGeminiKey, models, busy, project } = useStudio()
+  const { settings, voices, hasGeminiKey, models, busy, project } = useStudio()
   const [form, setForm] = useState(settings)
   const [picks, setPicks] = useState<Picks>()
   const [google, setGoogle] = useState('')
-  const [images, show] = useState(manual)
+  const [tab, show] = useState<'director' | 'images' | 'sound'>(manual ? 'images' : 'director')
+  const images = tab === 'images'
   const [waiting, wait] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -89,19 +90,50 @@ export function StudioSettings({ onClose, manual = false }: { onClose: () => voi
           </button>
         </header>
         <div className="catalog-tabs">
-          <button aria-pressed={!images} onClick={() => show(false)}>
+          <button aria-pressed={tab === 'director'} onClick={() => show('director')}>
             <Bot size={15} />
             Diretor
           </button>
-          <button aria-pressed={images} onClick={() => show(true)}>
+          <button aria-pressed={images} onClick={() => show('images')}>
             <ImageIcon size={15} />
             Imagens e chave Google
+          </button>
+          <button aria-pressed={tab === 'sound'} onClick={() => show('sound')}>
+            <AudioLines size={15} />
+            Som
           </button>
         </div>
         {!form && !error && <Spin on />}
         {error && <Notice tone="bad">{error}</Notice>}
         {form &&
-          (images ? (
+          (tab === 'sound' ? (
+            <div className="st-stack">
+              <Field label="Narrador padrão">
+                <select value={form.narratorVoice} onChange={(e) => update({ narratorVoice: e.target.value })}>
+                  {voices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.id} · {v.hint}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="st-grid">
+                <Field label="Modelo de voz (OpenRouter)">
+                  <input value={form.voiceModel} onChange={(e) => update({ voiceModel: e.target.value })} />
+                </Field>
+                <Field label="Estimativa por fala (US$)">
+                  <input type="number" min={0.001} max={2} step={0.01} value={form.voiceCostUsd} onChange={(e) => update({ voiceCostUsd: Number(e.target.value) })} />
+                </Field>
+                <Field label="Modelo de trilha (OpenRouter)">
+                  <input value={form.musicModel} onChange={(e) => update({ musicModel: e.target.value })} />
+                </Field>
+                <Field label="Estimativa por trilha (US$)">
+                  <input type="number" min={0.01} max={2} step={0.01} value={form.musicCostUsd} onChange={(e) => update({ musicCostUsd: Number(e.target.value) })} />
+                </Field>
+              </div>
+              <small className="st-sub">Usa a mesma chave da OpenRouter. O gasto registrado é o valor cobrado, quando a OpenRouter informa.</small>
+            </div>
+          ) : images ? (
             <div className="st-stack">
               <Field label="Provedor de imagens dos elementos">
                 <select value={form.imageProvider} onChange={(e) => update({ imageProvider: e.target.value as Settings['imageProvider'] })}>

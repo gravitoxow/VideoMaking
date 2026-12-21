@@ -432,7 +432,8 @@ export function start(id, task, { redoShot, refsOnly = false } = {}) {
     if (redoShot) {
       step(id, st, 'Refazendo plano')
       await assertBalance(shotPrice(p0, p0.shots.find((x) => x.id === redoShot)))
-      await genShot(id, redoShot, { redo: true })
+      const review = p0.shots.find((x) => x.id === redoShot).review
+      await genShot(id, redoShot, { redo: true, note: review?.ok === false ? review.fix : '' })
       if (loadProject(id).budget.supervisor) await superviseShot(id, redoShot)
       return { state: 'idle', detail: 'Plano refeito' }
     }

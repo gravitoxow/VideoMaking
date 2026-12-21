@@ -14,7 +14,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getBalance, type Balance } from '../lib/localApi'
 import { formatUsd, useOutsideClick } from '../lib/hooks'
 import { estimateNode, isRunning, runAll } from '../lib/runner'
 import { useStore } from '../lib/store'
@@ -51,6 +52,35 @@ function SpendMeter() {
         <i style={{ width: `${pct}%` }} />
       </span>
     </button>
+  )
+}
+
+/** Saldo da OpenRouter, quando a chave permite consultar. Atualiza depois de cada gasto registrado. */
+function BalancePill() {
+  const today = useStore((s) => s.spend?.today)
+  const [balance, setBalance] = useState<Balance | null>(null)
+  useEffect(() => {
+    let live = true
+    const read = (fresh: boolean) => void getBalance(fresh).then((b) => live && setBalance(b))
+    read(true)
+    const timer = setInterval(() => read(false), 5 * 60_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [today])
+  if (balance?.usd == null) return null
+  return (
+    <a
+      className={'balance' + (balance.usd < 1 ? ' low' : '')}
+      href="https://openrouter.ai/settings/credits"
+      target="_blank"
+      rel="noreferrer"
+      data-tip={balance.source === 'key' ? 'Quanto esta chave ainda pode gastar. Clique para colocar créditos.' : 'Saldo na OpenRouter. Clique para colocar créditos.'}
+      data-tip-pos="bottom"
+    >
+      Saldo <b>{formatUsd(balance.usd)}</b>
+    </a>
   )
 }
 
@@ -160,6 +190,7 @@ export function TopBar(props: Props) {
       </nav>
       {view === 'canvas' && <FlowMenu {...props} />}
       <div className="topbar__spacer" />
+      <BalancePill />
       <SpendMeter />
       <button
         className="btn btn--ghost btn--icon"

@@ -5,7 +5,7 @@ import { extname } from 'node:path'
 import { writeEnvValue } from '../core.mjs'
 import { readJsonBody, sendFile, sendJson } from '../http.mjs'
 import { describeModels, findModel, fit, loadVideoModels, priceFor, cachedModels } from './videoModels.mjs'
-import { AFFECTS_VIDEO, EDITABLE_REF, STAGE_IDS, applySequence, cleanIdea, cleanPublish, cleanShotPatch, currentSpec, directorAction, normShot, outputs, refOf, round, saveDataUrl, shotOf, str } from './actions.mjs'
+import { AFFECTS_VIDEO, EDITABLE_REF, STAGE_IDS, applySequence, cleanIdea, cleanPublish, cleanShotPatch, currentSpec, directorAction, hashText, normShot, outputs, refOf, round, saveDataUrl, shotOf, str } from './actions.mjs'
 import { allowedDurations, fileSlug, lintShots, normalizeEditPlan, rescaleTimings, snapDuration } from './continuity.mjs'
 import { probe } from './edit.mjs'
 import { refreshImages, imageCatalog, describeText, listTextModels, picks, resolveRoles } from './llm.mjs'
@@ -66,6 +66,7 @@ function describeProject(p) {
     ...p, quotes,
     spendLog:p.spendLog.map(e=>e.model||!legacyModels.has(e.key)?e:{...e,model:legacyModels.get(e.key)}),
     sequenceUndo:undefined,
+    scriptScore: p.scriptScore && { ...p.scriptScore, outdated: p.scriptScore.script !== hashText(p.script) },
     canUndoSequence:!!p.sequenceUndo && p.sequenceUndo.hash===fingerprint(p,spec?.id,''),
     canApplySequence:!!p.sequenceThread?.at(-1)?.changes?.length && !p.sequenceThread.at(-1).applied && p.sequenceThread.at(-1).hash===fingerprint(p,spec?.id,''),
     spent: already,

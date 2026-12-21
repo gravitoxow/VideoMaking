@@ -1,7 +1,7 @@
 // Cliente da API do Estúdio (tools/studio/api.mjs, servida pelo Vite em /local-api/studio).
 import { create } from 'zustand'
 
-export type Stage = 'idea' | 'script' | 'bible' | 'shots' | 'images' | 'videos' | 'edit' | 'publish'
+export type Stage = 'idea' | 'script' | 'bible' | 'shots' | 'images' | 'videos' | 'sound' | 'edit' | 'publish'
 export const STAGES: { id: Stage; label: string; short: string }[] = [
   { id: 'idea', label: 'Ideia', short: '1' },
   { id: 'script', label: 'Roteiro', short: '2' },
@@ -9,8 +9,9 @@ export const STAGES: { id: Stage; label: string; short: string }[] = [
   { id: 'shots', label: 'Planos', short: '4' },
   { id: 'images', label: 'Imagens', short: '5' },
   { id: 'videos', label: 'Vídeos', short: '6' },
-  { id: 'edit', label: 'Edição', short: '7' },
-  { id: 'publish', label: 'Publicação', short: '8' },
+  { id: 'sound', label: 'Som', short: '7' },
+  { id: 'edit', label: 'Edição', short: '8' },
+  { id: 'publish', label: 'Publicação', short: '9' },
 ]
 
 export interface Ref {
@@ -25,7 +26,44 @@ export interface Ref {
   status?: string
   error?: string
   imageOutdated?: boolean
+  /** como a voz soa (idade, timbre, jeito de falar) */
+  voice?: string
+  voiceName?: string
+  /** amostra de áudio usada como referência nos planos em que ele fala */
+  voiceSample?: string
 }
+
+export interface Story {
+  protagonist: string
+  want: string
+  flaw: string
+  obstacle: string
+  stakes: string
+  turn: string
+  climax: string
+  ending: string
+  finalImage: string
+  theme: string
+  motif: string
+  beats: { what: string; seconds: number }[]
+}
+export interface ScriptScore {
+  scores: Record<'hook' | 'conflict' | 'turn' | 'ending' | 'dialogue' | 'feasibility', number>
+  average: number
+  strengths: string[]
+  mustFix: string[]
+  verdict: string
+  weak: boolean
+  /** o roteiro mudou depois desta nota */
+  outdated?: boolean
+}
+export interface ProductionStep {
+  key: string
+  label: string
+  state: 'done' | 'now' | 'todo' | 'skipped'
+  note: string
+}
+export type ShotSize = 'wide' | 'full' | 'medium' | 'close' | 'extreme'
 
 export interface LintIssue {
   shot: number
@@ -53,6 +91,18 @@ export interface Shot {
   audio: boolean
   dialogue: string
   postNotes: string
+  size?: ShotSize | ''
+  camera?: string
+  sound?: string
+  endState?: string
+  speaker?: string
+  /** texto do narrador em off */
+  narration?: string
+  narrationAudio?: { file: string; text: string; seconds: number }
+  /** auto: o quadro composto vira referência guiada; exact: é o 1º quadro exato */
+  firstMode?: 'auto' | 'exact'
+  /** parecer do supervisor sobre o clipe atual */
+  review?: { ok: boolean; accepted?: boolean; score?: number; issues: { what: string; fix?: string }[]; fix?: string } | null
   status: 'todo' | 'running' | 'done' | 'error'
   progress?: number
   detail?: string
@@ -93,7 +143,13 @@ export interface Project {
     premise?: string
     warnings?: string[]
     suggestedSeconds?: number | null
+    voiceover?: boolean
   }
+  story: Story | null
+  scriptScore?: ScriptScore | null
+  sound: { narratorVoice: string; narratorStyle: string; musicPrompt: string }
+  production?: { startedAt: number; stopAtPlans: boolean; music: boolean; waiting?: boolean; finishedAt?: number; skipped?: Record<string, string> }
+  steps: ProductionStep[]
   recovered?: boolean
   memory?: string
   planningLimit?: number
@@ -119,9 +175,11 @@ export interface Project {
     reviewFirst: boolean
     reviewEach: boolean
     firstApproved?: boolean
+    supervisor?: boolean
+    autoRedo?: boolean
   }
   spendLog: { model?: string; stage?: string; estimated?: boolean; at: number; kind: string; usd: number; what: string }[]
-  run: { state: 'idle' | 'running' | 'paused' | 'review' | 'error' | 'done'; detail: string; task?: 'images' | 'videos'; updatedAt: number }
+  run: { state: 'idle' | 'running' | 'paused' | 'review' | 'error' | 'done'; detail: string; task?: 'images' | 'videos' | 'full'; updatedAt: number }
   publish: {
     youtubeTitle: string
     description: string
@@ -165,6 +223,8 @@ export interface Project {
     total: number
     byKind: Record<string, number>
     suggested: number
+    /** curta inteiro, incluindo o que ainda nem foi planejado */
+    full: { videos: number; images: number; text: number; sound: number; total: number; suggested: number }
   }
 }
 export interface TrailerCut {
@@ -184,12 +244,16 @@ export interface EditCard {
   sub: string
   seconds: number
 }
+export type LookPreset = 'none' | 'cinema' | 'warm' | 'cold' | 'noir' | 'dream'
 export interface EditPlan {
   clips: EditClip[]
   titleCard: EditCard | null
   endCard: EditCard | null
   fade: number
   music: { mood: string; volume: number }
+  look: { preset: LookPreset; grain: boolean; vignette: boolean; letterbox: boolean }
+  matchColor: boolean
+  burnSubtitles: boolean
   notes: string
 }
 export interface VideoModel {
@@ -238,6 +302,15 @@ export interface Settings {
   frameModel: string
   frameCostUsd: number
   imageCostUsd: number
+  musicModel: string
+  musicCostUsd: number
+  voiceModel: string
+  narratorVoice: string
+  voiceCostUsd: number
+}
+export interface Voice {
+  id: string
+  hint: string
 }
 
 export interface ProjectSummary {
@@ -296,6 +369,7 @@ export interface Roles {
 
 interface StudioState {
   settings: Settings | null
+  voices: Voice[]
   roles: Roles | null
   models: TextModel[]
   featured: TextModel[]
@@ -308,6 +382,8 @@ interface StudioState {
   setView: (v: 'canvas' | 'studio') => void
   projectId: string | null
   project: Project | null
+  /** abrir a produção completa assim que o projeto carregar */
+  offer: boolean
   stage: Stage
   setStage: (s: Stage) => void
   open: (id: string | null, loaded?: Project) => Promise<void>
@@ -322,6 +398,7 @@ interface StudioState {
 let catalogRequest = 0
 export const useStudio = create<StudioState>((set, get) => ({
   settings: null,
+  voices: [],
   roles: null,
   models: [],
   featured: [],
@@ -331,7 +408,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   loadModels: async (force) => {
     const request = ++catalogRequest
     const [st, vm, tm] = await Promise.allSettled([
-      call<{ settings: Settings; hasGeminiKey: boolean }>('GET', '/settings'),
+      call<{ settings: Settings; hasGeminiKey: boolean; voices: Voice[] }>('GET', '/settings'),
       call<{ models: VideoModel[] }>('GET', `/video-models${force ? '?refresh=1' : ''}`),
       call<{
         images: { id: string; name: string; references: boolean; created: number }[]
@@ -342,7 +419,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     ])
     if (request !== catalogRequest) return
     set({
-      ...(st.status === 'fulfilled' ? { settings: st.value.settings, hasGeminiKey: st.value.hasGeminiKey } : {}),
+      ...(st.status === 'fulfilled' ? { settings: st.value.settings, hasGeminiKey: st.value.hasGeminiKey, voices: st.value.voices ?? [] } : {}),
       ...(vm.status === 'fulfilled' ? { videoModels: vm.value.models } : {}),
       ...(tm.status === 'fulfilled'
         ? { imageModels: tm.value.images ?? [], models: tm.value.models, featured: tm.value.featured, roles: tm.value.roles }
@@ -361,6 +438,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
   projectId: localStorage.getItem('vm-project'),
   project: null,
+  offer: false,
   stage: 'idea',
   setStage: (stage) => set({ stage }),
   saving: false,
@@ -390,14 +468,39 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
 }))
 
+/** Onde ver o resultado de cada passo da produção completa. */
+export const STEP_STAGE: Record<string, Stage> = {
+  story: 'idea',
+  script: 'script',
+  review: 'script',
+  bible: 'bible',
+  shots: 'shots',
+  check: 'shots',
+  images: 'images',
+  voices: 'bible',
+  videos: 'videos',
+  narration: 'sound',
+  plan: 'edit',
+  music: 'sound',
+  film: 'edit',
+  publish: 'publish',
+}
+
+export const narrationMissing = (p: Project) => p.shots.filter((s) => s.narration?.trim() && s.narrationAudio?.text !== s.narration.trim())
+
 /** Em qual etapa o projeto está (primeira que ainda não foi aprovada). */
 export function suggestStage(p: Project): Stage {
-  if (p.active && p.run.task) return p.run.task
+  if (p.active && p.run.task && p.run.task !== 'full') return p.run.task
+  if (p.production && !p.production.finishedAt) {
+    if (p.production.waiting) return 'shots'
+    const now = p.steps.find((s) => s.state === 'now')
+    if (now) return STEP_STAGE[now.key]
+  }
   if (p.pendingPlan || p.continuation) return 'shots'
   for (const s of STAGES.slice(0, 4)) if (!p.approved[s.id]) return s.id
   if (p.refs.some((r) => !r.image) || p.shots.some((s) => s.frameMode === 'start_image' && !s.startFrame)) return 'images'
   if (p.shots.some((s) => s.status !== 'done')) return 'videos'
-  if (!p.outputs.film) return 'edit'
+  if (!p.outputs.film) return p.approved.sound || p.outputs.music ? 'edit' : 'sound'
   return 'publish'
 }
 
@@ -423,6 +526,8 @@ export function nextAction(p: Project): { stage: Stage; label: string; tone?: 'w
   const todo = p.shots.filter((s) => s.status !== 'done').length
   if (todo) return { stage: 'videos', label: p.active ? 'Gerando os vídeos…' : `Gere os vídeos (${todo} plano${todo > 1 ? 's' : ''})` }
   if (p.shots.some((s) => s.stale || s.edited)) return { stage: 'videos', label: 'Refaça os planos marcados', tone: 'warn' }
+  if (narrationMissing(p).length) return { stage: 'sound', label: 'Grave a narração' }
+  if (!p.outputs.music && !p.approved.sound && !p.outputs.film) return { stage: 'sound', label: 'Escolha a trilha' }
   if (!p.outputs.film) return { stage: 'edit', label: 'Monte o filme' }
   if (!p.outputs.thumb) return { stage: 'publish', label: 'Faça a thumbnail' }
   if (!p.publish.youtubeTitle) return { stage: 'publish', label: 'Gere o texto do YouTube' }
@@ -455,6 +560,9 @@ export function stageState(p: Project, s: Stage): StageState {
       const d = p.shots.filter((x) => x.status === 'done').length
       return d === p.shots.length ? 'done' : d > 0 ? 'draft' : 'empty'
     }
+    case 'sound':
+      if (narrationMissing(p).length) return 'draft'
+      return p.outputs.music ? 'done' : p.approved.sound ? 'approved' : 'empty'
     case 'edit':
       return p.outputs.film ? 'done' : 'empty'
     case 'publish':
