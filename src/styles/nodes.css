@@ -172,3 +172,11 @@
 .section-toggle { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 700;  text-align: left; }
 .section-toggle:hover { color: var(--text); }
 .section-toggle__sum { margin-left: auto; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* Dirigir e fiscal de clichês, embaixo do prompt */
+.direction { display: flex; flex-direction: column; gap: 6px; }
+.direction__bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.direction__tips { font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
+.direction__tips summary { cursor: pointer; }
+.direction__tips ul { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 5px; }
+.direction__tips b { color: var(--text); }

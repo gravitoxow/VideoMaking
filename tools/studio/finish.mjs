@@ -79,12 +79,34 @@ const PRESET = {
   dream: "curves=all='0/0.05 0.5/0.54 1/0.98',eq=saturation=0.9",
 }
 
-/** Visual do filme inteiro, na ordem: cor, vinheta, grão, tarjas. */
+/**
+ * Acabamento de película para um quadro já no tamanho final (ampliar depois estragaria o grão):
+ * menos saturação e nitidez, pretos e brancos menos duros, brilho avermelhado em volta das luzes e grão só na luminância.
+ * É um trecho de filtergraph com ramos próprios: entra em qualquer cadeia, com uma entrada e uma saída.
+ */
+export function filmFilter(w, h, { mono = false } = {}) {
+  const k = Math.min(w, h) / 1080
+  const even = (x) => Math.max(2, Math.round(x / 2) * 2)
+  const glow = mono ? 'rr=0.15:gg=0.15:bb=0.15' : 'rr=0.26:gg=0.13:bb=0.07'
+  // pretos um pouco abertos, sombras mais fundas e branco que não estoura
+  const tone = "lutyuv=y='clip(16+(val-16)*0.936+4.8-5.4*sin(PI*clip((val-16)/219\\,0\\,1))*lt(val\\,126)\\,16\\,235)'"
+  return [
+    `format=yuv420p,eq=saturation=${mono ? 0 : 0.82},${tone},unsharp=3:3:-0.6:3:3:0,split[fa][fb]`,
+    `[fb]scale=${even(w / 4)}:${even(h / 4)},format=gbrp,curves=all='0/0 0.68/0 0.95/0.8 1/1',gblur=sigma=${(5 * k).toFixed(2)},colorchannelmixer=${glow},format=yuv420p,lutyuv=y=val+112,scale=${w}:${h}:flags=bilinear[fh]`,
+    '[fa][fh]blend=all_mode=grainmerge[fg]',
+    // 1,5 s de grão repetido: ninguém percebe, e a montagem fica quase duas vezes mais rápida
+    `color=c=gray:s=${even(w / 1.5)}x${even(h / 1.5)}:r=24:d=1.5,format=gray,noise=alls=26:allf=t,gblur=sigma=0.6,scale=${w}:${h}:flags=bilinear,format=yuv420p,loop=loop=-1:size=36:start=0[fn]`,
+    '[fg][fn]blend=c0_mode=softlight:c0_opacity=0.55:c1_mode=normal:c1_opacity=1:c2_mode=normal:c2_opacity=1:shortest=1',
+  ].join(';')
+}
+
+/** Visual do filme inteiro, na ordem: cor, vinheta, película (ou grão simples), tarjas. */
 export function lookFilter(look = {}, w, h) {
   const out = []
   if (PRESET[look.preset]) out.push(PRESET[look.preset])
   if (look.vignette) out.push('vignette=angle=PI/6')
-  if (look.grain) out.push('noise=c0s=7:c0f=t')
+  if (look.film) out.push(filmFilter(w, h, { mono: look.preset === 'noir' }))
+  else if (look.grain) out.push('noise=c0s=7:c0f=t')
   const bar = Math.round((h - w / 2.39) / 4) * 2
   if (look.letterbox && w > h && bar > 4) out.push(`drawbox=x=0:y=0:w=iw:h=${bar}:color=black:t=fill,drawbox=x=0:y=ih-${bar}:w=iw:h=${bar}:color=black:t=fill`)
   return out.join(',')

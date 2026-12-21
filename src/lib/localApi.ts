@@ -137,6 +137,35 @@ export const uncertainSpend = (reservation: string | null, reason: string) => re
 /** Troca a estimativa pelo custo real cobrado. */
 export const settleSpend = (job_id: string, usd: number | undefined) => usd != null && Number.isFinite(usd) && quiet('/local-api/spend/settle', { job_id, usd })
 
+export interface DirectRequest {
+  prompt: string
+  model: string
+  duration: number
+  aspectRatio?: string
+  audio: boolean
+  firstFrame: boolean
+  lastFrame: boolean
+  task: string
+  references: { name: string; kind: string }[]
+}
+
+async function answer<T>(r: Response): Promise<T> {
+  if (await noLocalApi(r)) throw new Error('Isto só funciona no app instalado (ou com npm run dev).')
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error ?? `Erro ${r.status}`)
+  return j as T
+}
+
+/** Reescreve o prompt como direção de cena. Usa créditos (uma chamada de texto). */
+export const directPrompt = async (body: DirectRequest) => answer<{ text: string; cost: number; model: string }>(await post('/local-api/direct', body))
+
+/** Cria uma cópia do vídeo com o acabamento de cinema, feita no computador. */
+export async function finishVideo(src: string, title: string): Promise<ExternalVideo> {
+  const file = await fetch(src)
+  if (!file.ok) throw new Error('Não consegui abrir este vídeo.')
+  return answer(await fetch(`/local-api/finish?title=${encodeURIComponent(title.slice(0, 80))}`, { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: await file.blob() }))
+}
+
 export interface Balance {
   /** US$ restantes; null quando a OpenRouter não informa */
   usd: number | null

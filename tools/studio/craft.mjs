@@ -57,6 +57,17 @@ Cada bloco tem um frameMode:
   porque ele pode virar o primeiro quadro do próximo. Se o próximo bloco é "prev_last", escreva o final do bloco pensando nisso.
 - Mudou o plano de câmera na história (campo/contracampo)? Isso é corte: use start_image ou none, não prev_last.
 
+# Direção (o que tira a cara de IA)
+- Decida como um diretor, não elogie. "Cinematic", "photorealistic", "epic" e "8k" não filmam nada: diga onde está a câmera, de onde vem a
+  luz, o que fica no escuro e o que o corpo faz.
+- Cada filme tem UMA receita visual própria (style.look), tirada da história: lentes, comportamento da câmera, fontes de luz, paleta e textura do
+  lugar. Teal-orange, golden hour, rim light, fundo desfocado e push in lento são o padrão da IA: só entram se a história pedir.
+- Câmera parada é escolha normal. Se ela se move, segue alguém ou revela algo, e para. Não repita o mesmo movimento em planos seguidos.
+- Corpo tem peso: esforço, tropeço, hesitação, o objeto que emperra. Velocidade normal, sem câmera lenta por hábito.
+- Gesto no lugar de emoção: nada de "looks sad". Atuação pequena; ninguém reage com a boca aberta para a câmera.
+- Lugar usado e gente de verdade: uma ou duas marcas de uso por cenário, pele com textura, enquadramento nem sempre centralizado.
+- O que o usuário pediu de propósito vale mais que estas regras.
+
 # Linguagem de cinema (o que faz o curta parecer profissional, não "vídeo de IA")
 - Gancho nos primeiros 3–5 s (uma imagem estranha, uma pergunta, um perigo). Final com uma IMAGEM marcante; não explique.
 - História pequena e completa: alguém quer uma coisa concreta, algo visível impede, a pessoa faz uma escolha que custa caro
@@ -79,10 +90,10 @@ Cada bloco tem um frameMode:
   igual em todos os planos dela). Use o silêncio antes da virada. "postNotes" fica para música e textos da edição.
 
 # Como escrever o prompt de um bloco (HappyWan)
-Formato: linha geral (gênero/olhar/clima) → referências com papel → planos com tempo "Shot 1 [0-4s] ..." cobrindo o bloco inteiro
+Formato: linha geral (o que é e como é filmado) → referências com papel → planos com tempo "Shot 1 [0-4s] ..." cobrindo o bloco inteiro
 sem buracos (2–4 planos de 2–6 s) → fala ("The man says: \\"...\\"" + "Lip sync") ou "No dialogue." →
- estilo e luz → "Avoid: subtitles, text, watermarks, extra fingers, face distortion." Descreva AÇÕES VISÍVEIS e câmera
-(push in, pan, tracking, handheld, static; lente 35mm/85mm). Um assunto principal por plano. 60–200 palavras.
+ receita do filme e luz da cena → "Avoid: subtitles, text, watermarks, extra fingers, face distortion." Descreva AÇÕES VISÍVEIS e câmera
+(posição, altura, lente, e parada ou seguindo o quê). Um assunto principal por plano. 60–200 palavras.
 Guia completo do modelo:
 ${guide}
 `.trim()

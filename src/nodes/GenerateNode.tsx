@@ -22,6 +22,7 @@ import { citeRef, durationBounds, type VideoModelSpec, type VideoTask } from '..
 import { canDiscard, discardNode, estimateNode, gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
 import { allModels, getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
+import { Direction } from './Direction'
 import { NodeShell, StatusPill } from './NodeShell'
 
 const TASK_LABEL: Record<VideoTask, string> = { generate: 'Gerar', edit: 'Editar', extend: 'Estender' }
@@ -247,6 +248,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
               onChange={(e) => updateData(id, { prompt: e.target.value })}
             />
           </div>
+          <Direction id={id} data={data} />
 
           {/* ---------- Configurações ---------- */}
           <button className="section-toggle nodrag" onClick={() => updateData(id, { showConfig: !configOpen })} aria-expanded={configOpen}>

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { freshDataDir } from './helpers.mjs'
 
@@ -35,6 +36,7 @@ globalThis.fetch = (url, options) => {
 try {
   const { startServer } = await import('../server/server.mjs')
   const { loadProject } = await import('../tools/studio/project.mjs')
+  const { run } = await import('../tools/studio/edit.mjs')
   const token = randomUUID()
   server = await startServer({ distDir: resolve('dist'), port: 0, token })
   origin = 'http://127.0.0.1:' + server.address().port
@@ -245,6 +247,7 @@ try {
   await click('Montar filme')
   await visible('.edit-result video', 90000)
   assert.equal(project().editPlan.titleCard.text, 'Uma Última Luz')
+  assert.equal(project().editPlan.look.film, true, 'curta novo já sai com o acabamento de cinema')
   await visible('.film-report:has-text("BCB")')
   assert.match(await page.locator('.film-report').innerText(), /HappyWan/i)
   await click('Ir para publicação')
@@ -270,6 +273,9 @@ try {
     assert.ok(res.ok && Number(res.headers.get('content-length')) > 0, k)
     await res.body.cancel()
   }
+  mkdirSync(join(process.env.VM_DATA_DIR, 'outputs'), { recursive: true })
+  await run(['-f', 'lavfi', '-i', 'testsrc=s=480x270:r=24:d=1', '-pix_fmt', 'yuv420p', join(process.env.VM_DATA_DIR, 'outputs', 'onda.mp4')])
+  writeFileSync(join(process.env.VM_DATA_DIR, 'outputs', 'onda.json'), JSON.stringify({ id: 'onda', job_id: 'j1', file: 'onda.mp4', created_at: '2026-01-01T00:00:00Z', prompt: 'Uma onda', source: 'cli', duration: 1 }))
   await click(/Galeria/)
   await visible('.gallery.open .vcard')
   if (!(await page.locator('.gallery .src-pill--studio').count())) await click(/Estúdio/, page.locator('.gallery__bar'))
@@ -278,6 +284,16 @@ try {
   await visible('.lightbox')
   await page.keyboard.press('Escape')
   assert.ok(await page.locator('.gallery.open').isVisible())
+  // acabamento num vídeo pronto: cria uma cópia e o original fica
+  await click(/IAs \/ CLI/, page.locator('.gallery__bar'))
+  await visible('.gallery .src-pill--cli')
+  const cards = await page.locator('.gallery .vcard').count()
+  await click(/Acabamento de cinema/, page.locator('.gallery .vcard').filter({ hasText: 'Uma onda' }))
+  await visible('.gallery .src-pill--finish', 60000)
+  assert.equal(await page.locator('.gallery .vcard').count(), cards + 1)
+  await until(async () => (await page.locator('.gallery .vcard [aria-busy=true]').count()) === 0)
+  if (process.env.VM_SHOTS) await page.screenshot({ path: process.env.VM_SHOTS + '/galeria.png' })
+  await click(/Estúdio/, page.locator('.gallery__bar'))
   await page.locator('.gallery .vcard').first().getByText('Abrir projeto').click()
   await page.locator('.gallery.open').waitFor({ state: 'hidden' })
   await visible('.exports')
@@ -286,6 +302,22 @@ try {
   await click('Canvas')
   await click(/Texto para vídeo/)
   await visible('.gen-node')
+  // Dirigir: nada muda antes do aceite, e dá para voltar ao texto original
+  const promptBox = page.getByLabel('Texto do prompt')
+  await promptBox.fill('A cinematic wave in slow motion, golden hour')
+  await visible('.direction__tips:has-text("3 clichês")')
+  await click('Dirigir com IA')
+  await visible('.dialog__detail:has-text("Tripod at knee height")')
+  if (process.env.VM_SHOTS) await page.screenshot({ path: process.env.VM_SHOTS + '/dirigir-dialogo.png' })
+  await click('Manter o meu')
+  assert.match(await promptBox.inputValue(), /golden hour/)
+  await click('Dirigir com IA')
+  await click('Usar este texto')
+  await until(async () => /^Tripod/.test(await promptBox.inputValue()))
+  assert.equal(await page.locator('.direction__tips').count(), 0)
+  await click('Voltar ao meu texto')
+  assert.match(await promptBox.inputValue(), /golden hour/)
+  if (process.env.VM_SHOTS) await page.screenshot({ path: process.env.VM_SHOTS + '/dirigir-canvas.png' })
   const count = await page.locator('.react-flow__node').count()
   assert.equal(count, 2)
   await click('Estúdio')

@@ -38,6 +38,8 @@ export interface ConfirmRequest {
 export interface DialogRequest {
   title: string
   message: string
+  /** Texto longo para ler antes de decidir (com rolagem) */
+  detail?: string
   confirmLabel: string
   cancelLabel?: string
   danger?: boolean

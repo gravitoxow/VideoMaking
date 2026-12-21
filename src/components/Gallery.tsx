@@ -1,9 +1,9 @@
 import { bindDialog } from '../lib/dialog'
 import { useStudio, call, downloadUrl, fileUrl as studioUrl, type ProjectSummary } from '../studio/api'
-import { FolderOpen, Bot, Clapperboard, Copy, Download, Film, Play, PlusSquare, Search, Terminal, Trash2, X } from 'lucide-react'
+import { FolderOpen, Bot, Clapperboard, Copy, Download, Film, Play, PlusSquare, Search, Sparkles, Terminal, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatDate, formatUsd, useMediaUrl } from '../lib/hooks'
-import { fetchExternal, fileUrl, type ExternalVideo } from '../lib/localApi'
+import { fetchExternal, fileUrl, finishVideo, type ExternalVideo } from '../lib/localApi'
 import { getModel, useStore } from '../lib/store'
 import type { HistoryItem } from '../lib/types'
 
@@ -22,7 +22,7 @@ interface Card {
   createdAt: number
   poster?: string
   onProject?: () => void
-  source: 'studio' | 'canvas' | 'claude' | 'cli'
+  source: 'studio' | 'canvas' | 'claude' | 'cli' | 'finish'
   downloadHref: string
   downloadName: string
   onCanvas?: () => void
@@ -31,7 +31,7 @@ interface Card {
 }
 
 type Sort = 'recent' | 'old' | 'cost'
-const SOURCE_LABEL = { studio: 'Estúdio', canvas: 'Canvas', claude: 'IA', cli: 'CLI' } as const
+const SOURCE_LABEL = { studio: 'Estúdio', canvas: 'Canvas', claude: 'IA', cli: 'CLI', finish: 'Acabamento' } as const
 
 function useCopy() {
   const toast = useStore((s) => s.toast)
@@ -39,6 +39,32 @@ function useCopy() {
     navigator.clipboard.writeText(text)
     toast('Prompt copiado.', 'success')
   }
+}
+
+/** Cria uma cópia do vídeo com o acabamento de cinema. Local, sem custo, e o original fica como está. */
+function FinishButton({ c }: { c: Card }) {
+  const [busy, setBusy] = useState(false)
+  async function finish() {
+    const st = useStore.getState()
+    setBusy(true)
+    st.toast('Aplicando o acabamento de cinema. Um vídeo de 10 s leva perto de meio minuto.', 'info')
+    try {
+      const r = await finishVideo(c.src, c.title || c.prompt || 'video')
+      useStore.getState().markExternalSeen([r.id])
+      useStore.getState().setGalleryTab('claude')
+      st.toast('Acabamento pronto. A cópia é o primeiro vídeo desta aba.', 'success')
+    } catch (e) {
+      st.toast(e instanceof Error ? e.message : String(e), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const label = busy ? 'Aplicando o acabamento…' : 'Acabamento de cinema (cria uma cópia, sem custo)'
+  return (
+    <button className="icon-btn" title={label} aria-label={label} disabled={busy} aria-busy={busy} onClick={() => void finish()}>
+      <Sparkles size={14} />
+    </button>
+  )
 }
 
 function Actions({ c, size = 'sm' }: { c: Card; size?: 'sm' | 'md' }) {
@@ -75,6 +101,7 @@ function Actions({ c, size = 'sm' }: { c: Card; size?: 'sm' | 'md' }) {
             <PlusSquare size={14} />
           </button>
         )}
+        {(c.source === 'canvas' || c.source === 'claude' || c.source === 'cli') && <FinishButton c={c} />}
         {c.onRemove && (
           <button className="icon-btn danger" title="Remover do histórico" aria-label="Remover do histórico" onClick={c.onRemove}>
             <Trash2 size={14} />
@@ -279,17 +306,21 @@ export function Gallery({
           aspect: v.aspect_ratio ?? undefined,
           cost: v.cost ?? undefined,
           createdAt: new Date(v.created_at).getTime(),
-          source: v.source === 'claude' ? 'claude' : 'cli',
+          source: v.source === 'claude' || v.source === 'finish' ? v.source : 'cli',
           downloadHref: `${url}?download=1`,
           downloadName: v.file,
           onCanvas: () => {
             setView(null)
             onOpenExternal(v, false)
           },
-          onGenerate: () => {
-            setView(null)
-            onOpenExternal(v, true)
-          },
+          // a cópia com acabamento não existe na OpenRouter: não dá para estender nem editar
+          onGenerate:
+            v.source === 'finish'
+              ? undefined
+              : () => {
+                  setView(null)
+                  onOpenExternal(v, true)
+                },
         } satisfies Card
       }),
     [external, onOpenExternal],

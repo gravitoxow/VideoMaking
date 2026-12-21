@@ -60,6 +60,8 @@ export interface GenResult {
 export interface GenData extends Record<string, unknown> {
   modelId: string
   prompt: string
+  /** Texto de antes do Dirigir, para poder voltar: em qual nó estava e o que dizia. */
+  undirected?: { node: string; text: string }
   params: GenParams
   run: GenRun
   result?: GenResult

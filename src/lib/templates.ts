@@ -27,7 +27,7 @@ export const TEMPLATES: Template[] = [
     description: 'Um prompt, um vídeo. O jeito mais rápido de começar.',
     emoji: '✍️',
     build: ({ x, y }) => {
-      const p = n('prompt', x, y + 60, { text: 'Plano cinematográfico em câmera lenta de uma onda quebrando ao pôr do sol, luz dourada, gotas em suspensão, lente 35mm.' })
+      const p = n('prompt', x, y + 60, { text: 'Câmera num tripé na areia molhada, na altura do joelho, lente 35mm. Manhã nublada, luz cinza vinda do mar. Uma onda pesada quebra perto, a espuma avança, cobre os pés do tripé e a câmera treme de leve. Velocidade normal.' })
       const g = n('generate', x + 380, y, defaultGenData())
       return { nodes: [p, g], edges: [edge(p.id, g.id, 'prompt', 'text')] }
     },
@@ -39,7 +39,7 @@ export const TEMPLATES: Template[] = [
     emoji: '🖼️',
     build: ({ x, y }) => {
       const i = n('image', x, y, { mode: 'file', label: 'Primeiro quadro' })
-      const p = n('prompt', x, y + 290, { text: 'A câmera faz um push-in lento enquanto o vento move o cabelo e a roupa.' })
+      const p = n('prompt', x, y + 290, { text: 'Câmera parada. Uma rajada de vento chega pela esquerda, puxa o cabelo e a roupa, e a pessoa firma o pé para não perder o equilíbrio.' })
       const g = n('generate', x + 400, y + 40, defaultGenData())
       return { nodes: [i, p, g], edges: [edge(i.id, g.id, 'first_frame', 'image'), edge(p.id, g.id, 'prompt', 'text')] }
     },
@@ -52,7 +52,7 @@ export const TEMPLATES: Template[] = [
     build: ({ x, y }) => {
       const a = n('image', x, y, { mode: 'file', label: 'Início' })
       const b = n('image', x, y + 290, { mode: 'file', label: 'Fim' })
-      const p = n('prompt', x, y + 580, { text: 'Transição suave e contínua, câmera orbitando.' })
+      const p = n('prompt', x, y + 580, { text: 'A câmera caminha do primeiro ao último quadro sem cortes, na altura dos olhos, e para quando chega.' })
       const g = n('generate', x + 400, y + 60, defaultGenData())
       return {
         nodes: [a, b, p, g],

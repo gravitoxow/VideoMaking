@@ -42,6 +42,7 @@
 .vcard__icons { display: flex; gap: 2px; }
 .src-pill { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--tint); color: var(--accent); }
 .src-pill--canvas { background: var(--card-2); color: var(--k-video); }
+.src-pill--finish { background: var(--ok-bg); color: var(--ok); }
 .src-pill--cli { background: var(--card-2); color: var(--info); }
 
 .lightbox { position: fixed; inset: 0; z-index: 110; background: var(--scrim); display: grid; place-items: center; animation: fade .15s; padding: 20px; }

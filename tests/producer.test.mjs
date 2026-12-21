@@ -29,7 +29,7 @@ const { loadVideoModels } = await import('../tools/studio/videoModels.mjs')
 await loadVideoModels()
 
 const idle = async (id) => {
-  const end = Date.now() + 100_000
+  const end = Date.now() + 180_000 // a película deixa a montagem mais demorada
   while (isActive(id)) {
     if (Date.now() > end) throw new Error('A produção não terminou.')
     await new Promise((r) => setTimeout(r, 50))
