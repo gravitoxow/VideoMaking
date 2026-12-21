@@ -75,7 +75,7 @@ Nada passa a gastar sem a sua aprovação: música, narração e supervisor entr
 ## Testes e publicação
 
 - [x] Testes atuais: 95 de 95 passando antes de mexer
-- [x] Testes novos: agora são 107, todos passando
+- [x] Testes novos: agora são 108, todos passando
 - [x] Teste das telas
 - [x] Curta completo simulado, da ideia ao filme, sem gastar
 - [x] Pull request, merge e versão 1.0.0 no GitHub

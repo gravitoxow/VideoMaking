@@ -15,7 +15,9 @@ process.env.OPENROUTER_BASE_URL = `http://127.0.0.1:${mock.address().port}/api/v
 after(() => mock.close())
 const sent = []
 const nativeFetch = globalThis.fetch
+let voiceDown = false
 globalThis.fetch = (url, init) => {
+  if (voiceDown && String(url).endsWith('/audio/speech')) return Promise.resolve(Response.json({ error: { message: 'modelo fora do ar' } }, { status: 404 }))
   if (init?.method === 'POST') sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body) })
   return nativeFetch(url, init)
 }
@@ -88,4 +90,19 @@ test('da ideia ao filme: para nos planos, reescreve roteiro fraco, supervisor pa
   const before = sent.length
   await genNarration(id)
   assert.equal(sent.length, before, 'narração igual não é gravada (nem paga) de novo')
+})
+
+test('sem conseguir criar a voz, para antes de pagar os vídeos e não cobra a tentativa', { timeout: 60_000 }, async () => {
+  const { id } = make({ limit: 10 })
+  patchProject(id, (q) => (q.production = { startedAt: Date.now(), stopAtPlans: false, music: false }))
+  const before = sent.filter((x) => x.path.endsWith('/videos')).length
+  voiceDown = true
+  produce(id, { stopAtPlans: false })
+  const p = await idle(id)
+  voiceDown = false
+  assert.equal(p.run.state, 'review', p.run.detail)
+  assert.match(p.run.detail, /Não consegui criar as vozes/)
+  assert.equal(sent.filter((x) => x.path.endsWith('/videos')).length, before)
+  assert.equal(p.spendLog.filter((x) => x.kind === 'audio').length, 0)
+  assert.equal(productionSteps(p).find((x) => x.key === 'voices').state, 'skipped')
 })

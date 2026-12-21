@@ -85,6 +85,7 @@ const optional = (fn) => async (id, st) => {
   try {
     await fn(id, st)
   } catch (e) {
+    if (st.pause) throw e // você pausou: não é falha, a etapa continua pendente
     const key = st.current
     patchProject(id, (p) => (p.production = { ...p.production, skipped: { ...p.production?.skipped, [key]: e.message } }))
   }
@@ -150,6 +151,8 @@ const STEPS = [
         await genVoiceSample(id, r.code)
       }
     }),
+    // os vídeos são a parte cara: sem a voz fixa, quem decide se segue assim é a pessoa
+    after: (p) => p.production.skipped?.voices && `Não consegui criar as vozes: ${p.production.skipped.voices} Envie uma amostra na Bíblia, tente de novo ou clique em Continuar para o modelo escolher as vozes.`,
   },
   {
     key: 'videos', label: 'Vídeos', busy: 'Gerando vídeos', done: (p) => p.shots.length > 0 && p.shots.every((s) => s.status === 'done'),
@@ -247,11 +250,14 @@ export function produce(id, body = {}) {
         patchProject(id, (q) => (q.production = { ...q.production, plansReady: true, waiting: true }))
         return { state: 'review', detail: `História e ${p.shots.length} planos prontos. Leia, mude o que quiser e clique em Continuar para gerar imagens e vídeos.` }
       }
+      if (s.key === 'images' && grave(p)) return { state: 'review', detail: 'Alguns planos têm um problema grave de continuidade. Corrija na etapa Planos e clique em Continuar.' }
       if (s.key === 'images') approve(id, 'shots')
       st.current = s.key
       step(id, st, s.busy)
       const end = await s.run(id, st)
       if (end?.state === 'review') return end
+      const stop = s.after?.(loadProject(id))
+      if (stop) return { state: 'review', detail: stop }
     }
     approve(id, 'edit', 'publish')
     patchProject(id, (p) => (p.production = { ...p.production, finishedAt: Date.now() }))
