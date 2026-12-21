@@ -1,5 +1,14 @@
 # Novidades do VideoMaking
 
+## 1.0.0 · Curta completo, da ideia ao filme
+- **Produzir curta completo**: escreva a ideia, veja o preço, aprove um limite e o Estúdio faz história, roteiro, personagens, planos, imagens, vídeos, trilha, montagem, capa e trailer. Ele para nos planos e no primeiro vídeo para você conferir, e retoma de onde parou sem pagar de novo.
+- A história agora tem estrutura editável (desejo, obstáculo, virada, final) e o roteiro recebe nota. Se ficar fraco, o Diretor reescreve uma vez.
+- Cada personagem tem voz fixa. Planos da mesma cena recebem o fim do plano anterior, para manter luz, roupa e cenário.
+- O supervisor compara cada vídeo com as referências e para antes de gastar no próximo se algo mudou. Você aceita ou refaz com a correção.
+- Nova etapa **Som**: trilha original e narração geradas no app, ou seus arquivos. A trilha abaixa quando alguém fala.
+- Acabamento na Edição: cor igualada entre planos, seis visuais, tarjas de cinema, grão e legendas gravadas. O filme sai em 1080p.
+- O topo mostra o saldo da OpenRouter quando a chave permite. Pedidos sem saldo ou que o modelo recusaria são barrados antes de reservar dinheiro.
+
 ## 0.11.0 · Diretor e relatório do curta
 - Em Planos, converse com o Diretor principal sobre uma cena ou sobre a sequência inteira. Corrija alertas de uma vez e desfaça o ajuste se necessário.
 - O planejamento adapta os lotes ao modelo, recupera planos completos de respostas cortadas e evita usar o último quadro após uma mudança de cena.

@@ -23,3 +23,17 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+
+  # O app roda no Windows: confere lá a produção completa, com o FFmpeg, as fontes e os caminhos de verdade.
+  windows:
+    runs-on: windows-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node --experimental-strip-types --test tests/producer.test.mjs tests/rework10.test.mjs tests/studio-edit.test.mjs
