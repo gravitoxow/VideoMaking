@@ -1,9 +1,9 @@
 // Montagem com ffmpeg (embutido via ffmpeg-static; usa o do sistema se não houver).
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { lookFilter, matchScene, prepareFonts, writeCaptions, writeCard, writeThumbTitle } from './finish.mjs'
+import { filmFilter, lookFilter, matchScene, prepareFonts, writeCaptions, writeCard, writeThumbTitle } from './finish.mjs'
 
 const require = createRequire(import.meta.url)
 let FFMPEG = 'ffmpeg'
@@ -13,6 +13,9 @@ try {
 } catch {
   /* usa o ffmpeg do sistema */
 }
+
+// O grão custa caro para comprimir: o preset mais leve compensa o tempo da película com a mesma qualidade.
+const encoder = (film) => ['-c:v', 'libx264', '-preset', film ? 'veryfast' : 'fast', '-crf', film ? '19' : '18']
 
 export function run(args, { cwd } = {}) {
   return new Promise((resolve, reject) => {
@@ -289,7 +292,7 @@ export async function assemblePlan(items, out, { aspect = '16:9', resolution = '
       g.push(`[amain][mduck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,${af}[aout]`)
     } else g.push(`${a}${af}[aout]`)
     const raw = loudness ? join(work, 'montagem.mp4') : out
-    args.push('-filter_complex', g.join(';'), '-map', '[vout]', '-map', '[aout]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '24', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', resolve(raw))
+    args.push('-filter_complex', g.join(';'), '-map', '[vout]', '-map', '[aout]', ...encoder(!!look?.film), '-pix_fmt', 'yuv420p', '-r', '24', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', resolve(raw))
     await run(args, { cwd: work })
     if (loudness) {
       let done = false
@@ -304,6 +307,38 @@ export async function assemblePlan(items, out, { aspect = '16:9', resolution = '
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+/**
+ * Acabamento de cinema num vídeo que já está pronto: amplia até 1080p (nunca diminui) e aplica a película.
+ * O som passa sem mudar. O original não é tocado.
+ */
+export async function finishVideo(src, out) {
+  // o tamanho sai de um quadro decodificado: vídeo de celular em pé guarda a rotação à parte
+  const still = `${out}.jpg`
+  let w, h
+  try {
+    await run(['-i', src, '-frames:v', '1', '-update', '1', still])
+    ;[w, h] = jpegSize(readFileSync(still))
+  } finally {
+    rmSync(still, { force: true })
+  }
+  const k = Math.max(1, 1080 / Math.min(w, h))
+  const [W, H] = [w, h].map((x) => Math.round((x * k) / 2) * 2)
+  const graph = `[0:v:0]scale=${W}:${H}:flags=lanczos,setsar=1,${filmFilter(W, H)},format=yuv420p[v]`
+  try {
+    await run(['-i', src, '-filter_complex', graph, '-map', '[v]', '-map', '0:a:0?', ...encoder(true), '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out])
+  } catch (e) {
+    rmSync(out, { force: true })
+    throw e
+  }
+  return { width: W, height: H, duration: (await probe(out)).duration }
+}
+
+function jpegSize(buf) {
+  for (let i = 2; i < buf.length - 9; i += 2 + buf.readUInt16BE(i + 2))
+    if (buf[i + 1] >= 0xc0 && buf[i + 1] <= 0xc2) return [buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5)]
+  throw new Error('Não consegui ler o tamanho do vídeo.')
 }
 
 /** Junta clipes só com cortes secos (usado no trailer). segments: [{file, from?, to?}] */

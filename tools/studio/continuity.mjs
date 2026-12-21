@@ -5,6 +5,8 @@
 // copiar a descrição fixa e o estilo em cada plano, e os erros de continuidade só apareciam pagando uma revisão do
 // Diretor (ou pior, depois de pagar o vídeo). Agora o app garante o básico sozinho e aponta o resto antes de gastar.
 
+import { cameraMove, findCliches, hasSpeed } from '../lib/cliches.mjs'
+
 export const FPS = 24
 
 // ---------------- tempos dentro do prompt ("Shot 1 [0-4s]") ----------------
@@ -114,6 +116,7 @@ export function buildVideoPrompt(
   if (audio) parts.push(...soundLines(shot, { body: rest, all, voices, aud, lang: dialogueLang }))
   let out = parts.filter(Boolean).join('\n')
   if (style.look && !has(out, style.look)) out += `\nStyle: ${style.look.trim().replace(/\.$/, '')}.`
+  if (!hasSpeed(out)) out += '\nRegular speed, no slow motion.'
   const neg = String(style.negative ?? '').trim()
   if (!/\bavoid\s*:/i.test(out)) out += `\n${neg ? (/^avoid\s*:/i.test(neg) ? neg : `Avoid: ${neg}`) : 'Avoid: subtitles, text, watermarks, extra fingers, face distortion.'}`
   return out.trim()
@@ -218,6 +221,11 @@ export function lintShots(p, spec, resolveSpec=()=>spec) {
     if (words > 260) add(i, 'baixa', 'long-prompt', `Prompt longo (${words} palavras).`, 'Corte para ~200 palavras: o modelo segue melhor.')
     const noAvoid = String(s.prompt ?? '').replace(/avoid\s*:.*$/gim, '')
     if (TEXT_WORDS.test(noAvoid)) add(i, 'media', 'text', 'O prompt pede algo escrito (placa, tela, título…): IA quase nunca escreve certo.', 'Tire o texto da cena e coloque na edição ("Para a edição").')
+    const cliches = findCliches(`${s.prompt ?? ''}\n${s.camera ?? ''}`)
+    if (cliches.length >= 2) add(i, 'baixa', 'cliche', `Cara de IA: ${cliches.flatMap((x) => x.found).slice(0, 4).map((x) => `"${x}"`).join(', ')}.`, cliches.slice(0, 2).map((x) => x.fix).join(' '))
+    const move = cameraMove(`${s.prompt ?? ''}\n${s.camera ?? ''}`)
+    if (move && s.frameMode !== 'prev_last' && i > 1 && [1, 2].every((k) => cameraMove(`${p.shots[i - k].prompt ?? ''}\n${p.shots[i - k].camera ?? ''}`) === move))
+      add(i, 'baixa', 'same-move', `Terceiro plano seguido com ${move}.`, 'Deixe a câmera parada neste plano ou mude o que ela faz.')
     const spoken = spokenText(s, [...refs.keys()]).split(/\s+/).filter(Boolean).length
     if (spoken && spoken / s.duration > 2.7) add(i, 'media', 'speech-fast', `Fala longa demais: ${spoken} palavras em ${s.duration}s. A boca acelera ou a frase é cortada.`, `Corte para ~${Math.floor(s.duration * 2.3)} palavras ou aumente o plano.`)
     const said = String(s.narration ?? '').split(/\s+/).filter(Boolean).length
@@ -245,6 +253,9 @@ export function lintShots(p, spec, resolveSpec=()=>spec) {
     if (spec.aspects?.length && !spec.aspects.includes(p.idea.aspect)) proj('alta', 'model-aspect', `${spec.name} não faz ${p.idea.aspect}.`, 'Troque o modelo ou o formato.')
     if (spec.refImages === 0 && p.refs.length) proj('media', 'model-refs', `${spec.name} não aceita imagens de referência: o rosto depende só do primeiro quadro.`, 'Prefira um modelo com referências.')
   }
+  const lookCliches = findCliches(p.style?.look)
+  if (lookCliches.length >= 2)
+    proj('baixa', 'cliche-look', `O estilo do filme usa a receita comum da IA: ${lookCliches.flatMap((x) => x.found).slice(0, 4).map((x) => `"${x}"`).join(', ')}.`, 'Na Bíblia, descreva de onde vem a luz, como a câmera se comporta e as cores deste filme.')
   const total = p.shots.reduce((a, s) => a + s.duration, 0)
   const target = Number(p.idea?.targetSeconds) || 0
   if (p.shots.length && target && Math.abs(total - target) > Math.max(10, target * 0.25))
@@ -303,6 +314,7 @@ export function normalizeEditPlan(raw, shots) {
     music: { mood: String(src.music?.mood ?? '').slice(0, 300), volume: clamp(src.music?.volume, 0, 1, 0.25) },
     look: {
       preset: LOOKS.includes(src.look?.preset) ? src.look.preset : 'none',
+      film: !!src.look?.film,
       grain: !!src.look?.grain,
       vignette: !!src.look?.vignette,
       letterbox: !!src.look?.letterbox,

@@ -44,7 +44,7 @@ function defaultPlan(p: Project): EditPlan {
     endCard: null,
     fade: 0.6,
     music: { mood: '', volume: 0.25 },
-    look: { preset: 'none', grain: false, vignette: false, letterbox: false },
+    look: { preset: 'none', film: true, grain: false, vignette: false, letterbox: false },
     matchColor: true,
     burnSubtitles: false,
     notes: '',
@@ -60,8 +60,8 @@ function currentPlan(p: Project): { plan: EditPlan; added: number } {
   const extra = p.shots
     .filter((s) => !have.has(s.id))
     .map((s) => ({ shotId: s.id, from: 0, to: null, transition: 'cut' as const, transitionSec: 0.6 }))
-  // planos salvos antes da 1.0 não têm acabamento
-  const plan = { ...defaultPlan(p), ...base, look: { ...defaultPlan(p).look, ...base.look } }
+  // planos salvos antes da 1.0 não têm acabamento; os de antes da 1.2 continuam sem a película
+  const plan = { ...defaultPlan(p), ...base, look: { ...defaultPlan(p).look, ...base.look, film: !!base.look?.film } }
   return { plan: { ...plan, clips: [...clips, ...extra] }, added: p.editPlan ? extra.length : 0 }
 }
 
@@ -509,12 +509,13 @@ export function EditStage({ p }: { p: Project }) {
           <div className="produce-options">
             {(
               [
+                ['film', 'Acabamento de cinema (cor, brilho e grão de película)'],
                 ['letterbox', 'Tarjas de cinema (2.39:1)'],
-                ['grain', 'Grão de película'],
+                ['grain', 'Só grão simples'],
                 ['vignette', 'Bordas escurecidas'],
               ] as const
             ).map(([key, label]) => (
-              <label className="st-check" key={key} hidden={key === 'letterbox' && p.idea.aspect === '9:16'}>
+              <label className="st-check" key={key} hidden={(key === 'letterbox' && p.idea.aspect === '9:16') || (key === 'grain' && plan.look.film)}>
                 <input type="checkbox" checked={plan.look[key]} onChange={(e) => savePlan((now) => ({ look: { ...now.look, [key]: e.target.checked } }))} /> {label}
               </label>
             ))}

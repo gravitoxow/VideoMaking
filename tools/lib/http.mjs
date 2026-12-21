@@ -1,5 +1,7 @@
 // Utilitários HTTP compartilhados pela API local e pela API do Estúdio.
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, createWriteStream, statSync } from 'node:fs'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { basename } from 'node:path'
 
 export function sendJson(res, status, body) {
@@ -34,6 +36,19 @@ export function readJsonBody(req, maxBytes = 1_000_000) {
     })
     req.on('error', reject)
   })
+}
+
+/** Grava o corpo do pedido num arquivo, sem passar pela memória, com limite de tamanho. */
+export async function saveBody(req, file, maxBytes) {
+  let n = 0
+  const gate = new Transform({
+    transform(chunk, _, done) {
+      n += chunk.length
+      done(n > maxBytes ? Object.assign(new Error('arquivo grande demais'), { status: 413 }) : null, chunk)
+    },
+  })
+  await pipeline(req, gate, createWriteStream(file))
+  if (!n) throw Object.assign(new Error('arquivo vazio'), { status: 400 })
 }
 
 /**

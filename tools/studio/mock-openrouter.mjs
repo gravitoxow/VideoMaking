@@ -95,7 +95,8 @@ export const mock = createServer(async (req, res) => {
     const sys = body.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
     const pick = (re) => re.test(sys)
     let out
-    if (pick(/Priorize ajustes sem regenerar/)) out=JSON.stringify({reply:'Avaliação simulada. Confira a luz.',prompt:''})
+    if (pick(/senior film director/)) out = 'Tripod at knee height, 35mm, everything in focus. Grey morning light from the sea. A heavy wave breaks close and shakes the camera. Regular speed, no slow motion.'
+    else if (pick(/Priorize ajustes sem regenerar/)) out=JSON.stringify({reply:'Avaliação simulada. Confira a luz.',prompt:''})
     else if (pick(/propor 3 ideias/)) out = JSON.stringify(IDEAS)
     else if (pick(/título \+ logline/)) out = JSON.stringify({ title: 'A Última Luz', logline: 'Um robô guarda a última lâmpada.', premise: 'Premissa.', story: { protagonist: 'Bolt, robô zelador', want: 'manter a lâmpada acesa', flaw: 'não aceita que acabou', obstacle: 'a energia está no fim', stakes: 'ficar sozinho no escuro', turn: 'alguém responde ao sinal', climax: 'dar a própria bateria', ending: 'a rua inteira acende', finalImage: 'a lâmpada refletida no vidro', theme: 'cuidado', motif: 'a luz', beats: [{ what: 'Bolt limpa a lâmpada', seconds: 10 }, { what: 'A luz falha', seconds: 8 }, { what: 'Ele decide', seconds: 12 }] }, tone: 'melancólico', suggestedSeconds: 30, warnings: [] })
     else if (pick(/BÍBLIA de personagens/)) out = JSON.stringify(BIBLE)

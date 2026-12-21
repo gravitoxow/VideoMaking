@@ -1,10 +1,12 @@
 // API local (/local-api/*): vídeos da CLI/Claude, chave compartilhada, gastos e Estúdio.
 // Usada tanto pelo servidor de desenvolvimento (Vite) quanto pelo app instalado (Electron).
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { getBalance } from './core.mjs'
+import { directPrompt, getBalance, refsSummary } from './core.mjs'
 import { readEnvFile, writeEnv } from './env.mjs'
-import { readJsonBody, sendFile, sendJson as json } from './http.mjs'
+import { finishToOutputs } from './finish.mjs'
+import { readJsonBody, saveBody, sendFile, sendJson as json } from './http.mjs'
 import { OUTPUTS_DIR } from './paths.mjs'
 import { denyIfForeign } from './security.mjs'
 import { checkBudget, commitReservation, limits, markReservationUncertain, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
@@ -15,7 +17,7 @@ const OUTPUTS = OUTPUTS_DIR
 const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '')
 const usdOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** Rotas POST com corpo JSON pequeno: (body) => resposta. Erro com .status vira esse código. */
+/** Rotas POST com corpo JSON pequeno: (body) => resposta (ou promessa). Erro com .status vira esse código. */
 const POST = {
   '/local-api/key': ({ apiKey }) => {
     writeEnv({ OPENROUTER_API_KEY: typeof apiKey === 'string' ? apiKey : undefined })
@@ -34,6 +36,23 @@ const POST = {
   '/local-api/spend/release': (b) => ({ ok: releaseReservation(str(b.reservation)), ...summary() }),
   '/local-api/spend/uncertain': (b) => ({ ok: markReservationUncertain(str(b.reservation), str(b.reason)), ...summary() }),
   '/local-api/spend/settle': (b) => ({ ok: settleSpend(str(b.job_id), usdOrNull(b.usd)), ...summary() }),
+  // Canvas -> Dirigir: reescreve o texto como direção de cena (uma chamada de texto, reservada no limite do dia).
+  '/local-api/direct': async (b) => {
+    const prompt = str(b.prompt, 8000).trim()
+    if (!prompt) throw new Error('Escreva o que você quer ver antes de pedir a direção.')
+    const model = str(b.model) || undefined
+    const refs = (Array.isArray(b.references) ? b.references : []).slice(0, 70).map((r) => ({ path: str(r?.name, 80) || 'sem nome', kind: ['image', 'video', 'audio'].includes(r?.kind) ? r.kind : 'image' }))
+    return directPrompt(prompt, {
+      model,
+      duration: usdOrNull(b.duration) ?? undefined,
+      aspectRatio: str(b.aspectRatio, 10) || undefined,
+      audio: b.audio !== false,
+      firstFrame: !!b.firstFrame,
+      lastFrame: !!b.lastFrame,
+      task: b.task === 'edit' || b.task === 'extend' ? b.task : undefined,
+      refsSummary: refsSummary(refs, model),
+    })
+  },
   '/local-api/settings': (b) => {
     const cur = limits()
     const val = (v, d) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? String(v) : String(d))
@@ -44,6 +63,18 @@ const POST = {
     })
     return summary()
   },
+}
+
+/** Recebe um vídeo da Galeria e devolve o registro da cópia com acabamento. */
+async function finishUpload(req, title) {
+  const dir = mkdtempSync(join(tmpdir(), 'vm-acabamento-'))
+  try {
+    const src = join(dir, 'original.mp4')
+    await saveBody(req, src, 1024 ** 3)
+    return await finishToOutputs(src, { title })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 function listOutputs() {
@@ -109,10 +140,19 @@ export const localApi = (req, res, next) => {
     return
   }
 
+  if (url.pathname === '/local-api/finish' && req.method === 'POST') {
+    finishUpload(req, str(url.searchParams.get('title') ?? '', 80) || 'video').then(
+      ({ path: _, ...record }) => json(res, 200, record),
+      (e) => json(res, e?.status ?? 500, { error: `Não consegui aplicar o acabamento: ${e instanceof Error ? e.message.split('\n')[0] : e}` }),
+    )
+    return
+  }
+
   const handler = req.method === 'POST' ? POST[url.pathname] : undefined
   if (handler) {
     readJsonBody(req)
-      .then((b) => json(res, 200, handler(b && typeof b === 'object' ? b : {})))
+      .then((b) => handler(b && typeof b === 'object' ? b : {}))
+      .then((r) => json(res, 200, r))
       .catch((e) => {
         const status = e?.status ?? (url.pathname.startsWith('/local-api/spend/') ? 409 : 400)
         json(res, status, { error: e instanceof Error ? e.message : String(e), ...(status === 409 ? summary() : {}) })

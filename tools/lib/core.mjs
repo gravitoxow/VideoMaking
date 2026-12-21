@@ -454,12 +454,16 @@ export async function follow(jobId, meta, { onProgress, intervalMs = Number(proc
   }
 }
 
+/** Nome novo em outputs/, com data e título. */
+export function outputName(title) {
+  mkdirSync(OUTPUTS, { recursive: true })
+  return `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${slug(title)}`
+}
+
 export function save(jobId, buffer, meta) {
   const existing = listOutputs(500).find((r) => r.job_id === jobId)
   if (existing) return existing
-  mkdirSync(OUTPUTS, { recursive: true })
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  const name = `${stamp}-${slug(meta?.title || meta?.prompt)}`
+  const name = outputName(meta?.title || meta?.prompt)
   const file = join(OUTPUTS, `${name}.mp4`)
   writeFileSync(file, buffer)
   const record = {
@@ -516,20 +520,24 @@ export function describeRequest(o) {
 
 export const GUIDE = readFileSync(join(ROOT, 'tools', 'assets', 'prompt-guide.md'), 'utf8')
 
-export async function enhancePrompt(request, ctx = {}) {
+/** Reescreve o pedido como direção de cena. Uma chamada de texto paga; devolve { text, cost, model }. */
+export async function directPrompt(request, ctx = {}) {
   const c = requireKey()
   const modelId = ctx.model || c.defaultModel
   const facts = MODEL_FACTS[modelId]
   const at = facts?.citation === 'at'
-  const sys = `You are a senior film director and prompt engineer for the ${facts?.name ?? modelId} video model. Rewrite the user's request into ONE production-ready video prompt following this guide strictly. Reply with the prompt only, no commentary.\n\n${GUIDE}`
+  const sys = `You are a senior film director and prompt engineer for the ${facts?.name ?? modelId} video model. Rewrite the user's request into ONE production-ready video prompt following this guide strictly. Keep every fact, name, line of dialogue and look the user asked for; add direction, not new story. Reply with the prompt only, no commentary.\n\n${GUIDE}`
   const cite = at ? 'cite them exactly as @Image1 / @Video1 / @Audio1, no space' : 'cite them as Image N / Video N / Audio N'
-  const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, ${cite}): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}\nAudio output: ${facts?.audioAlways ? 'always on (this model always generates synchronized audio)' : ctx.audio === false ? 'off' : 'on'}`
+  const user = `Request: ${request}\nDuration: ${ctx.duration ?? 'model default'} s\nAspect ratio: ${ctx.aspectRatio ?? 'default'}\nReferences (in order, ${cite}): ${ctx.refsSummary || 'none'}\nFirst frame image: ${ctx.firstFrame ? 'yes' : 'no'}; last frame image: ${ctx.lastFrame ? 'yes' : 'no'}${ctx.task === 'extend' ? '; this EXTENDS an existing video: describe only what happens next' : ctx.task === 'edit' ? '; this EDITS an existing video: say what changes and what stays identical' : ''}\nAudio output: ${facts?.audioAlways ? 'always on (this model always generates synchronized audio)' : ctx.audio === false ? 'off' : 'on'}`
   // passa pelo mesmo caminho do Diretor: reserva no teto diário, custo real no registro e preço conhecido
   const { chat, listTextModels, picks } = await import('../studio/llm.mjs')
   const models = await listTextModels()
   const model = models.find((m) => m.id === c.promptModel && m.priced)?.id ?? picks(models).flash
-  return (await chat({ model, system: sys, user, maxTokens: 2500 })).text
+  const r = await chat({ model, system: sys, user, maxTokens: 2500 })
+  return { text: r.text, cost: r.cost, model }
 }
+
+export const enhancePrompt = async (request, ctx) => (await directPrompt(request, ctx)).text
 
 /** Resumo "Image 1: personagem.png, Audio 1: voz.mp3" (ou "@Image1: ..." no Muse) para o prompt citar as referências. */
 export function refsSummary(references = [], modelId = HAPPYWAN.id) {

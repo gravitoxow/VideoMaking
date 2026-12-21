@@ -130,3 +130,5 @@ a.btn { text-decoration: none; }
 .toast--error svg:first-child { color: var(--bad); }
 .toast--info { border-left-color: var(--info); }
 .toast--info svg:first-child { color: var(--accent); }
+
+.dialog__detail { margin: 0; padding: 12px 14px; max-height: 46vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fs-sm); line-height: 1.6; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); }

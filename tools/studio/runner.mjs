@@ -119,7 +119,7 @@ export function startFramePrompt(sh, refs, p) {
     sh.continuityNote && 'Shot continuity: '+sh.continuityNote,
     'Treat the location reference as a fixed floor plan. Preserve wall openings, furniture positions, scale, distances and prop placement relative to landmarks. Move the camera, never mirror or rearrange the room. Respect occlusion and eyelines. Only move objects explicitly moved by the action. Render each character once, not a sheet.',
     "Keep each character's face, hair, age and clothing exactly identical to their reference image and keep the location identical to its reference.",
-    `Single cinematic still frame, aspect ratio ${p.idea.aspect}, faces clearly visible, natural poses, sharp focus.`,
+    `Single still frame from a film, aspect ratio ${p.idea.aspect}, faces clearly visible, natural poses, sharp focus.`,
     p.style.look ? `Style: ${p.style.look.trim().replace(/\.$/, '')}.` : '',
     'No text, no subtitles, no watermark, no logos.',
   ]

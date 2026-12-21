@@ -249,7 +249,7 @@ export async function directorAction(id, action, body = {}) {
     }
     case 'editPlan': {
       const r = await director.editPlan(p, st)
-      patchProject(id, (q) => (q.editPlan = normalizeEditPlan(r.data, q.shots).plan))
+      patchProject(id, (q) => (q.editPlan = normalizeEditPlan({ ...r.data, look: { ...r.data.look, film: r.data.look?.film !== false } }, q.shots).plan))
       return {}
     }
     case 'publish': {
@@ -420,7 +420,7 @@ export async function outputs(id, what, body = {}) {
   if (what === 'film') {
     const missing = p.shots.map((x, i) => (x.clip && existsSync(clipPath(id, x)) ? null : i + 1)).filter(Boolean)
     if (!p.shots.length || missing.length) throw new Error(`Faltam vídeos dos planos: ${missing.join(', ') || 'nenhum plano'}.`)
-    const { plan } = normalizeEditPlan(p.editPlan ?? { fade: 0.6, music: { volume: 0.25 } }, p.shots)
+    const { plan } = normalizeEditPlan(p.editPlan ?? { fade: 0.6, music: { volume: 0.25 }, look: { film: true } }, p.shots)
     const { items, owners } = timeline(p, plan)
     const codes = p.refs.map((r) => r.code)
     // falas e narração no tempo em que cada plano caiu no filme montado
@@ -464,7 +464,7 @@ export async function outputs(id, what, body = {}) {
     }
     segs.push({ card: { text: p.title, sub: '' }, seconds: 2.5, transition: 'fade', tsec: 0.6 })
     const out = join(dir, 'trailer.mp4')
-    const look = normalizeEditPlan(p.editPlan, p.shots).plan.look
+    const look = normalizeEditPlan(p.editPlan ?? { look: { film: true } }, p.shots).plan.look
     const r = await assemble(segs, out, { aspect: p.idea.aspect, resolution: '1080p', fade: 0.3, look, music: musicFile, musicVolume: 0.45 })
     patchProject(id, (q) => (q.outputs.trailer = { file: 'final/trailer.mp4', duration: r.duration, at: Date.now() }))
   } else if (what === 'thumb') {

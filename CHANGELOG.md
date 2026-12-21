@@ -1,5 +1,12 @@
 # Novidades do VideoMaking
 
+## 1.2.0 · Direção de verdade
+- O Diretor passou a escrever como quem filma: de onde vem a luz, onde a câmera está, o peso do corpo e o gesto no lugar da emoção. Cada filme ganha uma receita visual própria.
+- **Fiscal de clichês**: o app avisa, de graça e antes de gerar, quando o texto usa a receita comum da IA, como "cinematic", luz dourada ou câmera lenta. Ele só avisa e nunca bloqueia.
+- **Dirigir com IA**, no Canvas: reescreve seu prompt com direção de cena. Você lê antes de aceitar e pode voltar ao seu texto. Usa créditos, em geral menos de US$ 0,01.
+- **Acabamento de cinema**: tira a nitidez e a saturação artificiais e põe brilho e grão de película. Já vem ligado nos curtas novos. Montagens que você já tinha salvo continuam como estavam.
+- Na Galeria, o botão de acabamento cria uma cópia tratada de qualquer vídeo do Canvas, das IAs ou da CLI. É feito no seu computador, sem custo.
+
 ## 1.1.0 · Cara nova
 - O app tem um visual novo, inspirado no quadro de tiras coloridas de um set de filmagem: moldura petróleo, papel claro e uma cor para cada fase do curta.
 - As nove etapas saíram da lateral e viraram tiras no topo. A tira cheia está pronta, a aberta é a etapa atual. Sobra mais espaço para a cena.

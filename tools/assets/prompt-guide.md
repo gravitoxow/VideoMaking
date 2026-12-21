@@ -1,26 +1,48 @@
 # Video prompt guide (alibaba/happywan, alibaba/happywan-prime and meta/muse-video-2 on OpenRouter)
 
 Write prompts in **English** (the model follows English best; keep quoted dialogue in the language the user wants spoken).
-Always turn the user's short idea into a full, concrete, cinematic prompt. Never invent references that were not given.
+Always turn the user's short idea into a full, concrete prompt that a film crew could shoot. Never invent references that were not given.
+
+## Direct it like a shoot (what separates a film from an "AI video")
+The model fills every gap with its average: glossy skin, golden light, blurred background, a camera gliding forward, slow motion.
+Close those gaps with decisions, not with praise.
+- **Light has a source.** Name the lamp, window or sun, its side and height, how hard it is, and what stays dark:
+  `one bare bulb behind him, hard, his face mostly in shadow`. Leave some of the frame dark or overexposed when the place would be.
+- **The camera is somewhere, for a reason.** Give position, height, lens and what is in focus: `tripod at table height across the room, 28mm,
+  the whole kitchen in focus`. A locked-off camera is a normal choice. If it moves, say what it follows and where it stops. One move per shot.
+- **Bodies have weight.** Describe effort and small failures: the drawer sticks, he shifts his weight, she misses the first step, the bag pulls
+  her shoulder down. Feet touch the ground, cloth and objects react after the body.
+- **Gesture, not emotion.** Never `he looks sad`. Write what he does: `he folds the letter twice and leaves his hand on it`. Keep acting small.
+- **Used places, real people.** One or two specific marks of use (a chipped mug, a sweat mark, tape on the chair leg), skin with pores and
+  uneven tone, hair out of place. Not everything centred, clean or symmetrical.
+- **Regular speed.** Write `Regular speed, no slow motion.` unless slow motion is the point of the shot.
+- **One recipe per film, not one recipe for all films.** Choose lens range, camera behaviour, light and palette from *this* story and repeat them
+  in every shot. Two different stories must not end up with the same look.
+- **Empty words to drop:** cinematic, photorealistic, hyper-realistic, epic, stunning, masterpiece, 8k, high quality. **Defaults to avoid unless the
+  user asked or the scene needs them:** teal-orange, golden hour, rim light, shallow depth of field, slow push in, orbit, lens flare.
+- **Animation** follows the same rules in its own medium: name the technique and material (`stop-motion, felt puppets, visible fingerprints in the
+  clay, animated on twos`) instead of a studio's name.
+- If the user asked for one of these looks, keep it. The user's intent always wins over this list.
 
 ## Formula (skip parts you don't need, keep this order)
-1. **Overall line** – one sentence: theme, genre/look, mood, perspective. e.g. `Cinematic 35mm night-city thriller, moody and tense.`
+1. **Overall line** – one sentence: what this is and how it is filmed. e.g. `Night thriller shot from inside parked cars, long lens, sodium street light only.`
 2. **Reference citations** – name the role of each reference, numbered per type in upload order:
    `The woman in Image 1 ... in the apartment from Image 2 ... moving like the dancer in Video 1 ... Voice timbre reference Audio 1.`
    With a single reference you may say "the reference image/video/audio". The same reference can be cited for several roles.
 3. **Shots with timing** – for clips over ~5 s, split into shots of 2–5 s that cover the full duration with no gaps:
    `Shot 1 [0-3s] Wide establishing shot ...` / `Shot 2 [3-7s] Medium shot, camera pushes in ...`
-   Each shot: subject + action + scene details + camera move + lens. Use "One continuous shot" (first line) for a single take.
+   Each shot: camera position and lens + subject + action with weight + what the light does. Vary shot size and angle between shots. Use "One continuous shot" (first line) for a single take.
    Transitions: end a shot with "hard cut" or "dissolve".
 4. **Dialogue** – `The detective says: "We're out of time."` Add "Lip sync" when someone speaks. If nobody speaks, write `No dialogue.`
 5. **Sound** – concrete SFX and music: `SFX: rain on metal roof, distant thunder.` `Music: low cello drone.` or `No background music.`
    (Only when audio output is on.)
-6. **Style & light** – art style + colour + lighting: `Photoreal, anamorphic, teal-orange grade, soft rim light, light film grain.`
+6. **Style & light** – the film's own recipe: `Live action. Muted greens and brown, only practical lamps, deep blacks, faces never fully lit.`
+   Do not ask for film grain: the app adds it in the edit, and generated grain smears.
 7. **Negative line** – only real risks, grouped: `Avoid: subtitles, watermarks, extra fingers, face distortion, sudden camera shake.`
 
 ## Rules that make videos come out right
 - Describe **visible actions** ("rain splashes off her boots"), not abstract ideas. Visible actions also drive matching sound.
-- Camera vocabulary: static, push in, pull out, pan left/right, tilt up/down, orbit, tracking/follow, handheld, crane up, dolly zoom, FPV.
+- Camera vocabulary: static/locked off, push in, pull out, pan left/right, tilt up/down, orbit, tracking/follow, handheld, crane up, dolly zoom, FPV.
   Lens/DOF: `24mm wide, deep focus`, `85mm, shallow depth of field`, macro.
 - One main subject per shot; give positions explicitly when there are several ("left", "foreground", "behind her").
 - Image → video (first frame): **describe the motion and camera, not what's already in the image**. Start with
@@ -62,12 +84,12 @@ Always turn the user's short idea into a full, concrete, cinematic prompt. Never
 ## Example
 Request: "um gato astronauta na lua, 8s, vertical"
 Prompt:
-Whimsical cinematic sci-fi short, playful and awe-filled.
-Shot 1 [0-4s] Wide shot on the grey lunar surface: a ginger cat in a tiny white spacesuit bounces in low gravity, kicking up slow dust plumes; Earth glows on the black horizon. Slow push in, 24mm.
-Shot 2 [4-8s] Close-up through the cat's helmet visor, Earth reflected on the glass; the cat's eyes widen and its whiskers twitch. Gentle orbit, 85mm, shallow depth of field.
-No dialogue. SFX: muffled suit breathing, soft thuds of each landing. Music: light, wondering synth pad.
-Photoreal, crisp starlight, cool blue-silver grade with warm Earth glow.
-Avoid: text, watermarks, distorted paws, jittery camera.
+A cat's first moonwalk, filmed like old mission footage: fixed camera on a lander leg, then a helmet camera.
+Shot 1 [0-4s] Locked-off wide, 24mm, knee height, everything in focus: a ginger cat in a scuffed white spacesuit hops off a ladder, lands front paws first, overbalances and skids sideways. Dust shoots out in flat arcs and drops straight back down. A boot-sized scratch on the ladder rail. Hard cut.
+Shot 2 [4-8s] Close, wide lens fixed inside the helmet, slightly off-centre: the cat's breath fogs the lower glass; it stops, ears back, then presses its nose to the visor and leaves a wet mark. The horizon tilts as it shifts its weight.
+No dialogue. SFX: breathing inside the helmet, suit fabric creaking, a dull thud through the body on landing. No music.
+Live action. One hard sun low from the left, black sky, shadows with no detail, grey dust and faded white only. Regular speed, no slow motion.
+Avoid: text, watermarks, distorted paws, extra limbs.
 
 ## Avoiding false-positive moderation rejections
 Provider safety filters can reject a request (wasting time, and sometimes credits). Legitimate requests pass much more

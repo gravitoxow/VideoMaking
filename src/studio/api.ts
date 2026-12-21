@@ -251,7 +251,7 @@ export interface EditPlan {
   endCard: EditCard | null
   fade: number
   music: { mood: string; volume: number }
-  look: { preset: LookPreset; grain: boolean; vignette: boolean; letterbox: boolean }
+  look: { preset: LookPreset; film: boolean; grain: boolean; vignette: boolean; letterbox: boolean }
   matchColor: boolean
   burnSubtitles: boolean
   notes: string

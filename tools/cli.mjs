@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // CLI do VideoMaking.  Uso: npm run vm -- <comando> [opções]
 import { readFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   config,
@@ -25,6 +26,7 @@ VideoMaking CLI — gere vídeos com IA pelo terminal
   npm run vm -- gerar "descrição do vídeo" [opções]
   npm run vm -- status <job_id>
   npm run vm -- listar
+  npm run vm -- acabamento <video.mp4>    (cor, brilho e grão de cinema no seu computador, sem custo)
   npm run vm -- modelos
   npm run vm -- chave sk-or-v1-...        (salva a chave em .env.local)
 
@@ -39,7 +41,7 @@ Opções de "gerar":
       --editar <job_id>     edita um vídeo já gerado
       --sem-audio           não gerar áudio
       --seed <n>            repetir composição
-  -a, --aprimorar           reescreve o prompt com IA (guia do HappyWan) antes de gerar
+  -a, --aprimorar           reescreve o prompt como direção de cena (com IA) antes de gerar
   -m, --modelo <id>         outro modelo de vídeo da OpenRouter
   -y, --sim                 não pedir confirmação do custo
   -f, --arquivo <txt>       lê o prompt de um arquivo (evita problemas de aspas no terminal)
@@ -164,6 +166,13 @@ async function main() {
     case 'list':
       for (const r of listOutputs(30)) console.log(`${r.created_at.slice(0, 16).replace('T', ' ')}  ${r.job_id}  ${r.duration ?? '?'}s ${r.resolution ?? ''}  ${r.file}\n    ${(r.original_request || r.prompt || '').slice(0, 100)}`)
       return
+    case 'acabamento': {
+      if (!rest[0]) throw new Error('Informe o arquivo: npm run vm -- acabamento video.mp4')
+      const { finishToOutputs } = await import('./lib/finish.mjs')
+      console.log('🎞️  Aplicando o acabamento…')
+      const r = await finishToOutputs(resolve(rest[0]), { title: basename(rest[0]).replace(/\.[^.]+$/, '') })
+      return console.log(`✅ Pronto: ${r.path}`)
+    }
     case 'gastos':
     case 'spend': {
       const g = summary()

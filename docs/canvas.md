@@ -10,6 +10,16 @@
 4. Em **Gerar vídeo**, escolha o modelo, confira os parâmetros e o custo e clique em **Gerar**. Use **Gerar pendentes** para enviar os blocos sem resultado.
 5. Abra a **Galeria** para comparar os resultados, buscar pelo prompt ou baixar o vídeo.
 
+## Dirigir o prompt
+
+Embaixo do prompt, o app mostra os **clichês de IA** que encontrou no texto. Abra o aviso para ver o que trocar. A checagem é grátis e não impede a geração.
+
+**Dirigir com IA** reescreve o texto com luz, câmera e atuação. A consulta usa créditos, em geral menos de US$ 0,01. Leia o resultado e escolha **Usar este texto** ou **Manter o meu**. Depois de aceitar, **Voltar ao meu texto** recupera o original. Se o prompt estiver dividido em mais de um bloco, junte tudo em um só antes.
+
+## Acabamento de cinema
+
+Na **Galeria**, o botão com brilhos cria uma cópia do vídeo em 1080p ou mais, com cor menos saturada, brilho suave e grão de película. O processo roda no computador, não usa créditos e mantém o original. A cópia aparece em **IAs / CLI**. O acabamento muda textura e cor; erros da cena continuam lá.
+
 ## Escolher o modelo
 
 O bloco de geração mostra as entradas disponíveis e o formato das referências. Atualize o catálogo em **Configurações → Modelos → Sincronizar modelos**. Confira a estimativa antes de gerar. Alguns modelos cobram também pela duração dos vídeos de referência.

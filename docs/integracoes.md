@@ -38,13 +38,14 @@ npm run vm -- gerar "a pessoa da Image 1 dançando" --ref eu.png --ref musica.mp
 npm run vm -- gerar -f prompt.txt -d 8        # prompt longo ou com falas entre aspas, lido de um arquivo
 npm run vm -- gerar "ele olha para o céu" --estender gen-vid-...     # continua um vídeo
 npm run vm -- gerar "a pessoa de @Image1 andando na chuva" --modelo meta/muse-video-2 --ref eu.png -d 8
+npm run vm -- acabamento video.mp4               # cópia com cor e grão de cinema, feita no computador (não gasta nada)
 npm run vm -- listar
 npm run vm -- modelos
 npm run vm -- gastos
 npm run precos                                   # tabela de preços dos modelos de vídeo (não gasta nada)
 ```
 
-`--aprimorar` reescreve o prompt com um modelo de texto da OpenRouter (padrão `openrouter/auto`, troque com
+`--aprimorar` reescreve o prompt como direção de cena, com um modelo de texto da OpenRouter (padrão `openrouter/auto`, troque com
 `VM_PROMPT_MODEL=...` no `.env.local`).
 
 Para consultar um pedido, substitua `ID_DO_PEDIDO` em `npm run vm -- status ID_DO_PEDIDO`.

@@ -65,7 +65,7 @@ Em **Conversar com o Diretor → Analisar quadros**, a IA recebe três quadros r
 
 **Relatório do curta** — Depois de montar o filme, selecione a prévia do filme na Edição. O relatório soma os lançamentos do projeto, inclusive tentativas e reservas estimadas. A conversão usa a última [cotação de venda do Banco Central](https://dadosabertos.bcb.gov.br/dataset/1-taxa-de-cambio---livre---dolar-americano-venda---diario) ou a taxa informada no campo. A consulta de câmbio não envia dados do projeto. Versões antigas podem não ter registrado o nome do modelo.
 
-**Edição** — Selecione os clipes na linha do tempo, ajuste a entrada e a saída e revise a ordem, as transições, as cartelas e o volume da trilha. Em **Acabamento**, escolha a cor do filme, tarjas, grão e legendas gravadas. **Montar filme** usa o FFmpeg no computador. Confira as legendas SRT, que seguem as falas planejadas.
+**Edição** — Selecione os clipes na linha do tempo, ajuste a entrada e a saída e revise a ordem, as transições, as cartelas e o volume da trilha. Em **Acabamento**, escolha a cor do filme, tarjas e legendas gravadas. **Acabamento de cinema** tira a nitidez e a saturação artificiais e põe grão de película. Ele vem ligado nos curtas novos e deixa a montagem mais demorada. **Montar filme** usa o FFmpeg no computador. Confira as legendas SRT, que seguem as falas planejadas.
 
 **Publicação** — Prepare título e descrição, escolha uma capa e monte o trailer. Salve os materiais para publicar por conta própria. Em **Galeria → Estúdio**, use **Abrir projeto** para voltar à montagem.
 
