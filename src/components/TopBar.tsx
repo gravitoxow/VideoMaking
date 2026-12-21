@@ -10,7 +10,9 @@ import {
   KeyRound,
   LayoutTemplate,
   Loader2,
+  Moon,
   Play,
+  Sun,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -22,6 +24,7 @@ import { useStore } from '../lib/store'
 import { TEMPLATES, TEMPLATE_ICON, type Template } from '../lib/templates'
 import type { GenData } from '../lib/types'
 import { useStudio } from '../studio/api'
+import { useTheme } from '../lib/theme'
 
 interface Props {
   onTemplate: (t: Template) => void
@@ -143,6 +146,8 @@ export function TopBar(props: Props) {
   const view = useStudio((s) => s.view)
   const setView = useStudio((s) => s.setView)
 
+  const { theme, toggle: toggleTheme } = useTheme()
+
   const { pending, busy, total } = useMemo(() => {
     let pending = 0
     let busy = 0
@@ -171,10 +176,10 @@ export function TopBar(props: Props) {
         <span>VideoMaking</span>
       </div>
       <nav className="viewtabs" aria-label="Área de trabalho">
-        <button aria-pressed={view === 'studio'} className={view === 'studio' ? 'on' : ''} onClick={() => setView('studio')}>
+        <button aria-pressed={view === 'studio'} className={view === 'studio' && !galleryOpen ? 'on' : ''} onClick={() => setView('studio')}>
           <Clapperboard size={17} /> Estúdio
         </button>
-        <button aria-pressed={view === 'canvas'} className={view === 'canvas' ? 'on' : ''} onClick={() => setView('canvas')}>
+        <button aria-pressed={view === 'canvas'} className={view === 'canvas' && !galleryOpen ? 'on' : ''} onClick={() => setView('canvas')}>
           <Workflow size={17} /> Canvas
         </button>
         <button
@@ -192,6 +197,15 @@ export function TopBar(props: Props) {
       <div className="topbar__spacer" />
       <BalancePill />
       <SpendMeter />
+      <button
+        className="btn btn--ghost btn--icon"
+        onClick={toggleTheme}
+        aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
+        data-tip={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'}
+        data-tip-pos="bottom"
+      >
+        {theme === 'dark' ? <Sun size={17} /> : <Moon size={16} />}
+      </button>
       <button
         className="btn btn--ghost btn--icon"
         onClick={() => setHelpOpen(true)}
@@ -213,7 +227,7 @@ export function TopBar(props: Props) {
       {view === 'canvas' && <span className="topbar__divider" />}
       {view === 'canvas' && (
         <button
-          className="btn btn--primary run-all"
+          className="btn btn--marker run-all"
           disabled={!pending}
           onClick={() => runAll()}
           data-tip={pending ? 'Gera só os nós que ainda não têm vídeo. Você confirma o custo antes (Ctrl+Enter).' : 'Nenhum nó pendente'}
@@ -224,7 +238,7 @@ export function TopBar(props: Props) {
           {pending > 0 && (
             <span className="run-all__meta">
               {pending}
-              {total != null && total > 0 && <> · ≈ {formatUsd(total)}</>}
+              {total != null && total > 0 && <> por ≈ {formatUsd(total)}</>}
             </span>
           )}
         </button>

@@ -2,7 +2,7 @@
 
 21 de dezembro de 2026 · coordenado e executado por Claude Opus 5.6
 
-[Início](../README.md) · [Estúdio](estudio.md)
+[Início](../../README.md) · [Estúdio](../estudio.md)
 
 ## Resumo
 

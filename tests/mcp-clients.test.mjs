@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 freshDataDir()
-const { clientDefs, connectClient, disconnectClient, listClients, removeTomlServer, snippets, tomlBlock, upsertTomlServer } = await import('../tools/mcp-clients.mjs')
+const { clientDefs, connectClient, disconnectClient, listClients, removeTomlServer, snippets, tomlBlock, upsertTomlServer } = await import('../tools/lib/mcp-clients.mjs')
 
 // como no app instalado no Windows: o exe em modo Node + pasta de dados
 const spec = {

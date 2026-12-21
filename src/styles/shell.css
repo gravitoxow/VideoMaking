@@ -9,7 +9,7 @@
   position: absolute;
   inset: 10px;
   border: 2px dashed var(--violet);
-  border-radius: 18px;
+  border-radius: var(--r-lg);
   pointer-events: none;
 }
 .drop-overlay {
@@ -21,7 +21,7 @@
   font-weight: 600;
   color: var(--accent);
   pointer-events: none;
-  background: rgba(12, 13, 16, 0.7);
+  background: var(--scrim);
 }
 .emoji {
   font-size: 20px;
@@ -127,20 +127,10 @@
   margin: auto;
   pointer-events: auto;
 }
-.canvas-intro header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--accent);
-  font-weight: 630;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 .canvas-intro h1 {
   font-size: clamp(25px, 2.25vw, 35px);
   font-weight: 640;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.01em;
   margin: 10px 0 7px;
 }
 .canvas-intro p,
@@ -208,7 +198,7 @@
 .flow-import > span {
   width: 100%;
   height: clamp(84px, 13.4vh, 138px);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   display: grid;
   place-items: center;
   background-color: var(--bg-2);

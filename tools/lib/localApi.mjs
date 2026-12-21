@@ -8,7 +8,7 @@ import { readJsonBody, sendFile, sendJson as json } from './http.mjs'
 import { OUTPUTS_DIR } from './paths.mjs'
 import { denyIfForeign } from './security.mjs'
 import { checkBudget, commitReservation, limits, markReservationUncertain, releaseReservation, reserve, settleSpend, summary } from './spend.mjs'
-import { handle as studioHandle } from './studio/api.mjs'
+import { handle as studioHandle } from '../studio/api.mjs'
 
 const OUTPUTS = OUTPUTS_DIR
 
@@ -70,7 +70,7 @@ function listOutputs() {
  *  - listar/servir os vídeos que a CLI e o Claude (MCP) salvam em outputs/
  *  - salvar a chave da OpenRouter em .env.local para a CLI e o Claude usarem
  *  - controle de gastos compartilhado e o Estúdio de curtas
- * Só atende o próprio app (ver tools/security.mjs).
+ * Só atende o próprio app (ver tools/lib/security.mjs).
  */
 export const localApi = (req, res, next) => {
   const url = new URL(req.url ?? '/', 'http://x')

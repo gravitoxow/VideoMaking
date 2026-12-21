@@ -66,7 +66,7 @@
   font-size: 12px;
   font-weight: 540;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 .catalog-tabs button:hover,
 .mp-tab:hover {
@@ -82,11 +82,11 @@
 .catalog-search {
   border: 1px solid var(--line-2);
   color: var(--dim);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding-inline: 11px;
   flex: 1;
   min-width: 150px;
-  background: var(--bg);
+  background: var(--panel-solid);
 }
 .catalog-search:focus-within {
   border-color: var(--accent);
@@ -147,7 +147,7 @@
 }
 .catalog-row:hover {
   background: var(--card-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 .catalog-row:focus-visible {
   outline-offset: -2px;
@@ -155,7 +155,7 @@
 .catalog-row[aria-pressed='true'] {
   border-color: var(--accent-line);
   background: var(--tint);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 .catalog-row[aria-pressed='true'] strong {
   color: var(--accent);
@@ -172,7 +172,6 @@
   color: var(--muted);
 }
 .catalog-row > div:nth-child(2) small {
-  font-family: var(--mono);
   color: var(--muted);
 }
 .catalog-row strong,
@@ -228,7 +227,7 @@
 }
 .catalog-tags span {
   padding: 3px 7px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   background: var(--card-2);
   border: 1px solid var(--line-2);
   font-size: 11px;
@@ -236,13 +235,13 @@
 }
 .catalog-price {
   padding: 13px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--bg-2);
   border: 1px solid var(--line);
 }
 .catalog-price b {
-  font: 550 18px var(--mono);
-  letter-spacing: -0.045em;
+  font: 550 18px var(--font);
+  letter-spacing: -0.01em;
   display: block;
   margin-bottom: 3px;
 }

@@ -1,6 +1,6 @@
 # Canvas
 
-[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/prompt-guide.md)
+[Início](../README.md) · [Créditos e limites](guia.md#creditos) · [Guia de prompts](../tools/assets/prompt-guide.md)
 
 ## Criar um clipe
 

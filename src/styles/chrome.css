@@ -2,7 +2,6 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  --rail: clamp(204px, 16vw, 246px);
   --console: clamp(266px, 21vw, 320px);
   --pad: clamp(18px, 2.15vw, 40px);
 }
@@ -11,10 +10,11 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-right: 16px;
-  border-bottom: 1px solid var(--line);
-  background: #14151a;
+  gap: 4px;
+  padding-right: 14px;
+  background: var(--shell);
+  color: var(--shell-text);
+  border-bottom: 1px solid var(--shell-line);
   position: relative;
   z-index: 30;
 }
@@ -24,60 +24,53 @@
 .topbar__divider {
   height: 20px;
   width: 1px;
-  background: var(--line);
-  margin-inline: 4px;
+  background: var(--shell-line);
+  margin-inline: 6px;
 }
 .brand {
-  width: var(--rail);
-  padding-left: 21px;
+  padding: 0 14px 0 18px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: 18px;
-  letter-spacing: -0.9px;
-  font-weight: 720;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 750;
+  font-stretch: var(--wide);
 }
 .brand img {
-  width: 30px;
-  height: 30px;
+  width: 27px;
+  height: 27px;
 }
 .viewtabs {
   display: flex;
-  height: 100%;
-  gap: 8px;
-  align-items: stretch;
-  margin-inline: 8px 12px;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
 }
 .viewtabs button {
+  height: 34px;
   border: 0;
+  border-radius: var(--r-md);
   display: flex;
   align-items: center;
   gap: 8px;
-  position: relative;
-  padding-inline: 14px;
-  font-weight: 550;
+  padding-inline: 13px;
+  font-weight: 600;
   background: none;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 13.5px;
+  color: var(--shell-muted);
 }
 .viewtabs button:hover {
-  color: white;
-  background: #ffffff04;
+  color: var(--shell-text);
+  background: var(--shell-2);
 }
 .viewtabs button.on {
-  color: var(--accent);
+  color: var(--strip-ink);
+  background: var(--shell-text);
 }
-.viewtabs button.on::before {
-  position: absolute;
-  inset: auto 6px -1px;
-  height: 2px;
-  content: '';
-  background: currentColor;
-}
-.key-btn.missing {
-  background: var(--tint);
-  color: #ffbc7b;
-  border-color: var(--accent-line);
+.topbar .key-btn.missing {
+  background: var(--marker);
+  color: var(--strip-ink);
+  border-color: transparent;
 }
 .spend {
   display: flex;
@@ -87,44 +80,43 @@
   min-width: 150px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 .spend:hover {
-  background: var(--card-2);
+  background: var(--shell-2);
 }
 .spend__row {
   display: flex;
   gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--shell-muted);
+  font-size: 12px;
   align-items: baseline;
 }
 .spend__row b,
 .spend__row span {
-  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .spend__row b {
-  color: var(--text);
+  color: var(--shell-text);
   font-weight: 500;
   margin-left: auto;
 }
 .spend__bar {
-  background: var(--line-2);
+  background: var(--shell-line);
   height: 3px;
   border-radius: 2px;
   overflow: hidden;
 }
 .spend__bar i {
   display: block;
-  background: var(--ok);
+  background: var(--strip-finish);
   height: 100%;
 }
 .spend.warn i {
-  background: var(--warn);
+  background: var(--marker);
 }
 .spend.bad i {
-  background: var(--bad);
+  background: var(--strip-shoot);
 }
 .canvas[hidden] {
   display: none;
@@ -137,7 +129,6 @@
 }
 @media (max-width: 1200px) {
   .app {
-    --rail: 182px;
     --console: 246px;
     --pad: 20px;
   }
@@ -160,7 +151,7 @@
     padding-inline: 9px;
   }
   .brand {
-    padding-left: 14px;
+    padding-inline: 14px 6px;
   }
 }
 @media (max-width: 1070px) {
@@ -172,7 +163,6 @@
     min-width: 90px;
   }
   .app {
-    --rail: 169px;
     --console: 232px;
     --pad: 16px;
   }
@@ -182,9 +172,6 @@
   .topbar__divider,
   .topbar .spend {
     display: none;
-  }
-  .brand {
-    width: 49px;
   }
 }
 @media (max-width: 720px) {
@@ -205,21 +192,21 @@
 }
 .balance {
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: var(--shell-muted);
   text-decoration: none;
   white-space: nowrap;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
 }
 .balance:hover {
-  background: var(--card-2);
+  background: var(--shell-2);
 }
 .balance b {
-  color: var(--text);
+  color: var(--shell-text);
   font-variant-numeric: tabular-nums;
 }
 .balance.low b {
-  color: var(--warn);
+  color: var(--strip-shoot);
 }
 @media (max-width: 1080px) {
   .balance {

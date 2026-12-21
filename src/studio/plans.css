@@ -102,10 +102,10 @@
   justify-items: center;
   gap: 4px;
   color: var(--dim);
-  font: 11px var(--mono);
+  font: 11px var(--font);
 }
 .plan-stamp b {
-  font: 550 16px var(--mono);
+  font: 550 16px var(--font);
   color: var(--text);
 }
 .selected .plan-stamp b,
@@ -116,7 +116,7 @@
   width: clamp(70px, 12cqw, 133px);
   aspect-ratio: 16/9;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 .plan-copy {
   display: grid;
@@ -148,15 +148,15 @@
   font-size: 11.5px;
 }
 .plan-copy .ref-list {
-  font: 11px var(--mono);
+  font: 11px var(--font);
 }
 .plan-duration {
-  font: 500 12px var(--mono);
+  font: 500 12px var(--font);
   color: var(--text);
   background: var(--bg);
   padding: 4px 8px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 .plan-alert {
   color: var(--warn);
@@ -206,12 +206,12 @@
   gap: 14px;
 }
 .code-pick {
-  font: 500 11px var(--mono);
+  font: 500 11px var(--font);
   padding: 6px 10px;
   color: var(--muted);
   background: var(--bg-2);
   border: 1px solid var(--line-2);
-  border-radius: 5px;
+  border-radius: var(--r-sm);
 }
 .code-pick:hover {
   border-color: var(--muted);
@@ -248,7 +248,7 @@
   padding: 12px;
   background: var(--bg-2);
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-md);
   font-size: 13px;
 }
 .suggestion button {

@@ -145,7 +145,7 @@ function VideoInspector({ p, s, i }: { p: Project; s: Shot; i: number }) {
   return (
     <aside className="board-inspector">
       <div className="board-heading">
-        <span className="kicker">Plano {String(i + 1).padStart(2, '0')}</span>
+        <span className="tag-line">Plano {i + 1}</span>
         <span className={'clip-state ' + s.status}>{stateName[s.status]}</span>
       </div>
       <h3>{s.title}</h3>

@@ -202,7 +202,7 @@ function Catalog<T extends Option>({
           {current && (
             <aside className="catalog-preview">
               <div className="catalog-data" key={current.key}>
-                <div className="kicker">{current.active ? 'Em uso' : 'Modelo selecionado'}</div>
+                <div className="tag-line">{current.active ? 'Em uso' : 'Modelo selecionado'}</div>
                 <h3>{current.name}</h3>
                 <code>{current.detail}</code>
                 {!!current.badges?.length && (

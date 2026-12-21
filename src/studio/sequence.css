@@ -22,12 +22,11 @@
   font-weight: 600;
 }
 .seq-total {
-  font-family: var(--mono);
   margin-left: auto;
 }
 .seq-total b {
-  color: var(--accent);
-  font-weight: 550;
+  color: var(--text);
+  font-weight: 700;
 }
 .seq-rail {
   display: flex;
@@ -37,101 +36,82 @@
   padding-bottom: 4px;
   scrollbar-width: thin;
 }
+/* cada plano é uma tira; a cor diz em que pé ele está e a largura é a duração */
 .segment {
   flex: 1 0 0;
-  min-width: 88px;
+  min-width: 92px;
   background: none;
   padding: 0;
   border: 0;
   text-align: left;
-  --track: #3c465a;
-  color: #d0d7e6;
-  position: relative;
+  --track: var(--well);
+  --on: var(--text);
+  color: var(--text);
 }
 .segment small {
   display: block;
-  font: 10px var(--mono);
+  font-size: 12px;
   color: var(--dim);
-  padding-bottom: 10px;
-  background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 10%) left bottom / 100% 4px no-repeat;
-}
-.segment small::after {
-  content: '';
-  height: 7px;
-  width: 1px;
-  background: var(--line-3);
-  position: absolute;
-  top: 16px;
-  left: 0;
+  padding-bottom: 5px;
 }
 .segment-block {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  position: relative;
-  isolation: isolate;
   overflow: hidden;
-  padding: 8px 10px;
-  gap: 4px;
-  background: #242a35;
-  border: 1px solid var(--track);
-  border-top-width: 2px;
-  border-radius: 4px;
-  line-height: 1.4;
-  margin-top: 4px;
+  background: var(--track);
+  color: var(--on);
+  border-radius: var(--r-sm);
+  line-height: 1.35;
+  padding: 7px 9px 9px;
+  gap: 2px;
 }
 .segment-block img {
-  position: absolute;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  inset: 0;
+  display: block;
+  width: calc(100% + 18px);
+  margin: -7px -9px 6px;
+  height: clamp(44px, 7.5vh, 76px);
   object-fit: cover;
-  opacity: 0.45;
-}
-.segment-block:has(img) {
-  background: #101115;
-  text-shadow: 0 1px 3px #000;
-  color: white;
+  background: var(--screen);
 }
 .segment-block > span {
-  font: 11px var(--mono);
   gap: 6px;
+  font-size: 12px;
+}
+.segment-block > span b {
+  font-weight: 750;
 }
 .segment-block > span em {
   font-style: normal;
   margin-left: auto;
 }
 .segment-block strong {
-  font-size: 12px;
-  color: var(--text);
-  font-weight: 520;
+  font-size: 12.5px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.segment:hover .segment-block,
-.segment:focus-visible .segment-block {
-  border-color: var(--muted);
+.segment:hover .segment-block {
+  filter: brightness(0.96);
 }
 .segment.done {
-  --track: #327463;
-  color: var(--ok);
+  --track: var(--strip-finish);
+  --on: var(--strip-ink);
 }
 .segment.error {
-  --track: var(--bad);
-  color: var(--bad);
+  --track: var(--strip-shoot);
+  --on: var(--strip-ink);
 }
 .segment.running {
-  --track: var(--info);
-  color: var(--info);
-}
-.segment[aria-pressed='true'] :is(small, .segment-block) {
-  color: var(--accent);
-  border-color: var(--accent);
+  --track: var(--strip-prep);
+  --on: var(--strip-ink);
 }
 .segment[aria-pressed='true'] .segment-block {
-  background: #38291d;
+  box-shadow: inset 0 0 0 3px var(--text);
+}
+.segment[aria-pressed='true'] small {
+  color: var(--text);
+  font-weight: 700;
 }
 .segment:focus-visible {
   outline-offset: -2px;

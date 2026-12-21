@@ -1,5 +1,5 @@
 // Mostra os preços BRUTOS que a OpenRouter informa para cada modelo de vídeo (só consulta, não gasta nada).
-import { listModels } from './core.mjs'
+import { listModels } from './lib/core.mjs'
 const filtro = (process.argv[2] ?? '').toLowerCase()
 const lista = await listModels()
 for (const m of lista) {

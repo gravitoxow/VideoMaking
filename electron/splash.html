@@ -23,16 +23,16 @@
         display: grid;
         place-items: center;
         font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
-        color: #eef0f6;
+        color: #f3f8f6;
         -webkit-font-smoothing: antialiased;
       }
       .card {
         position: relative;
         width: 400px;
         height: 260px;
-        border-radius: 18px;
+        border-radius: 8px;
         overflow: hidden;
-        background: #101115;
+        background: #0f3b40;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
         display: flex;
         flex-direction: column;
@@ -46,12 +46,11 @@
           transform: translateY(6px) scale(0.98);
         }
       }
-      .glow {
+      .tiras {
         position: absolute;
-        inset: 0;
-        background: radial-gradient(ellipse at 50% 0%, #ffa45714, transparent 68%),
-          repeating-linear-gradient(90deg, #ffffff04 0 1px, transparent 1px 32px);
-        border-top: 2px solid #ffa457;
+        inset: 0 0 auto;
+        height: 7px;
+        background: linear-gradient(90deg, #ffd84a 0 22%, #0f3b40 22% 22.6%, #8fcbee 22.6% 55%, #0f3b40 55% 55.6%, #f79f8b 55.6% 67%, #0f3b40 67% 67.6%, #93d3a5 67.6%);
       }
       .logo {
         position: relative;
@@ -64,7 +63,7 @@
       @keyframes breathe {
         50% {
           transform: scale(1.04);
-          filter: drop-shadow(0 8px 24px rgba(255, 164, 87, 0.16));
+          filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.4));
         }
       }
       h1 {
@@ -86,11 +85,11 @@
         font-weight: 500;
       }
       .status .pct {
-        color: #a3abc0;
+        color: #b3cfcc;
         font-variant-numeric: tabular-nums;
       }
       .status .ok {
-        color: #34d399;
+        color: #93d3a5;
       }
       .bar {
         position: relative;
@@ -108,7 +107,7 @@
         left: 0;
         width: 0;
         border-radius: 4px;
-        background: #ffa457;
+        background: #ffd84a;
         transition: width 0.3s ease;
       }
       .bar.busy i {
@@ -129,7 +128,7 @@
         margin-top: 9px;
         min-height: 15px;
         font-size: 11.5px;
-        color: #abb2bf;
+        color: #b3cfcc;
       }
       .skip {
         position: relative;
@@ -137,7 +136,7 @@
         padding: 2px 6px;
         border: 0;
         background: none;
-        color: #ffa457;
+        color: #ffd84a;
         font: inherit;
         font-size: 11.5px;
         cursor: pointer;
@@ -156,13 +155,13 @@
         right: 14px;
         bottom: 10px;
         font-size: 10.5px;
-        color: #9199aa;
+        color: #b3cfcc;
       }
     </style>
   </head>
   <body>
     <div class="card">
-      <div class="glow"></div>
+      <div class="tiras"></div>
       <img class="logo" src="assets/icon.png" alt="" />
       <h1>VideoMaking</h1>
       <div class="status"><span id="text">Abrindo…</span><span id="pct" class="pct"></span></div>

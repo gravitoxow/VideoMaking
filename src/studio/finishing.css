@@ -101,7 +101,7 @@
   width: 100%;
   display: block;
   max-height: 47vh;
-  background: #000;
+  background: var(--screen);
 }
 .exports {
   padding: 16px;
@@ -221,7 +221,7 @@
 }
 .film-report .st-banner strong {
   color: var(--accent);
-  font: 600 17px var(--mono);
+  font: 600 17px var(--font);
 }
 .film-report .st-actions input {
   width: 90px;

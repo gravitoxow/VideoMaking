@@ -20,7 +20,7 @@
   color: var(--muted);
 }
 .asset-count b {
-  font: 500 14px var(--mono);
+  font: 500 14px var(--font);
   color: var(--text);
 }
 .asset-toolbar .st-actions .btn {
@@ -82,7 +82,7 @@
 }
 .asset {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--panel-solid);
   overflow: hidden;
   min-width: 0;
@@ -93,7 +93,7 @@
   border-color: var(--line-3);
 }
 .asset.attention {
-  border-color: #845137;
+  border-color: var(--warn-line);
 }
 .asset-preview {
   padding: 0;
@@ -103,15 +103,15 @@
   aspect-ratio: 16/9;
   border: 0;
   border-bottom: 1px solid var(--line);
-  color: #7e8392;
+  color: var(--dim);
   position: relative;
   background:
-    radial-gradient(#31333b 1px, transparent 1px) 50% 50%/14px 14px,
-    #1c1e24;
+    radial-gradient(var(--line-2) 1px, transparent 1px) 50% 50%/14px 14px,
+    var(--well);
 }
 .asset-preview > svg {
-  background: #1c1e24;
-  box-shadow: 0 0 10px 8px #1c1e24;
+  background: var(--well);
+  box-shadow: 0 0 10px 8px var(--well);
 }
 .asset-preview img {
   position: absolute;
@@ -119,7 +119,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #0b0c0f;
+  background: var(--screen);
 }
 .asset-preview:hover {
   color: var(--accent);
@@ -130,7 +130,7 @@
 .asset-wait {
   position: absolute;
   inset: 0;
-  background: #13151cdd;
+  background: var(--media-veil);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -142,10 +142,10 @@
   position: absolute;
   top: 9px;
   right: 9px;
-  background: #101115ad;
-  border-radius: 5px;
+  background: var(--media-veil);
+  border-radius: var(--r-sm);
   padding: 7px;
-  color: white;
+  color: var(--on-media);
   display: grid;
   opacity: 0;
   transition: opacity 0.14s;
@@ -171,7 +171,7 @@
 }
 .asset-kind span {
   margin-left: auto;
-  font: 10.5px var(--mono);
+  font: 10.5px var(--font);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -255,7 +255,7 @@
 .viewer-image {
   display: flex;
   flex: 1;
-  background: #08090b;
+  background: var(--screen);
   overflow: auto;
   min-height: 0;
   color: var(--dim);
@@ -315,7 +315,7 @@
   gap: 12px;
   color: var(--dim);
   border: 1px dashed var(--line-2);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
 }
 .work-empty h3 {
   color: var(--text);

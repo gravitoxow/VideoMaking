@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clapperboard, FileUp, Image as ImageIcon, Import, Music, Type, Video, Workflow, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Clapperboard, FileUp, Image as ImageIcon, Import, Music, Type, Video, type LucideIcon } from 'lucide-react'
 import { KIND_COLOR } from '../lib/types'
 import { TEMPLATES, type Template } from '../lib/templates'
 
@@ -64,9 +64,6 @@ export function EmptyState({ onTemplate, onImport }: { onTemplate: (t: Template)
   return (
     <div className="canvas-intro">
       <section>
-        <header>
-          <Workflow size={17} /> Canvas
-        </header>
         <h1>Monte um fluxo de vídeo</h1>
         <p>Comece com um fluxo pronto ou arraste os nós da barra lateral. Você pode ajustar tudo antes de gerar.</p>
         <div className="flow-grid">

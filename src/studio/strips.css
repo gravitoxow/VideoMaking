@@ -1,0 +1,276 @@
+/* Barra do projeto e as tiras de etapa: o quadro de filmagem do curta. */
+.phase-write { --strip: var(--strip-write); }
+.phase-prep { --strip: var(--strip-prep); }
+.phase-shoot { --strip: var(--strip-shoot); }
+.phase-finish { --strip: var(--strip-finish); }
+
+.workspace {
+  flex-direction: column;
+}
+.desk {
+  position: relative;
+}
+.project-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 0 var(--pad) 0 14px;
+  background: var(--shell);
+  color: var(--shell-text);
+}
+.back-library {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--shell-muted);
+}
+.back-library:hover:not(:disabled) {
+  background: var(--shell-2);
+  color: var(--shell-text);
+}
+.project-name {
+  min-width: 90px;
+  flex: 1;
+}
+.project-name strong {
+  display: block;
+  font-size: 18px;
+  font-stretch: var(--wide);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-name small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--shell-muted);
+  white-space: nowrap;
+}
+.next-step {
+  max-width: 250px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--shell-text);
+  text-align: right;
+  line-height: 1.3;
+}
+.next-step small {
+  display: block;
+  font-size: 12px;
+  color: var(--shell-muted);
+}
+.next-step span {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-decoration: underline;
+  text-decoration-color: var(--marker);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.next-step:hover span {
+  color: var(--marker);
+}
+
+.strips {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  align-items: end;
+  gap: 3px;
+  padding: 2px 14px 0;
+  background: var(--shell);
+}
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 42px;
+  padding: 5px 11px 0;
+  border: 0;
+  border-top: 5px solid var(--strip);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--strip) 16%, var(--shell));
+  color: var(--shell-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+}
+.strip span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.strip small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--shell-muted);
+}
+.strip:hover {
+  background: color-mix(in srgb, var(--strip) 34%, var(--shell));
+}
+.strip:is(.state-approved, .state-done) {
+  background: var(--strip);
+  color: var(--strip-ink);
+}
+.strip:is(.state-approved, .state-done):hover {
+  background: color-mix(in srgb, var(--strip) 86%, white);
+}
+.strip[aria-current],
+.strip[aria-current]:hover {
+  height: 50px;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 750;
+  font-stretch: 108%;
+}
+.strip[aria-current] small {
+  color: var(--dim);
+}
+.strip:focus-visible {
+  outline: 2px solid var(--shell-text);
+  outline-offset: -3px;
+  border-radius: 0;
+}
+.strip[aria-current]:focus-visible {
+  outline-color: var(--focus);
+}
+
+.stage-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.stage-head h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.6cqw, 32px);
+  line-height: 1.15;
+}
+.stage-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* controles que moram sobre a moldura petróleo */
+.btn.btn--marker {
+  background: var(--marker);
+  color: var(--strip-ink);
+  border-color: transparent;
+  font-weight: 700;
+}
+.btn.btn--marker:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--marker) 80%, white);
+  border-color: transparent;
+}
+.btn.btn--shell,
+.topbar .btn--ghost {
+  background: transparent;
+  color: var(--shell-text);
+  border-color: var(--shell-line);
+}
+.topbar .btn--ghost {
+  border-color: transparent;
+}
+.btn.btn--shell:hover:not(:disabled),
+.topbar .btn--ghost:is(:hover, .active) {
+  background: var(--shell-2);
+  border-color: var(--shell-line);
+}
+.studio .project-bar .icon-btn {
+  width: 34px;
+  height: 34px;
+  color: var(--shell-muted);
+}
+.studio .project-bar .icon-btn:hover {
+  background: var(--shell-2);
+  color: var(--shell-text);
+  border-color: transparent;
+}
+.studio .project-bar .icon-btn[aria-pressed='true'] {
+  background: var(--shell-2);
+  color: var(--marker);
+}
+.project-bar .bench-status {
+  color: var(--shell-muted);
+}
+.project-bar .bench-status .bad {
+  color: var(--strip-shoot) !important;
+  font-weight: 650;
+}
+.project-bar .bench-status:has(.spin) {
+  color: var(--marker);
+}
+.project-bar :focus-visible,
+.library-head :focus-visible,
+.topbar :focus-visible {
+  outline-color: var(--marker);
+}
+
+@media (max-width: 1240px) {
+  .next-step {
+    max-width: 170px;
+  }
+  .strip {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 1080px) {
+  .strip > svg:first-child,
+  .project-bar .bench-status:not(:has(.spin, .bad)) {
+    display: none;
+  }
+  .next-step {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .strips {
+    grid-template-columns: repeat(9, minmax(84px, 1fr));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .project-bar .btn--marker {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-height: 715px) {
+  .project-bar {
+    min-height: 48px;
+  }
+  .strip {
+    height: 36px;
+  }
+  .strip[aria-current],
+  .strip[aria-current]:hover {
+    height: 42px;
+  }
+}
+@media (max-width: 1080px) {
+  .strip,
+  .strip[aria-current] {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 12.5px;
+    font-stretch: 94%;
+  }
+}

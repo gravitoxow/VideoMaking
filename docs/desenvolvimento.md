@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-[Início](../README.md) · [Integrações](integracoes.md) · [Histórico técnico](historico.md)
+[Início](../README.md) · [Integrações](integracoes.md) · [Histórico técnico](historico/README.md)
 
 ## Ambiente local
 
@@ -43,17 +43,27 @@ npm run dev
 
 Escolha OpenRouter para imagens e use apenas a chave fictícia no Canvas. Feche os terminais ao terminar para descartar as variáveis da sessão.
 
-## Mapa do código
+## Mapa das pastas
 
-| Área | Arquivos |
+| Pasta | O que tem |
 | --- | --- |
-| Estúdio | `src/studio/` reúne as etapas e os controles. `tools/studio/` cuida da geração, da continuidade e da montagem. |
-| Canvas | `src/nodes/` define os blocos. `src/lib/` concentra modelos, execução, estado e mídias. |
-| Interface compartilhada | `src/components/` e `src/styles/` |
-| API local | `tools/localApi.mjs` atende o Vite e o servidor instalado em `server/server.mjs`. |
-| Dados e limites | `tools/paths.mjs`, `tools/env.mjs`, `tools/security.mjs` e `tools/spend.mjs` |
-| Integrações | `tools/core.mjs`, `tools/cli.mjs` e `tools/mcp.mjs` |
-| Windows | `electron/`, `src/desktop/`, `build/installer/` e `tests/windows/` |
+| `src/studio/` | Telas do Estúdio: biblioteca, barra do projeto, tiras de etapa e cada etapa |
+| `src/nodes/` | Blocos do Canvas |
+| `src/components/` | Topo, Galeria, Configurações e janelas compartilhadas |
+| `src/lib/` | Estado, modelos, mídias, tema e a ponte com a API local |
+| `src/desktop/` | Partes que só existem no app instalado |
+| `src/styles/` | Cores e componentes. Leia [Identidade visual](identidade.md) antes de mudar. |
+| `tools/*.mjs` | Comandos: `cli`, `mcp`, `conectar`, `precos` e `release-notes` |
+| `tools/lib/` | Núcleo usado pelos comandos, pelo Vite e pelo app: API local, chave, limites, segurança e caminhos |
+| `tools/studio/` | Produção do curta: Diretor, planos, imagens, vídeos, som e montagem. Inclui a OpenRouter simulada. |
+| `tools/assets/` | Guia de prompts e fontes gravadas nos vídeos |
+| `server/` | Servidor local do app instalado |
+| `electron/` | Janela, tela de abertura e atualizador |
+| `build/` | Ícone e instalador do Windows |
+| `tests/` | Testes do Node, da interface e do instalador em `tests/windows/` |
+| `docs/` | Documentação. Análises antigas ficam em `docs/historico/`. |
+
+`tools/mcp.mjs` e `tools/cli.mjs` não podem mudar de lugar: os assistentes já conectados guardam esses endereços.
 
 ## Publicação
 

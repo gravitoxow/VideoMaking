@@ -9,12 +9,10 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  CircleDashed,
   CircleDollarSign,
   Clapperboard,
   Coins,
   FileText,
-  Film,
   AudioLines,
   Focus,
   Frame,
@@ -50,6 +48,7 @@ import { Library } from './Library'
 import { discardEdits, retryEdits, flushEdits, Notice, Spin, TextField, usd, useApi } from './ui'
 import './studio.css'
 import './workspace.css'
+import './strips.css'
 
 type Tool = 'produce' | 'settings' | 'manual' | 'director' | 'image' | 'frame' | 'video' | 'editor' | 'budget' | 'costs'
 type OpenTool = (tool: Tool) => void
@@ -64,93 +63,51 @@ const stages: Record<Stage, [LucideIcon, string, string]> = {
   edit: [Scissors, 'Edição', 'Ajuste a sequência, as transições e o acabamento do filme.'],
   publish: [Rocket, 'Publicação', 'Prepare a capa, o trailer e os arquivos de lançamento.'],
 }
-const groups: Partial<Record<Stage, string>> = { idea: 'Planejamento', images: 'Produção', edit: 'Finalização' }
+// cada fase tem a cor da sua tira, como no quadro de filmagem de um set
+const phase: Record<Stage, string> = {
+  idea: 'write',
+  script: 'write',
+  bible: 'prep',
+  shots: 'prep',
+  images: 'prep',
+  videos: 'shoot',
+  sound: 'finish',
+  edit: 'finish',
+  publish: 'finish',
+}
 const status = { approved: 'Aprovado', done: 'Concluído', draft: 'Em edição', running: 'Gerando', error: 'Revisar', empty: 'Pendente' }
 
-function StageRail({ p, show }: { p: Project; show: OpenTool }) {
-  const { stage, setStage, open, busy } = useStudio()
-  const complete = STAGES.filter(({ id }) => ['approved', 'done'].includes(stageState(p, id))).length
-  const next = nextAction(p)
+function StageStrips({ p }: { p: Project }) {
+  const { stage, setStage } = useStudio()
   return (
-    <aside className="rail">
-      <button
-        className="back-library"
-        disabled={!!busy}
-        onClick={async () => {
-          if (await flushEdits(p.id)) await open(null)
-        }}
-        title="Voltar para todos os projetos"
-        aria-label="Meus projetos"
-      >
-        <ArrowLeft size={16} />
-        <span>Meus projetos</span>
-      </button>
-      <div className="rail-project">
-        <strong title={p.title}>{p.title}</strong>
-        <div className="project-meta">
-          <Film size={14} />
-          {p.idea.aspect}
-          <i /> {p.idea.targetSeconds}s <i /> {p.budget.resolution}
-        </div>
-        <div className="progress-track" aria-label={complete + ' de ' + STAGES.length + ' etapas concluídas'} role="img">
-          {STAGES.map(({ id }) => (
-            <i key={id} className={'state-' + stageState(p, id)} />
-          ))}
-        </div>
-      </div>
-      <nav className="rail-nav" aria-label="Etapas do projeto">
-        {STAGES.map(({ id, label, short }) => {
-          const [Icon] = stages[id]
-          const state = stageState(p, id)
-          return (
-            <div key={id}>
-              {groups[id] && <h2 className="kicker">{groups[id]}</h2>}
-              <button
-                className={'rail-item state-' + state}
-                aria-label={label}
-                aria-current={stage === id ? 'step' : undefined}
-                title={label + ' · ' + status[state] + ' (Alt+' + short + ')'}
-                onClick={() => setStage(id)}
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-                {state === 'running' ? (
-                  <Spin on />
-                ) : state === 'error' ? (
-                  <BadgeAlert className="bad" size={15} />
-                ) : state === 'approved' || state === 'done' ? (
-                  <Check className="okc" size={15} />
-                ) : state === 'draft' ? (
-                  <CircleDashed size={13} />
-                ) : (
-                  <small>{short.padStart(2, '0')}</small>
-                )}
-              </button>
-            </div>
-          )
-        })}
-      </nav>
-      <div className="rail-foot">
-        {stage !== next.stage && (
-          <button className="rail-next" onClick={() => setStage(next.stage)}>
-            <small>
-              Próximo passo <ArrowRight size={13} />
-            </small>
-            {next.label}
+    <nav className="strips" aria-label="Etapas do projeto">
+      {STAGES.map(({ id, label, short }) => {
+        const [Icon] = stages[id]
+        const state = stageState(p, id)
+        return (
+          <button
+            key={id}
+            className={'strip phase-' + phase[id] + ' state-' + state}
+            aria-label={label}
+            aria-current={stage === id ? 'step' : undefined}
+            title={label + ': ' + status[state].toLowerCase() + ' (Alt+' + short + ')'}
+            onClick={() => setStage(id)}
+          >
+            <Icon size={17} />
+            <span>{label}</span>
+            {state === 'running' ? (
+              <Spin on />
+            ) : state === 'error' ? (
+              <BadgeAlert size={15} />
+            ) : state === 'approved' || state === 'done' ? (
+              <Check size={15} strokeWidth={2.6} />
+            ) : (
+              <small>{short}</small>
+            )}
           </button>
-        )}
-        {!p.production && !p.outputs.film && stage !== 'idea' && (
-          <button className="rail-item" aria-label="Produzir curta completo" title="O Estúdio faz as etapas que faltam" onClick={() => show('produce')}>
-            <Wand2 size={17} />
-            <span>Produzir curta completo</span>
-          </button>
-        )}
-        <button className="rail-item" aria-label="Ajustes do Estúdio" title="Ajustes do Estúdio" onClick={() => show('settings')}>
-          <Settings2 size={17} />
-          <span>Ajustes do Estúdio</span>
-        </button>
-      </div>
-    </aside>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -180,7 +137,7 @@ function Inspector({ p, show }: { p: Project; show: OpenTool }) {
   return (
     <aside className="control-rail" aria-label="Controles de produção">
       <section className="control-group">
-        <h2 className="kicker">
+        <h2 className="panel-title">
           <SlidersHorizontal size={15} /> Modelos de IA
         </h2>
         {buttons.map(([id, Icon, label, name]) => (
@@ -195,7 +152,7 @@ function Inspector({ p, show }: { p: Project; show: OpenTool }) {
         ))}
       </section>
       <section className="control-group finance">
-        <h2 className="kicker">
+        <h2 className="panel-title">
           <Wallet size={15} /> Orçamento{' '}
           <button className="text-action" onClick={() => show('costs')}>
             Detalhes
@@ -241,7 +198,7 @@ function Inspector({ p, show }: { p: Project; show: OpenTool }) {
         </button>
       </section>
       <section className="control-group continuity">
-        <h2 className="kicker">
+        <h2 className="panel-title">
           <StickyNote size={15} /> Continuidade
         </h2>
         <TextField
@@ -281,7 +238,8 @@ function Panel({ title, children, close, icon: Icon }: { title: string; children
 }
 
 function Workspace({ p, show }: { p: Project; show: OpenTool }) {
-  const { stage, setStage, busy, saving, saveFailed } = useStudio()
+  const { stage, setStage, open, busy, saving, saveFailed } = useStudio()
+  const next = nextAction(p)
   const [reload, setReload] = useState(0)
   const discard = async () => {
     const ok = await useStore
@@ -303,7 +261,6 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
   const [controls, setControls] = useState(() => window.innerWidth > 810 && localStorage.getItem('vm-inspector') !== '0')
   const [focus, setFocus] = useState(false)
   const [, , hint] = stages[stage]
-  const index = STAGES.findIndex((x) => x.id === stage)
   const working = busy ?? p.busy ?? (saving ? 'Salvando' : null)
   const toggle = () => {
     localStorage.setItem('vm-inspector', controls ? '0' : '1')
@@ -328,56 +285,79 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
     return () => window.removeEventListener('keydown', keys)
   }, [setStage])
   return (
-    <div className={'workspace' + (focus ? ' focused' : '')}>
-      {!focus && <StageRail p={p} show={show} />}
-      <main className="workbench">
-        <header className="bench-header">
-          <div className="bench-title">
-            <span className="stage-index">0{index + 1} / 0{STAGES.length}</span>
-            <h1 title={hint}>{stages[stage][1]}</h1>
-          </div>
-          <div className="bench-actions">
-            <div className="bench-status" role="status" title={working ?? 'Projeto local · ' + new Date(p.updatedAt).toLocaleString('pt-BR')}>
-              {working ? (
-                <>
-                  <Spin on />
-                  <span>{working}…</span>
-                </>
-              ) : saveFailed ? (
-                <span className="bad">Falha ao salvar</span>
-              ) : (
-                <>
-                  <HardDrive size={14} />
-                  <span>Salvo no PC</span>
-                </>
-              )}
-            </div>
-            {(!controls || focus) && (
-              <button className="btn btn--sm" title="Gastos e previsão" onClick={() => show('costs')}>
-                <Coins size={14} />
-                {usd(p.spent)}
-              </button>
+    <div className="workspace">
+      <header className="project-bar">
+        <button
+          className="back-library"
+          disabled={!!busy}
+          onClick={async () => {
+            if (await flushEdits(p.id)) await open(null)
+          }}
+          title="Voltar para todos os projetos"
+          aria-label="Meus projetos"
+        >
+          <ArrowLeft size={17} />
+        </button>
+        <div className="project-name">
+          <strong title={p.title}>{p.title}</strong>
+          <small>
+            {p.idea.targetSeconds} segundos em {p.idea.aspect}, {p.budget.resolution}
+          </small>
+        </div>
+        <div className="bench-actions">
+          <div className="bench-status" role="status" title={working ?? 'Projeto local, salvo em ' + new Date(p.updatedAt).toLocaleString('pt-BR')}>
+            {working ? (
+              <>
+                <Spin on />
+                <span>{working}…</span>
+              </>
+            ) : saveFailed ? (
+              <span className="bad">Falha ao salvar</span>
+            ) : (
+              <>
+                <HardDrive size={14} />
+                <span>Salvo no PC</span>
+              </>
             )}
-            <button
-              className="icon-btn"
-              aria-label="Modo foco"
-              title="Modo foco · Esc para sair"
-              aria-pressed={focus}
-              onClick={() => setFocus(!focus)}
-            >
-              <Focus size={17} />
-            </button>
-            <button
-              className="icon-btn"
-              aria-label="Controles de produção"
-              aria-pressed={controls && !focus}
-              title="Modelos, orçamento e continuidade"
-              onClick={() => (focus && controls ? setFocus(false) : toggle())}
-            >
-              <PanelRight size={17} />
-            </button>
           </div>
-        </header>
+          {stage !== next.stage && (
+            <button className="next-step" onClick={() => setStage(next.stage)} title={'Próximo passo: ' + next.label}>
+              <small>Próximo passo</small>
+              <span>{next.label}</span>
+            </button>
+          )}
+          {!p.production && !p.outputs.film && stage !== 'idea' && (
+            <button className="btn btn--marker" title="O Estúdio faz as etapas que faltam" onClick={() => show('produce')}>
+              <Wand2 size={15} />
+              Produzir curta completo
+            </button>
+          )}
+          {(!controls || focus) && (
+            <button className="btn btn--shell" title="Gastos e previsão" onClick={() => show('costs')}>
+              <Coins size={14} />
+              {usd(p.spent)}
+            </button>
+          )}
+          <button className="icon-btn" aria-label="Ajustes do Estúdio" title="Ajustes do Estúdio" onClick={() => show('settings')}>
+            <Settings2 size={17} />
+          </button>
+          <button className="icon-btn" aria-label="Modo foco" title="Modo foco (Esc para sair)" aria-pressed={focus} onClick={() => setFocus(!focus)}>
+            <Focus size={17} />
+          </button>
+          <button
+            className="icon-btn"
+            aria-label="Controles de produção"
+            aria-pressed={controls && !focus}
+            title="Modelos, orçamento e continuidade"
+            onClick={() => (focus && controls ? setFocus(false) : toggle())}
+          >
+            <PanelRight size={17} />
+          </button>
+        </div>
+      </header>
+      {!focus && <StageStrips p={p} />}
+      <div className={'desk phase-' + phase[stage]}>
+      <main className="workbench">
         {saveFailed && (
           <div className="budget-gate" role="alert">
             <span>Geração bloqueada até salvar as alterações.</span>
@@ -391,6 +371,10 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
         )}
         <div className="bench-scroll" ref={scrolling}>
           <div className="stage-content" key={stage + reload}>
+            <header className="stage-head">
+              <h1>{stages[stage][1]}</h1>
+              <p>{hint}</p>
+            </header>
             {p.recovered && <Notice tone="warn">Versão recuperada. Confira os últimos pedidos na OpenRouter antes de reaprovar o orçamento.</Notice>}
             {(stage === 'images' || stage === 'videos') && !p.budget.approvedAt && !p.production && (
               <div className="budget-gate">
@@ -415,6 +399,7 @@ function Workspace({ p, show }: { p: Project; show: OpenTool }) {
         </div>
       </main>
       {controls && !focus && <Inspector key={reload} p={p} show={show} />}
+      </div>
     </div>
   )
 }

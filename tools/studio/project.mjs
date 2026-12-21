@@ -1,6 +1,6 @@
 // Armazenamento dos projetos do Estúdio: studio/<id>/project.json (+ assets, frames, clips, final).
 // Tudo é síncrono de propósito: só existe um processo (o servidor local), então não há corrida.
-import { APP_ROOT, STUDIO_DIR } from '../paths.mjs'
+import { APP_ROOT, STUDIO_DIR } from '../lib/paths.mjs'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, lstatSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'

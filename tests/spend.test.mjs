@@ -7,7 +7,7 @@ import { freshDataDir } from './helpers.mjs'
 const dir = freshDataDir()
 process.env.VM_DAILY_LIMIT_USD = '3'
 process.env.VM_MAX_PER_VIDEO_USD = '2'
-const s = await import('../tools/spend.mjs')
+const s = await import('../tools/lib/spend.mjs')
 const LEDGER = join(dir, 'outputs', '.spend.json')
 
 const reset = () => writeFileSync(LEDGER, '[]')
@@ -107,7 +107,7 @@ test('trava velha (processo que morreu) é descartada', () => {
 test('vários processos ao mesmo tempo (app + Claude + CLI): nenhum gasto se perde e o limite vale', async () => {
   reset()
   const { spawn } = await import('node:child_process')
-  const code = `const s = await import(${JSON.stringify(new URL('../tools/spend.mjs', import.meta.url).href)}); try { s.reserve({ usd: 1 }); console.log('ok') } catch (e) { console.log('barrado') }`
+  const code = `const s = await import(${JSON.stringify(new URL('../tools/lib/spend.mjs', import.meta.url).href)}); try { s.reserve({ usd: 1 }); console.log('ok') } catch (e) { console.log('barrado') }`
   const env = { ...process.env, VM_DAILY_LIMIT_USD: '5', VM_MAX_PER_VIDEO_USD: '5' }
   const runs = await Promise.all(
     Array.from({ length: 8 }, () => new Promise((resolve, reject) => {

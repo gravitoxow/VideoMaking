@@ -18,14 +18,14 @@ InstProgressFlags smooth
 
 !ifdef BUILD_UNINSTALLER
   ; páginas padrão do desinstalador (boas-vindas, fim e cabeçalho) no escuro, como o app
-  !define MUI_BGCOLOR 17191E
-  !define MUI_TEXTCOLOR EEF0F6
+  !define MUI_BGCOLOR 0F3B40
+  !define MUI_TEXTCOLOR F3F8F6
 !endif
 
 !ifndef BUILD_UNINSTALLER
 
 !define VM_ART "${__FILEDIR__}\art" ; barras invertidas: o makensis do Windows não acha *.bmp com "/" (o do Linux converte)
-!define VM_BG_COLOR 101115
+!define VM_BG_COLOR 0F3B40
 !define MUI_CUSTOMFUNCTION_GUIINIT vmGuiInit
 
 ; ao terminar de instalar, segue sozinho para a última etapa (abrir o app)
@@ -152,7 +152,7 @@ Function vmGuiInit
 
   ; Windows 11: cantos arredondados e borda discreta (no Windows 10 isso é ignorado)
   System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 33, *i 2, i 4)'
-  System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, *i 0x0038322D, i 4)'
+  System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, *i 0x0068612F, i 4)'
 
   ; fundo escuro também entre uma tela e outra
   SetCtlColors $HWNDPARENT "" ${VM_BG_COLOR}
@@ -266,8 +266,8 @@ Function vmInstShow
   IntOp $1 0x00020200 ~ ; WS_EX_CLIENTEDGE | WS_EX_STATICEDGE
   IntOp $0 $0 & $1
   System::Call 'user32::SetWindowLongW(p $vmBar, i -20, i r0)'
-  SendMessage $vmBar 0x409 0 0x0057A4FF ; PBM_SETBARCOLOR  #FFA457
-  SendMessage $vmBar 0x2001 0 0x003C342F ; PBM_SETBKCOLOR  #2F343C
+  SendMessage $vmBar 0x409 0 0x004AD8FF ; PBM_SETBARCOLOR  #FFD84A
+  SendMessage $vmBar 0x2001 0 0x0068612F ; PBM_SETBKCOLOR  #2F6168
   ${vmPx} $1 150
   ${vmPx} $2 290
   ${vmPx} $3 300

@@ -365,7 +365,7 @@ export function EditStage({ p }: { p: Project }) {
           </div>
           <fieldset className="clip-form" disabled={!!busy}>
             <div className="board-heading">
-              <span className="kicker">
+              <span className="tag-line">
                 Posição {index + 1} / {clips.length}
               </span>
               <div className="st-actions">

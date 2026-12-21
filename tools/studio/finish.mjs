@@ -2,7 +2,7 @@
 // Só monta textos de filtro e arquivos .ass; quem executa o ffmpeg é edit.mjs.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { APP_ROOT } from '../paths.mjs'
+import { APP_ROOT } from '../lib/paths.mjs'
 
 const FONTS = join(APP_ROOT, 'tools', 'assets', 'fonts')
 

@@ -1,4 +1,4 @@
-// Ponte com a API local (tools/localApi.mjs): vídeos gerados pela CLI/Claude, chave compartilhada e controle de gastos.
+// Ponte com a API local (tools/lib/localApi.mjs): vídeos gerados pela CLI/Claude, chave compartilhada e controle de gastos.
 
 export interface ExternalVideo {
   id: string

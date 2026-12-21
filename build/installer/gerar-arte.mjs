@@ -10,17 +10,19 @@ try {
   const page = await browser.newPage()
   await page.evaluate(
     async ({ svg, font }) => {
-      const face = new FontFace('Inter', 'url(data:font/woff2;base64,' + font + ')', { weight: '100 900' })
+      const face = new FontFace('Archivo', 'url(data:font/woff2;base64,' + font + ')', { weight: '100 900', stretch: '62% 125%' })
       document.fonts.add(await face.load())
       const mark = new Image()
       mark.src = 'data:image/svg+xml;base64,' + svg
       await mark.decode()
       const canvas = document.createElement('canvas')
       const g = canvas.getContext('2d')
-      const accent = '#ffa457',
-        white = '#f5f6f8',
-        muted = '#b0b6c2',
-        bg = '#101115'
+      const accent = '#ffd84a',
+        white = '#f3f8f6',
+        muted = '#b3cfcc',
+        bg = '#0f3b40',
+        ink = '#10292d',
+        line = '#2f6168'
       const box = (x, y, w, h, color, r = 0) => {
         g.fillStyle = color
         g.beginPath()
@@ -28,7 +30,7 @@ try {
         g.fill()
       }
       const label = (text, y, size, weight, color = white) => {
-        g.font = weight + ' ' + size + 'px Inter'
+        g.font = weight + ' ' + size + 'px Archivo'
         g.textAlign = 'center'
         g.fillStyle = color
         g.fillText(text, 300, y)
@@ -42,34 +44,33 @@ try {
         canvas.height = Math.round(h * k)
         g.scale(k, k)
         if (icon) {
-          box(4, 4, 248, 248, '#383b42', 52)
-          box(7, 7, 242, 242, '#17191e', 49)
+          box(4, 4, 248, 248, bg, 40)
           g.drawImage(mark, 25, 38, 208, 185)
         } else {
           box(0, 0, w, h, bg)
-          const glow = g.createRadialGradient(w / 2, 60, 0, w / 2, 100, 245)
-          glow.addColorStop(0, '#ffa45713')
-          glow.addColorStop(1, '#ffa45700')
-          box(0, 0, w, 240, glow)
-          for (let x = w / 2 - 320; x < w; x += 32) box(x, 0, 1, 234, '#ffffff05')
-          for (let y = 9; y < 225; y += 32) box(0, y, w, 1, '#ffffff05')
-          box(0, 0, w, 2, accent)
+          // as quatro fases do quadro de filmagem, com a largura de quantas etapas cada uma tem
+          let left = 0
+          for (const [stages, color] of [
+            [2, '#ffd84a'],
+            [3, '#8fcbee'],
+            [1, '#f79f8b'],
+            [3, '#93d3a5'],
+          ]) {
+            const width = (stages / 9) * w
+            box(left, 0, width - 2, 8, color)
+            left += width
+          }
           if (side) {
             g.drawImage(mark, 34, 107, 96, 85)
           } else {
-            for (const x of [237, 363])
-              for (const y of [42, 148]) {
-                box(x === 237 ? x : x - 13, y, 14, 1, '#67605a')
-                box(x, y === 42 ? y : y - 13, 1, 14, '#67605a')
-              }
             g.drawImage(mark, 251, 51, 99, 88)
-            g.letterSpacing = '-1.3px'
-            label('VideoMaking', 193, 34, 760)
-            g.letterSpacing = '0px'
+            g.fontStretch = 'expanded'
+            label('VideoMaking', 193, 34, 700)
+            g.fontStretch = 'normal'
             label('Estúdio de vídeo com IA', 219, 15, 450, muted)
             if (kind === 'welcome') {
-              box(190, 252, 220, 48, accent, 9)
-              label('Instalar', 282, 16, 700, bg)
+              box(190, 252, 220, 48, accent, 4)
+              label('Instalar', 282, 16, 700, ink)
               label('Instalação para seu usuário, sem precisar de administrador.', 324, 12, 450, muted)
               label('Cria atalhos na Área de Trabalho e no menu Iniciar.', 342, 12, 450, muted)
               g.beginPath()
@@ -87,7 +88,7 @@ try {
                 done: ['Tudo pronto', 'Abrindo o VideoMaking…'],
               }[kind]
               label(title, 276, 16, 600)
-              box(150, 290, 300, 4, kind === 'done' ? accent : '#2f343c')
+              box(150, 290, 300, 4, kind === 'done' ? accent : line)
               label(hint, 321, 13, 450, muted)
             }
           }
@@ -121,7 +122,7 @@ try {
         return btoa(result)
       }
     },
-    { svg: data('public/mark.svg'), font: data('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') },
+    { svg: data('public/mark.svg'), font: data('node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') },
   )
   const render = async (...args) => Buffer.from(await page.evaluate((a) => window.render(...a), args), 'base64')
   const icon = (size) => render('icon', size / 256, null, 'png')
@@ -156,8 +157,8 @@ try {
     for (const kind of ['welcome', 'inst', 'upd', 'done']) await bmp('panel-' + kind, kind, [40, 246, 520, 100])
   }
   writeFileSync('build/installer/sidebar.bmp', await render('sidebar', 2))
-  writeFileSync('docs/instalador/boas-vindas.png', await render('welcome', 1, null, 'png'))
-  writeFileSync('docs/instalador/instalando.png', await render('inst', 1, null, 'png'))
+  writeFileSync('docs/imagens/instalador/boas-vindas.png', await render('welcome', 1, null, 'png'))
+  writeFileSync('docs/imagens/instalador/instalando.png', await render('inst', 1, null, 'png'))
 } finally {
   await browser.close()
 }

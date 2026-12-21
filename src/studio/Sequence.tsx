@@ -76,14 +76,14 @@ export function Sequence({
               className={'segment ' + (alert ? 'error' : s.status)}
               aria-pressed={s.id === selected}
               onClick={() => onSelect(s.id)}
-              title={s.title + ' · ' + timecode(offsets[i]) + ' – ' + timecode(offsets[i + 1])}
+              title={s.title + ', de ' + timecode(offsets[i]) + ' a ' + timecode(offsets[i + 1])}
               aria-label={'Selecionar plano ' + (i + 1) + ' · ' + s.title + ' · ' + duration.toLocaleString('pt-BR') + 's'}
             >
               <small>{timecode(offsets[i])}</small>
               <span className="segment-block">
                 {url && <img src={url} alt="" loading="lazy" />}
                 <span>
-                  <b>{String(i + 1).padStart(2, '0')}</b>
+                  <b>{i + 1}</b>
                   {alert ? <TriangleAlert size={13} /> : s.frameMode === 'prev_last' ? <Link2 size={13} /> : s.audio ? <Mic size={12} /> : null}
                   <em>{duration.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}s</em>
                 </span>

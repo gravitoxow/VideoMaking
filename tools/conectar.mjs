@@ -5,7 +5,7 @@
 //   npm run conectar -- cursor gemini vscode claude
 //   npm run conectar -- --remover codex
 //   npm run conectar -- --mostrar    imprime a configuração para colar em outro app
-import { clientDefs, connectClient, disconnectClient, listClients, snippets } from './mcp-clients.mjs'
+import { clientDefs, connectClient, disconnectClient, listClients, snippets } from './lib/mcp-clients.mjs'
 
 const args = process.argv.slice(2)
 const remove = args.includes('--remover')

@@ -1,7 +1,7 @@
 // Som do curta: voz dos personagens, narração e trilha, tudo pela OpenRouter e dentro do mesmo controle de gastos
 // das imagens (reserva antes de enviar, custo real quando a API informa, nenhum reenvio automático).
-import { apiError, config } from '../core.mjs'
-import { commitReservation, markReservationUncertain, releaseReservation, reserve, settleSpend } from '../spend.mjs'
+import { apiError, config } from '../lib/core.mjs'
+import { commitReservation, markReservationUncertain, releaseReservation, reserve, settleSpend } from '../lib/spend.mjs'
 import { addSpend, patchProject } from './project.mjs'
 
 /** Vozes prontas do Gemini TTS, com uma pista para o Diretor escalar cada personagem. */

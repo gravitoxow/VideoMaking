@@ -6,8 +6,8 @@ import { test } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 const dir = freshDataDir()
-const core = await import('../tools/core.mjs')
-const { readLedger } = await import('../tools/spend.mjs')
+const core = await import('../tools/lib/core.mjs')
+const { readLedger } = await import('../tools/lib/spend.mjs')
 const c = await import('../tools/studio/continuity.mjs')
 const { planShot, sceneAnchor } = await import('../tools/studio/runner.mjs')
 const { findModel } = await import('../tools/studio/videoModels.mjs')

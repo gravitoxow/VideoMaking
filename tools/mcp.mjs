@@ -17,8 +17,8 @@ import {
   listOutputs,
   refsSummary,
   startGeneration,
-} from './core.mjs'
-import { limits, summary } from './spend.mjs'
+} from './lib/core.mjs'
+import { limits, summary } from './lib/spend.mjs'
 import { estimateLive } from './studio/videoModels.mjs'
 import { readFileSync } from 'node:fs'
 

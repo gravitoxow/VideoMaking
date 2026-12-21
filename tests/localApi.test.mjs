@@ -7,7 +7,7 @@ import { test, after } from 'node:test'
 import { freshDataDir } from './helpers.mjs'
 
 const dir = freshDataDir()
-const { localApi } = await import('../tools/localApi.mjs')
+const { localApi } = await import('../tools/lib/localApi.mjs')
 const { createServer } = await import('node:http')
 const server = createServer((req, res) => localApi(req, res, () => ((res.statusCode = 404), res.end())))
 await new Promise((r) => server.listen(0, '127.0.0.1', r))

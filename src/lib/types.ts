@@ -119,10 +119,10 @@ export const GEN_INPUTS: Record<string, { accepts: DataKind[]; multiple: boolean
 }
 
 export const KIND_COLOR: Record<DataKind, string> = {
-  text: '#a78bfa',
-  image: '#38bdf8',
-  video: '#f472b6',
-  audio: '#34d399',
+  text: 'var(--k-text)',
+  image: 'var(--k-image)',
+  video: 'var(--k-video)',
+  audio: 'var(--k-audio)',
 }
 
 export const KIND_LABEL: Record<DataKind, string> = {

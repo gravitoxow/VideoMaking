@@ -180,7 +180,7 @@ function defaultData(type: AppNode['type']): Record<string, unknown> {
 }
 
 export function edgeStyle(kind: string | null) {
-  const color = kind ? KIND_COLOR[kind as keyof typeof KIND_COLOR] : '#64748b'
+  const color = kind ? KIND_COLOR[kind as keyof typeof KIND_COLOR] : 'var(--line-3)'
   return { stroke: color, strokeWidth: 2 }
 }
 

@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
-import { localApi } from './tools/localApi.mjs'
-import { OUTPUTS_DIR, STUDIO_DIR } from './tools/paths.mjs'
+import { localApi } from './tools/lib/localApi.mjs'
+import { OUTPUTS_DIR, STUDIO_DIR } from './tools/lib/paths.mjs'
 
 // Todas as chamadas à API passam por /openrouter -> https://openrouter.ai
 // (evita problemas de CORS e mantém a chave só entre seu navegador e a OpenRouter).
@@ -15,7 +15,7 @@ const proxy = {
   },
 }
 
-// A API local fica em tools/localApi.mjs (compartilhada com o app instalado).
+// A API local fica em tools/lib/localApi.mjs (compartilhada com o app instalado).
 const localApiPlugin: Plugin = {
   name: 'videomaking-local-api',
   configureServer: (s) => void s.middlewares.use(localApi),

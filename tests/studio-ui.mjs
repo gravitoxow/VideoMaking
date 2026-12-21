@@ -155,7 +155,7 @@ try {
   assert.doesNotMatch(await page.locator('.model-choice').nth(1).innerText(), /seedream/i)
   await click('Modo foco')
   await page.keyboard.press('Escape')
-  await visible('.rail')
+  await visible('.strips')
   await page.keyboard.press('Alt+2')
   await visible('h1:text("Roteiro")')
   await page.keyboard.press('Alt+1')

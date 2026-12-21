@@ -1,6 +1,6 @@
 // Chamadas de texto (o "Diretor") pela OpenRouter, com a mesma chave do app.
-import { config, paymentHint } from '../core.mjs'
-import { reserve, commitReservation, settleSpend, markReservationUncertain, releaseReservation } from '../spend.mjs'
+import { config, paymentHint } from '../lib/core.mjs'
+import { reserve, commitReservation, settleSpend, markReservationUncertain, releaseReservation } from '../lib/spend.mjs'
 
 export async function chat({ model, system, user, messages, temperature = 0.8, maxTokens = 6000, planning=false, billing, images = 0 }) {
   const c = config()

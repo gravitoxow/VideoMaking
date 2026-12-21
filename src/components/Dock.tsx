@@ -8,7 +8,7 @@ export const PALETTE: { type: AppNode['type']; label: string; desc: string; icon
   { type: 'image', label: 'Imagem', desc: 'Quadro ou referência', icon: ImageIcon, color: KIND_COLOR.image },
   { type: 'video', label: 'Vídeo', desc: 'Referência de movimento', icon: Video, color: KIND_COLOR.video },
   { type: 'audio', label: 'Áudio', desc: 'Voz, música, efeito', icon: Music, color: KIND_COLOR.audio },
-  { type: 'generate', label: 'Gerar vídeo', desc: 'Modelo de IA', icon: Clapperboard, color: '#f59e0b' },
+  { type: 'generate', label: 'Gerar vídeo', desc: 'Modelo de IA', icon: Clapperboard, color: 'var(--k-generate)' },
 ]
 
 /** Barra de ferramentas compacta: clique para adicionar um nó ou arraste para o canvas. */

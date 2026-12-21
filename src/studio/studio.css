@@ -39,8 +39,7 @@
 .st-field > span {
   font-size: var(--fs-xs);
   font-weight: 600;
-  color: var(--muted);
-  letter-spacing: 0.005em;
+  color: var(--muted); 
 }
 .st-field small {
   color: var(--dim);
@@ -49,10 +48,10 @@
 .studio input,
 .studio select,
 .studio textarea {
-  background: #121419;
+  background: var(--panel-solid);
   color: var(--text);
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 9px 11px;
   font: inherit;
   font-size: var(--fs-sm);
@@ -129,7 +128,7 @@
 .st-quote {
   border-left: 3px solid var(--violet);
   padding: 6px 14px;
-  background: rgba(255, 164, 87, 0.07);
+  background: var(--tint);
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 .st-quote p {
@@ -156,19 +155,19 @@
   color: var(--muted);
 }
 .st-notice.warn {
-  border-color: rgba(251, 191, 36, 0.4);
-  background: rgba(251, 191, 36, 0.08);
-  color: #fde68a;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .st-notice.bad {
-  border-color: rgba(248, 113, 113, 0.45);
-  background: rgba(248, 113, 113, 0.09);
-  color: #fecaca;
+  border-color: var(--bad-line);
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .st-notice.ok {
-  border-color: rgba(52, 211, 153, 0.4);
-  background: rgba(52, 211, 153, 0.08);
-  color: #a7f3d0;
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .st-banner {
   display: flex;
@@ -198,10 +197,10 @@
   font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(255, 164, 87, 0.2);
+  border-radius: var(--r-sm);
+  background: var(--tint);
   color: var(--accent);
-  border: 1px solid rgba(255, 164, 87, 0.4);
+  border: 1px solid var(--accent-line);
   flex: none;
 }
 .st-code.sm {
@@ -218,7 +217,7 @@
 .st-base img {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   object-fit: cover;
 }
 
@@ -235,13 +234,13 @@
   font-family: var(--mono);
 }
 .st-chip.pick.on {
-  background: rgba(255, 164, 87, 0.25);
+  background: var(--tint);
   border-color: var(--violet);
-  color: #fff;
+  color: var(--text);
 }
 .st-chip.ok {
   color: var(--ok);
-  border-color: rgba(52, 211, 153, 0.4);
+  border-color: var(--ok-line);
 }
 .st-chips {
   display: flex;
@@ -268,13 +267,13 @@
 .st-issue {
   font-size: var(--fs-sm);
   padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(251, 191, 36, 0.08);
-  border: 1px solid rgba(251, 191, 36, 0.3);
+  border-radius: var(--r-md);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
 }
 .st-issue.alta {
-  background: rgba(248, 113, 113, 0.09);
-  border-color: rgba(248, 113, 113, 0.4);
+  background: var(--bad-bg);
+  border-color: var(--bad-line);
 }
 .st-issue em {
   color: var(--muted);
@@ -284,7 +283,7 @@
 }
 
 .st-budget.ok {
-  border-color: rgba(52, 211, 153, 0.4);
+  border-color: var(--ok-line);
 }
 .st-meter {
   display: flex;
@@ -361,8 +360,8 @@
 }
 .st-preset.on {
   border-color: var(--violet);
-  background: rgba(255, 164, 87, 0.14);
-  box-shadow: 0 0 0 3px rgba(255, 164, 87, 0.12);
+  background: var(--tint);
+  box-shadow: 0 0 0 3px var(--ring);
 }
 
 .st-warn {
@@ -398,8 +397,8 @@
   line-height: 1.45;
 }
 .st-issue.media {
-  background: rgba(251, 191, 36, 0.07);
-  border-color: rgba(251, 191, 36, 0.3);
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
 }
 .st-issue.baixa {
   background: var(--bg-2);
@@ -411,20 +410,18 @@
   align-items: center;
   gap: 4px;
   font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700; 
   padding: 2px 7px;
   border-radius: 99px;
   margin-top: 1px;
 }
 .st-sev.alta {
-  background: rgba(248, 113, 113, 0.2);
-  color: #fca5a5;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .st-sev.media {
-  background: rgba(251, 191, 36, 0.18);
-  color: #fcd34d;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .st-sev.baixa {
   background: var(--card-2);
@@ -442,8 +439,8 @@
   font: inherit;
 }
 .st-chip.warn {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.45);
+  color: var(--warn);
+  border-color: var(--warn-line);
 }
 .st-preview {
   display: flex;
@@ -484,8 +481,8 @@
   width: 100%;
   aspect-ratio: 16/9;
   object-fit: cover;
-  border-radius: 6px;
-  background: #000;
+  border-radius: var(--r-sm);
+  background: var(--screen);
 }
 .st-frame small {
   font-size: var(--fs-xs);
@@ -499,11 +496,17 @@
 .st-thumb-sm {
   width: 168px;
   aspect-ratio: 16/9;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-2);
   object-fit: cover;
 }
 .st-cut select {
   width: auto !important;
   max-width: 260px;
+}
+
+.tag-line {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dim);
 }

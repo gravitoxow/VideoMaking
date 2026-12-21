@@ -2,7 +2,7 @@
 // Imprime a seção do CHANGELOG.md da versão pedida (vira o texto "O que há de novo" no app).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { APP_ROOT } from './paths.mjs'
+import { APP_ROOT } from './lib/paths.mjs'
 
 const version = process.argv[2]
 const text = readFileSync(join(APP_ROOT, 'CHANGELOG.md'), 'utf8')

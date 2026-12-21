@@ -36,8 +36,8 @@ process.env.OPENROUTER_BASE_URL = `http://127.0.0.1:${server.address().port}/api
 process.env.VM_POLL_MS = '10'
 after(() => server.close())
 
-const core = await import('../tools/core.mjs')
-const spend = await import('../tools/spend.mjs')
+const core = await import('../tools/lib/core.mjs')
+const spend = await import('../tools/lib/spend.mjs')
 const base = { prompt: 'um gato astronauta', duration: 5, resolution: '480p', source: 'cli' }
 
 test('envio aceito: reserva vira gasto do job; ao terminar, o custo real entra no lugar', async () => {
