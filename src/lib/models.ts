@@ -83,7 +83,8 @@ export const BUILTIN_MODELS: VideoModelSpec[] = [
     name: 'HappyWan Prime',
     description:
       'Versão rápida do HappyWan: as mesmas entradas (primeiro/último quadro, referências, editar e estender), termina mais rápido e custa um pouco mais. 2 a 45 s a 24 fps.',
-    pricePerSecond: { '480p': 0.068, '720p': 0.14, '1080p': 0.28 },
+    resolutions: ['480p', '720p', '1080p', '4k'],
+    pricePerSecond: { '480p': 0.068, '720p': 0.14, '1080p': 0.28, '4k': 0.51 },
     inputVideoPricePerSecond: { '480p': 0.0408, '720p': 0.084, '1080p': 0.168 },
   },
   {

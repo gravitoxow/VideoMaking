@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   GUIDE,
   HAPPYWAN,
+  assertBalance,
   buildRequest,
   config,
   describeRequest,
@@ -182,6 +183,7 @@ server.registerTool(
           spending: summary(),
         })
       }
+      await assertBalance(estimate)
       const started = await startGeneration(o, { force: !!a.force_new })
       const jobId = started.duplicateOf ?? started.job.id
       o.seed = started.body.seed

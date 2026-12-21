@@ -13,7 +13,7 @@ const ICONS: Record<K, typeof ImageIcon> = { image: ImageIcon, video: Video, aud
 const ACCEPT: Record<K, string> = { image: 'image/*', video: 'video/*', audio: 'audio/*' }
 const HINT: Record<K, string> = {
   image: 'PNG, JPG ou WEBP — use como quadro ou referência',
-  video: 'MP4/MOV curto — referência de movimento, estilo ou personagem',
+  video: 'Use um link https: a OpenRouter recusa vídeo enviado do computador',
   audio: 'MP3/WAV — voz, música ou efeito para sincronizar',
 }
 

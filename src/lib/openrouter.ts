@@ -111,17 +111,25 @@ export class OpenRouterClient {
   }
 }
 
+function paymentText(source?: string, wait?: string | null) {
+  if (source === 'openrouter_in_flight_budget')
+    return `402: a OpenRouter segurou o pedido porque os vídeos em andamento já reservam o seu saldo. Espere ${wait ? `${wait} s` : 'eles terminarem'} e tente de novo. Nada foi cobrado.`
+  if (source === 'openrouter_key_limit') return '402: o limite de gasto desta chave acabou. Aumente em openrouter.ai/settings/keys. Nada foi cobrado.'
+  return '402: saldo insuficiente na OpenRouter para este pedido (ela exige uma folga acima do preço). Adicione créditos ou diminua a duração/resolução. Nada foi cobrado.'
+}
+
 async function errorText(res: Response): Promise<string> {
   const txt = await res.text().catch(() => '')
   try {
     const j = JSON.parse(txt)
+    if (res.status === 402) return paymentText(j?.error?.metadata?.limit_source, res.headers.get('retry-after'))
     const msg = j?.error?.message ?? j?.message ?? j?.error
     if (msg) return `${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`
   } catch {
     /* texto puro */
   }
   if (res.status === 401) return '401: chave de API inválida.'
-  if (res.status === 402) return '402: créditos insuficientes na OpenRouter.'
+  if (res.status === 402) return paymentText()
   return `${res.status}: ${txt.slice(0, 300) || res.statusText}`
 }
 

@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util'
 import {
   config,
   describeRequest,
+  assertBalance,
+  buildRequest,
   enhancePrompt,
   follow,
   inputVideoSeconds,
@@ -123,6 +125,8 @@ async function gerar() {
   if (o.references.length) console.log(`   Referências: ${refsSummary(o.references, o.model || config().defaultModel)}`)
   console.log(`   Gasto hoje: $${sp.today.toFixed(2)} de $${sp.daily.toFixed(2)} · limite por vídeo $${sp.perVideo.toFixed(2)}`)
   if (cost == null) console.log('   ⚠️  Preço desconhecido para este modelo: o limite por vídeo não consegue barrar este envio (o custo real entra no gasto do dia quando terminar).')
+  buildRequest(o) // recusa pedido impossível antes de reservar dinheiro
+  await assertBalance(cost)
   if (!(await confirm('Gerar? [S/n] '))) return
   const started = await startGeneration(o, { force: values.novo })
   if (started.duplicateOf) {
