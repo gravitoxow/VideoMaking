@@ -67,10 +67,10 @@ export const TEMPLATES: Template[] = [
     emoji: '🧬',
     build: ({ x, y }) => {
       const i1 = n('image', x, y, { mode: 'file', label: 'Personagem' })
-      const i2 = n('image', x, y + 290, { mode: 'file', label: 'Cenário' })
-      const v = n('video', x - 330, y + 140, { mode: 'url', label: 'Movimento' })
-      const au = n('audio', x, y + 580, { mode: 'file', label: 'Voz / música' })
-      const p = n('prompt', x, y + 870, {
+      const i2 = n('image', x, y + 270, { mode: 'file', label: 'Cenário' })
+      const v = n('video', x, y + 540, { mode: 'url', label: 'Movimento' })
+      const au = n('audio', x, y + 720, { mode: 'file', label: 'Voz / música' })
+      const p = n('prompt', x, y + 990, {
         text: 'A personagem da Imagem 1 caminha pelo cenário da Imagem 2, repetindo o movimento do Vídeo 1, falando em sincronia com o Áudio 1.',
       })
       const g = n('generate', x + 420, y + 120, defaultGenData())

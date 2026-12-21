@@ -10,11 +10,14 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type FinalConnectionState,
   type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Redo2, Undo2 } from 'lucide-react'
+import { LayoutGrid, Redo2, Undo2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { AddMenu, choicesFor, type AddChoice, type AddRequest } from './components/AddMenu'
+import { CanvasModelPicker } from './components/CanvasModelPicker'
 import { Gallery } from './components/Gallery'
 import { useStudio } from './studio/api'
 import { useTheme } from './lib/theme'
@@ -26,12 +29,14 @@ import { TopBar } from './components/TopBar'
 import { SettingsModal } from './components/SettingsModal'
 import { ConfirmModal } from './components/ConfirmModal'
 import { Toasts } from './components/Toasts'
+import { keepCatalogFresh } from './lib/catalog'
+import { arrange } from './lib/layout'
 import { fileUrl, getSpend, type ExternalVideo } from './lib/localApi'
 import { kindOfMime, putMedia, requestPersistentStorage } from './lib/media'
 import { requestRun, resumeAll, runAll } from './lib/runner'
-import { defaultGenData, getModel, useStore } from './lib/store'
+import { defaultGenData, fitParams, getModel, useStore } from './lib/store'
 import type { Template } from './lib/templates'
-import { KIND_COLOR, outputKind, type AppNode, type HistoryItem } from './lib/types'
+import { KIND_COLOR, outputKind, type AppEdge, type AppNode, type GenData, type HistoryItem } from './lib/types'
 import { GenerateNode } from './nodes/GenerateNode'
 import { AudioNode, ImageNode, VideoNode } from './nodes/MediaNode'
 import { PromptNode } from './nodes/PromptNode'
@@ -46,6 +51,9 @@ const nodeTypes: NodeTypes = {
   audio: AudioNode,
   generate: GenerateNode,
 }
+
+/** Tipo próprio na área de transferência, para reconhecer nós copiados daqui. */
+const CLIP = 'application/x-videomaking'
 
 function Canvas() {
   const nodes = useStore((s) => s.nodes)
@@ -67,12 +75,15 @@ function Canvas() {
   const wrapper = useRef<HTMLDivElement>(null)
   const importRef = useRef<HTMLInputElement>(null)
   const [fileOver, setFileOver] = useState(false)
+  const [adding, setAdding] = useState<AddRequest | null>(null)
+  const mouse = useRef({ x: 0, y: 0 })
   const theme = useTheme((s) => s.theme)
 
   useEffect(() => {
     resumeAll()
     // pede ao navegador para não apagar sozinho os vídeos guardados no app quando o disco enche
     void requestPersistentStorage()
+    return keepCatalogFresh()
   }, [])
 
   // gasto do dia: busca ao abrir, a cada 20 s e quando um vídeo termina ou a confirmação fecha
@@ -147,7 +158,7 @@ function Canvas() {
         st.redo()
       } else if (mod && k === 'd') {
         e.preventDefault()
-        st.nodes.filter((n) => n.selected).forEach((n) => st.duplicateNode(n.id))
+        st.duplicateNodes(st.nodes.filter((n) => n.selected).map((n) => n.id))
       } else if (!mod && e.key === '?') {
         st.setHelpOpen(true)
       }
@@ -165,7 +176,10 @@ function Canvas() {
       addNode(type, { x: pos.x - 140, y: pos.y - 40 })
       return
     }
-    const files = Array.from(e.dataTransfer.files ?? [])
+    await addFiles(Array.from(e.dataTransfer.files ?? []), pos)
+  }
+
+  async function addFiles(files: File[], pos: { x: number; y: number }) {
     let i = 0
     for (const f of files) {
       const kind = kindOfMime(f.type)
@@ -177,6 +191,97 @@ function Canvas() {
       addNode(kind, { x: pos.x + i * 30, y: pos.y + i * 30 }, { mode: 'file', mediaId, name: f.name, size: f.size, mime: f.type })
       i++
     }
+  }
+
+  /** Copiar e colar: nós entre fluxos, e arquivos ou texto vindos de fora viram nós. */
+  useEffect(() => {
+    const ignore = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null
+      return (
+        useStudio.getState().view !== 'canvas' ||
+        useStore.getState().galleryOpen ||
+        !!document.querySelector('.modal-backdrop, [role="alertdialog"]') ||
+        !!t?.closest?.('input, textarea, select, [contenteditable]')
+      )
+    }
+    const onCopy = (e: ClipboardEvent) => {
+      if (ignore(e) || !window.getSelection()?.isCollapsed) return
+      const st = useStore.getState()
+      const picked = st.nodes.filter((n) => n.selected)
+      if (!picked.length) return
+      const ids = new Set(picked.map((n) => n.id))
+      e.clipboardData?.setData(CLIP, JSON.stringify({ nodes: picked, edges: st.edges.filter((x) => ids.has(x.target)) }))
+      e.preventDefault()
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (ignore(e) || !e.clipboardData) return
+      const pos = rf.screenToFlowPosition(mouse.current)
+      const own = e.clipboardData.getData(CLIP)
+      const files = Array.from(e.clipboardData.files)
+      const text = e.clipboardData.getData('text/plain').trim()
+      if (own) {
+        try {
+          const g = JSON.parse(own) as { nodes: AppNode[]; edges: AppEdge[] }
+          useStore.getState().pasteGraph(g.nodes, g.edges, pos)
+        } catch {
+          toast('Não consegui colar os nós.', 'error')
+        }
+      } else if (files.length) void addFiles(files, pos)
+      else if (text) addNode('prompt', pos, { text })
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('copy', onCopy)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('copy', onCopy)
+      window.removeEventListener('paste', onPaste)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rf, addNode, toast])
+
+  /** Abre o menu de adicionar num ponto da tela. */
+  function openMenu(x: number, y: number, from?: AddRequest['from']) {
+    const r = wrapper.current?.getBoundingClientRect()
+    const request: AddRequest = { at: { x: x - (r?.left ?? 0), y: y - (r?.top ?? 0) }, flow: rf.screenToFlowPosition({ x, y }), from }
+    if (choicesFor(from, from ? outputKind(from.node.type) : null).length) setAdding(request)
+  }
+  const onBackground = (e: React.MouseEvent) => (e.target as HTMLElement).classList.contains('react-flow__pane')
+
+  /** Ligação solta no vazio: oferece criar o nó que falta, já ligado. */
+  function onConnectEnd(e: MouseEvent | TouchEvent, state: FinalConnectionState) {
+    if (state.toNode || !state.fromNode || !state.fromHandle) return
+    const node = nodes.find((n) => n.id === state.fromNode!.id)
+    const p = 'changedTouches' in e ? e.changedTouches[0] : e
+    if (node && (e.target as HTMLElement).closest?.('.react-flow')) openMenu(p.clientX, p.clientY, { node, handle: state.fromHandle.id ?? '', side: state.fromHandle.type })
+  }
+
+  function pickAdded(c: AddChoice) {
+    const req = adding!
+    setAdding(null)
+    const from = req.from
+    // o nó novo nasce com o lado certo perto de onde a ligação foi solta
+    const width = c.type === 'generate' ? 390 : 280
+    const position = from?.side === 'target' ? { x: req.flow.x - width, y: req.flow.y - 90 } : { x: req.flow.x, y: req.flow.y - (from ? 100 : 20) }
+    const st = useStore.getState()
+    const data = c.handle === 'source' && from?.side === 'source' ? editorFor(from.node) : undefined
+    const id = addNode(c.type, position, data)
+    if (from && c.handle)
+      st.onConnect(from.side === 'source' ? { source: from.node.id, sourceHandle: 'out', target: id, targetHandle: c.handle } : { source: id, sourceHandle: 'out', target: from.node.id, targetHandle: c.handle })
+  }
+
+  /** Continuar um vídeo: o mesmo modelo que o gerou, se ele souber estender. */
+  function editorFor(source: AppNode): GenData {
+    const own = source.type === 'generate' ? getModel((source.data as GenData).modelId) : null
+    const g = defaultGenData(own?.tasks.includes('extend') ? own.id : undefined)
+    g.params.task = 'extend'
+    return g
+  }
+
+  function tidy() {
+    const sized = rf.getNodes().map((n) => ({ id: n.id, ...n.position, width: n.measured?.width ?? 280, height: n.measured?.height ?? 200 }))
+    useStore.getState().moveNodes(arrange(sized, edges))
+    setTimeout(() => rf.fitView({ padding: 0.15, maxZoom: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320 }), 50)
   }
 
   async function revealCanvas() {
@@ -200,7 +305,7 @@ function Canvas() {
       if (!asGenerate) {
         addNode('video', center(), { mode: 'file', mediaId, name: v.file, size: blob.size, label: v.title ?? 'Vídeo do Claude' })
       } else {
-        const g = defaultGenData(v.model && getModel(v.model).id === v.model ? v.model : undefined)
+        const g = defaultGenData(v.model)
         g.prompt = v.prompt ?? ''
         g.label = v.title ?? 'Vídeo do Claude'
         g.params = {
@@ -211,7 +316,8 @@ function Canvas() {
           generateAudio: v.audio ?? g.params.generateAudio,
           seed: v.seed ?? undefined,
         }
-        g.result = { mediaId, jobId: v.job_id, signedUrl: v.signed_url ?? undefined, expiresAt: v.expires_at ?? undefined }
+        g.params = fitParams(getModel(g.modelId), g.params)
+        g.result = { mediaId, jobId: v.job_id, modelId: v.model, signedUrl: v.signed_url ?? undefined, expiresAt: v.expires_at ?? undefined }
         g.run = { status: 'done', cost: v.cost ?? undefined }
         addNode('generate', center(), g)
       }
@@ -299,6 +405,15 @@ function Canvas() {
           if (e.currentTarget === e.target) setFileOver(false)
         }}
         onDrop={onDrop}
+        onMouseMove={(e) => {
+          mouse.current = { x: e.clientX, y: e.clientY }
+        }}
+        onDoubleClick={(e) => onBackground(e) && openMenu(e.clientX, e.clientY)}
+        onContextMenu={(e) => {
+          if (!onBackground(e)) return
+          e.preventDefault()
+          openMenu(e.clientX, e.clientY)
+        }}
       >
         <ReactFlow
           nodes={nodes}
@@ -307,6 +422,9 @@ function Canvas() {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          onConnectEnd={onConnectEnd}
+          onMoveStart={(e) => e && setAdding(null)}
+          zoomOnDoubleClick={false}
           isValidConnection={isValidConnection}
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 2, strokeDasharray: '6 4' }}
@@ -327,6 +445,9 @@ function Canvas() {
             <ControlButton onClick={redo} disabled={!canRedo} title="Refazer (Ctrl+Y)" aria-label="Refazer">
               <Redo2 />
             </ControlButton>
+            <ControlButton onClick={tidy} disabled={nodes.length < 2} title="Organizar os nós em colunas" aria-label="Organizar os nós">
+              <LayoutGrid />
+            </ControlButton>
           </Controls>
           {nodes.length > 0 && (
             <MiniMap
@@ -344,10 +465,12 @@ function Canvas() {
         </ReactFlow>
 
         {nodes.length === 0 && <EmptyState onTemplate={insertTemplate} onImport={() => importRef.current?.click()} />}
+        {adding && <AddMenu request={adding} choices={choicesFor(adding.from, adding.from ? outputKind(adding.from.node.type) : null)} onPick={pickAdded} onClose={() => setAdding(null)} />}
         {fileOver && <div className="drop-overlay">Solte para criar nós de mídia</div>}
       </div>
 
       <Gallery onAddToCanvas={addFromHistory} onOpenExternal={openExternal} />
+      <CanvasModelPicker />
       <SettingsModal />
       <ConfirmModal />
       <Dialog />

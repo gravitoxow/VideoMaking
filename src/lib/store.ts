@@ -10,7 +10,7 @@ import {
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { BUILTIN_MODELS, DEFAULT_MODEL_ID, withKnownFacts, type VideoModelSpec } from './models'
+import { BUILTIN_MODELS, DEFAULT_MODEL_ID, missingModel, nearestDuration, nearestResolution, withKnownFacts, type VideoModelSpec } from './models'
 import { DEFAULT_BASE_URL } from './openrouter'
 import { deleteMedia } from './media'
 import type { SpendSummary } from './localApi'
@@ -21,6 +21,7 @@ import {
   type AppEdge,
   type AppNode,
   type GenData,
+  type GenParams,
   type HistoryItem,
 } from './types'
 
@@ -65,6 +66,16 @@ interface State {
   apiKey: string
   baseUrl: string
   syncedModels: VideoModelSpec[]
+  /** quando o catálogo foi buscado pela última vez */
+  syncedAt: number
+  /** modelos mais usados na OpenRouter, em ordem */
+  ranking: { ids: string[]; at: number } | null
+  /** todos os ids já vistos (para saber o que é lançamento) e os que chegaram e você ainda não viu */
+  knownModels: string[]
+  freshModels: string[]
+  /** nó que está escolhendo o modelo */
+  pickingFor: string | null
+  setPickingFor: (id: string | null) => void
   history: HistoryItem[]
   galleryOpen: boolean
   galleryTab: 'studio' | 'canvas' | 'claude'
@@ -98,11 +109,14 @@ interface State {
   addNode: (type: AppNode['type'], position: XYPosition, data?: Record<string, unknown>) => string
   updateData: <T extends Record<string, unknown>>(id: string, patch: Partial<T> | ((d: T) => Partial<T>)) => void
   removeNode: (id: string) => void
-  duplicateNode: (id: string) => void
+  /** Copia os nós com as ligações que entram neles. Devolve os ids novos. */
+  duplicateNodes: (ids: string[]) => string[]
+  /** Cola nós e ligações com ids novos, em volta de `at` (ou um pouco abaixo do original). */
+  pasteGraph: (nodes: AppNode[], edges: AppEdge[], at?: XYPosition) => string[]
+  moveNodes: (positions: Map<string, XYPosition>) => void
   setGraph: (nodes: AppNode[], edges: AppEdge[]) => void
   setApiKey: (k: string) => void
   setBaseUrl: (u: string) => void
-  setSyncedModels: (m: VideoModelSpec[]) => void
   addHistory: (h: HistoryItem) => void
   removeHistory: (id: string) => void
   setGalleryOpen: (v: boolean) => void
@@ -160,7 +174,7 @@ export function defaultGenData(modelId = DEFAULT_MODEL_ID): GenData {
       aspectRatio: m.defaultAspectRatio ?? m.aspectRatios[0],
       lockSeed: false,
       generateAudio: m.audioOutput,
-      task: 'generate',
+      task: m.tasks[0],
     },
     run: { status: 'idle' },
   }
@@ -194,6 +208,12 @@ export const useStore = create<State>()(
       apiKey: '',
       baseUrl: DEFAULT_BASE_URL,
       syncedModels: [],
+      syncedAt: 0,
+      ranking: null,
+      knownModels: [],
+      freshModels: [],
+      pickingFor: null,
+      setPickingFor: (pickingFor) => set({ pickingFor }),
       history: [],
       galleryOpen: false,
       galleryTab: 'canvas',
@@ -278,7 +298,6 @@ export const useStore = create<State>()(
         const spec = GEN_INPUTS[c.targetHandle ?? '']
         const kind = outputKind(src.type)
         if (!spec || !kind || !spec.accepts.includes(kind)) return false
-        if (spec.onlyFromGenerate && src.type !== 'generate') return false
         if (createsCycle(get().edges, c.source, c.target)) return false
         return true
       },
@@ -324,15 +343,42 @@ export const useStore = create<State>()(
         })
       },
 
-      duplicateNode: (id) => {
-        const n = get().nodes.find((x) => x.id === id)
-        if (!n) return
-        const data = structuredClone(n.data) as Record<string, unknown>
-        if (n.type === 'generate') {
-          data.run = { status: 'idle' }
-          delete data.result
-        }
-        get().addNode(n.type, { x: n.position.x + 40, y: n.position.y + 40 }, data)
+      duplicateNodes: (ids) => {
+        const { nodes, edges, pasteGraph } = get()
+        const set_ = new Set(ids)
+        return pasteGraph(
+          nodes.filter((n) => set_.has(n.id)),
+          edges.filter((e) => set_.has(e.target)),
+        )
+      },
+
+      pasteGraph: (source, links, at) => {
+        if (!source.length) return []
+        const ids = new Map(source.map((n) => [n.id, `${n.type}-${nanoid(6)}`]))
+        const left = Math.min(...source.map((n) => n.position.x))
+        const top = Math.min(...source.map((n) => n.position.y))
+        const shift = at ? { x: at.x - left, y: at.y - top } : { x: 40, y: 40 }
+        const copies = source.map((n) => {
+          const data = structuredClone(n.data) as Record<string, unknown>
+          if (n.type === 'generate') {
+            data.run = { status: 'idle' }
+            delete data.result
+            delete data.undirected
+          }
+          return { id: ids.get(n.id)!, type: n.type, position: { x: n.position.x + shift.x, y: n.position.y + shift.y }, data, selected: true } as AppNode
+        })
+        const here = new Set(get().nodes.map((n) => n.id))
+        const newEdges = links
+          .filter((e) => ids.has(e.target) && (ids.has(e.source) || here.has(e.source)))
+          .map((e) => ({ ...e, id: `e-${nanoid(6)}`, source: ids.get(e.source) ?? e.source, target: ids.get(e.target)!, selected: false }))
+        get().mark()
+        set({ nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), ...copies], edges: [...get().edges, ...newEdges] })
+        return copies.map((n) => n.id)
+      },
+
+      moveNodes: (positions) => {
+        get().mark()
+        set({ nodes: get().nodes.map((n) => (positions.has(n.id) ? { ...n, position: positions.get(n.id)! } : n)) })
       },
 
       setGraph: (nodes, edges) => {
@@ -345,7 +391,6 @@ export const useStore = create<State>()(
       },
       setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
       setBaseUrl: (baseUrl) => set({ baseUrl: baseUrl.trim() || DEFAULT_BASE_URL }),
-      setSyncedModels: (syncedModels) => set({ syncedModels }),
       addHistory: (h) => set({ history: [h, ...get().history] }),
       removeHistory: (id) => {
         const item = get().history.find((h) => h.id === id)
@@ -374,6 +419,10 @@ export const useStore = create<State>()(
         // A chave fica só em memória. O desktop usa o cofre do Windows.
         baseUrl: s.baseUrl,
         syncedModels: s.syncedModels,
+        syncedAt: s.syncedAt,
+        ranking: s.ranking,
+        knownModels: s.knownModels,
+        freshModels: s.freshModels,
         history: s.history,
         shareKeyWithTools: s.shareKeyWithTools,
         externalSeen: s.externalSeen,
@@ -413,26 +462,47 @@ function createsCycle(edges: AppEdge[], source: string, target: string) {
   return false
 }
 
-/** Todos os modelos: sincronizados (API) + embutidos que não vieram da API. */
+/** Todos os modelos do catálogo da OpenRouter (sem internet, os embutidos). */
 export function allModels(): VideoModelSpec[] {
   const synced = useStore.getState().syncedModels
-  const ids = new Set(synced.map((m) => m.id))
-  // os embutidos (HappyWan, HappyWan Prime, Muse Video 2) aparecem primeiro, na ordem em que estão em BUILTIN_MODELS
-  const featured = (m: VideoModelSpec) => {
-    const i = BUILTIN_MODELS.findIndex((b) => b.id === m.id)
-    return i < 0 ? BUILTIN_MODELS.length : i
-  }
-  return [...BUILTIN_MODELS.filter((m) => !ids.has(m.id)), ...synced.map(withKnownFacts)].sort(
-    (a, b) => featured(a) - featured(b) || a.name.localeCompare(b.name),
-  )
+  return synced.length ? synced.map(withKnownFacts) : BUILTIN_MODELS
 }
 
+/** Ficha do modelo. Um id fora do catálogo volta marcado como `missing`: nunca é trocado por outro modelo em silêncio. */
 export function getModel(id: string): VideoModelSpec {
   const synced = useStore?.getState?.().syncedModels ?? []
   const s = synced.find((m) => m.id === id)
-  return (
-    (s && withKnownFacts(s)) ??
-    BUILTIN_MODELS.find((m) => m.id === id) ??
-    BUILTIN_MODELS.find((m) => m.id === DEFAULT_MODEL_ID)!
-  )
+  if (s) return withKnownFacts(s)
+  return (synced.length ? undefined : BUILTIN_MODELS.find((m) => m.id === id)) ?? missingModel(id)
+}
+
+/** Ajusta os parâmetros ao que o modelo aceita, mudando só o que não serve. */
+export function fitParams(m: VideoModelSpec, p: GenParams): GenParams {
+  if (m.missing) return p
+  return {
+    ...p,
+    duration: m.lengthFrom ? p.duration : nearestDuration(m, p.duration),
+    resolution: nearestResolution(m, p.resolution),
+    aspectRatio: m.aspectRatios.includes(p.aspectRatio ?? '') ? p.aspectRatio : (m.defaultAspectRatio ?? m.aspectRatios[0]),
+    quality: m.qualities?.includes(p.quality ?? '') ? p.quality : undefined,
+    task: m.tasks.includes(p.task) ? p.task : m.tasks[0],
+    generateAudio: m.audioAlways ? true : m.audioOutput ? p.generateAudio : false,
+    upscaleFactor: m.upscale ? Math.min(m.upscale.max, Math.max(m.upscale.min, p.upscaleFactor ?? 2)) : undefined,
+    creativity: m.creativity?.length ? (m.creativity.includes(p.creativity ?? NaN) ? p.creativity : m.creativity[0]) : undefined,
+  }
+}
+
+/** Depois de atualizar o catálogo: os nós parados acompanham as mudanças de limite do modelo deles. */
+export function fitToCatalog() {
+  const { nodes } = useStore.getState()
+  let changed = false
+  const next = nodes.map((n) => {
+    if (n.type !== 'generate' || (n.data as GenData).run.status === 'running') return n
+    const d = n.data as GenData
+    const params = fitParams(getModel(d.modelId), d.params)
+    if ((Object.keys(params) as (keyof GenParams)[]).every((k) => params[k] === d.params[k])) return n
+    changed = true
+    return { ...n, data: { ...d, params } } as AppNode
+  })
+  if (changed) useStore.setState({ nodes: next })
 }

@@ -1,26 +1,30 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import {
   AlertTriangle,
+  Cable,
   ChevronDown,
   ChevronRight,
   Clapperboard,
   Download,
   Dices,
+  Image as ImageIcon,
   Lock,
   Play,
   RotateCcw,
+  Music,
   Sparkles,
   Square,
   Trash2,
   Unlock,
+  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { formatElapsed, formatUsd, useMediaUrl, useNow } from '../lib/hooks'
-import { citeRef, durationBounds, type VideoModelSpec, type VideoTask } from '../lib/models'
-import { canDiscard, discardNode, estimateNode, gatherInputs, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
-import { allModels, getModel, useStore } from '../lib/store'
+import { citeRef, durationBounds, pricePerSecond, takesSource, type VideoModelSpec, type VideoTask } from '../lib/models'
+import { canDiscard, discardNode, estimateNode, fixInputs, gatherInputs, misfits, refKind, requestRun, resumeNode, stopNode, validate } from '../lib/runner'
+import { getModel, useStore } from '../lib/store'
 import { GEN_INPUTS, KIND_COLOR, KIND_LABEL, type AppNode, type DataKind, type GenData, type GenNode as GN, type MediaData } from '../lib/types'
 import { Direction } from './Direction'
 import { NodeShell, StatusPill } from './NodeShell'
@@ -48,8 +52,12 @@ function Port({ id, label, kinds, children, hidden }: { id: string; label: strin
   )
 }
 
+const KIND_ICON = { image: ImageIcon, video: Video, audio: Music }
+const KIND_PLURAL = { image: 'imagens', video: 'vídeos', audio: 'áudios' }
+
 function RefThumb({ node, index, model }: { node: AppNode; index: number; model: VideoModelSpec }) {
   const kind = refKind(node)
+  const Icon = KIND_ICON[kind]
   const d = node.data as MediaData & Partial<GenData>
   const src = useMediaUrl(
     node.type === 'generate' ? d.result?.mediaId : d.mode === 'file' ? d.mediaId : undefined,
@@ -57,7 +65,7 @@ function RefThumb({ node, index, model }: { node: AppNode; index: number; model:
   )
   return (
     <div className="ref-chip" style={{ ['--c' as string]: KIND_COLOR[kind] }} title={`${citeRef(model, kind, index)} no prompt${d.label || d.name ? ` · ${d.label || d.name}` : ''}`}>
-      {kind === 'image' && src ? <img src={src} alt="" /> : kind === 'video' && src ? <video src={src} muted /> : <span className="ref-chip__glyph">♪</span>}
+      {kind === 'image' && src ? <img src={src} alt="" /> : kind === 'video' && src ? <video src={src} muted /> : <span className="ref-chip__glyph"><Icon size={18} /></span>}
       <span className="ref-chip__tag">
         {model.citation === 'at' ? citeRef(model, kind, index) : `${KIND_LABEL[kind]} ${index}`}
       </span>
@@ -71,6 +79,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   const edges = useStore((s) => s.edges)
   const nodes = useStore((s) => s.nodes)
   useStore((s) => s.syncedModels)
+  const freshModels = useStore((s) => s.freshModels.length)
   const updateInternals = useUpdateNodeInternals()
   const model = getModel(data.modelId)
   const p = data.params
@@ -93,31 +102,19 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
   const refKinds = (['image', 'video', 'audio'] as const).filter((k) => (model.references[k] ?? 0) > 0)
   const showFirst = model.frameImages.includes('first_frame')
   const showLast = model.frameImages.includes('last_frame')
-  const canSource = model.tasks.some((t) => t !== 'generate')
+  const canSource = takesSource(model)
+  const rate = pricePerSecond(model, data.params.resolution, { audio: data.params.generateAudio, references: inputs.refs.length > 0 })
+  const wrongInputs = misfits(id).length
 
+  // entradas ligadas aparecem mesmo quando o modelo não as aceita, para dar para desligar
+  const linked = [inputs.firstFrame, inputs.lastFrame, inputs.source, inputs.refs[0]].map((x) => (x ? 1 : 0)).join('')
   useEffect(() => {
     updateInternals(id)
-  }, [id, model.id, refKinds.length, showFirst, showLast, canSource, data.collapsed, updateInternals])
+  }, [id, model.id, refKinds.length, showFirst, showLast, canSource, linked, data.collapsed, updateInternals])
 
   const b = durationBounds(model)
   const cost = estimateNode(id)
   const setParams = (patch: Partial<GenData['params']>) => updateData<GenData>(id, (d) => ({ params: { ...d.params, ...patch } }))
-
-  function changeModel(modelId: string) {
-    const m = getModel(modelId)
-    const bb = durationBounds(m)
-    updateData<GenData>(id, (d) => ({
-      modelId,
-      params: {
-        ...d.params,
-        duration: bb.list ? (bb.list.includes(d.params.duration) ? d.params.duration : m.defaultDuration) : Math.min(bb.max, Math.max(bb.min, d.params.duration)),
-        resolution: m.resolutions.includes(d.params.resolution ?? '') ? d.params.resolution : m.defaultResolution ?? m.resolutions[0],
-        aspectRatio: m.aspectRatios.includes(d.params.aspectRatio ?? '') ? d.params.aspectRatio : m.defaultAspectRatio ?? m.aspectRatios[0],
-        task: m.tasks.includes(d.params.task) ? d.params.task : 'generate',
-        generateAudio: m.audioAlways ? true : m.audioOutput ? d.params.generateAudio : false,
-      },
-    }))
-  }
 
   const promptConnected = inputs.prompts.length > 0
   const collapsed = !!data.collapsed
@@ -154,17 +151,15 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       className={`gen-node ${busy ? 'is-busy' : ''}`}
     >
       {!collapsed && (
-        <label className="model-select nodrag">
+        <button className="model-select nodrag" onClick={() => useStore.getState().setPickingFor(id)} disabled={busy} aria-haspopup="dialog" title="Escolher o modelo de vídeo">
           <Sparkles size={13} />
-          <select value={model.id} onChange={(e) => changeModel(e.target.value)} aria-label="Modelo de vídeo">
-            {allModels().map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.vendor}: {m.name}
-              </option>
-            ))}
-          </select>
+          <span className="model-select__name">
+            {model.vendor}: {model.name}
+          </span>
+          {freshModels > 0 && <span className="model-select__new">{freshModels === 1 ? '1 novo' : `${freshModels} novos`}</span>}
+          {rate != null && <small>{formatUsd(Math.round(rate * 1000) / 1000)}/s</small>}
           <ChevronDown size={14} />
-        </label>
+        </button>
       )}
 
       {hasResult && (
@@ -188,28 +183,34 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
         <Port id="prompt" label="Prompt" kinds={GEN_INPUTS.prompt.accepts}>
           {promptConnected ? `${inputs.prompts.length} texto${inputs.prompts.length > 1 ? 's' : ''}` : 'opcional · ou escreva abaixo'}
         </Port>
-        <Port id="first_frame" label="Primeiro quadro" kinds={['image']} hidden={!showFirst}>
-          {inputs.firstFrame ? '✓ conectado' : 'imagem → vídeo'}
+        <Port id="first_frame" label="Primeiro quadro" kinds={['image']} hidden={!showFirst && !inputs.firstFrame}>
+          {!showFirst ? <em>não aceito por este modelo</em> : inputs.firstFrame ? '✓ conectado' : 'onde o vídeo começa'}
         </Port>
-        <Port id="last_frame" label="Último quadro" kinds={['image']} hidden={!showLast}>
-          {inputs.lastFrame ? '✓ conectado' : 'onde o vídeo termina'}
+        <Port id="last_frame" label="Último quadro" kinds={['image']} hidden={!showLast && !inputs.lastFrame}>
+          {!showLast ? <em>não aceito por este modelo</em> : inputs.lastFrame ? '✓ conectado' : 'onde o vídeo termina'}
         </Port>
-        <Port id="refs" label="Referências" kinds={refKinds.length ? [...refKinds] : ['image']} hidden={!refKinds.length}>
+        <Port id="refs" label="Referências" kinds={refKinds.length ? [...refKinds] : ['image']} hidden={!refKinds.length && !inputs.refs.length}>
           {refKinds.map((k) => (
-            <span key={k} className="count" style={{ color: KIND_COLOR[k] }}>
-              {refsCount[k]}/{model.references[k]} {KIND_LABEL[k].toLowerCase().slice(0, 3)}
+            <span
+              key={k}
+              className="count"
+              style={{ color: KIND_COLOR[k] }}
+              title={model.refLimitUnknown ? `${refsCount[k]} ${KIND_PLURAL[k]} (a OpenRouter não informa o limite)` : `${refsCount[k]} de ${model.references[k]} ${KIND_PLURAL[k]}`}
+            >
+              {refsCount[k]}
+              {!model.refLimitUnknown && `/${model.references[k]}`} {KIND_PLURAL[k]}
             </span>
           ))}
         </Port>
-        <Port id="source" label="Vídeo base" kinds={['video']} hidden={!canSource}>
-          {inputs.source ? '✓ conectado' : 'p/ editar ou estender'}
+        <Port id="source" label="Vídeo base" kinds={['video']} hidden={!canSource && !inputs.source}>
+          {!canSource ? <em>não aceito por este modelo</em> : inputs.source ? '✓ conectado' : model.upscale ? 'vídeo para ampliar' : model.requires?.includes('video') ? 'vídeo para editar' : 'para editar ou estender'}
         </Port>
       </div>
 
       {collapsed && (
         <div className="gen-summary">
           <span className="chip">{model.name}</span>
-          <span className="chip">{p.duration}s</span>
+          {!model.lengthFrom && <span className="chip">{p.duration}s</span>}
           {p.resolution && <span className="chip">{p.resolution}</span>}
           {p.aspectRatio && <span className="chip">{p.aspectRatio}</span>}
         </div>
@@ -256,13 +257,16 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
             <span>Configurações</span>
             {!configOpen && (
               <span className="section-toggle__sum">
-                {p.duration}s · {p.resolution ?? ''} · {p.aspectRatio ?? ''}
+                {[model.lengthFrom ? '' : `${p.duration}s`, p.resolution, p.aspectRatio].filter(Boolean).join(' · ')}
                 {model.audioOutput ? (p.generateAudio || model.audioAlways ? ' · áudio' : ' · mudo') : ''}
               </span>
             )}
           </button>
           {configOpen && (
           <div className="cfg">
+            {model.lengthFrom ? (
+              <p className="hint">O vídeo sai com a duração do {model.lengthFrom === 'audio' ? 'áudio ligado em Referências' : 'vídeo ligado em Vídeo base'}.</p>
+            ) : (
             <div className="field">
               <span className="field__label field__label--row">
                 <span>Duração</span>
@@ -292,12 +296,44 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
                 />
               )}
             </div>
+            )}
+            {model.upscale && (
+              <div className="field">
+                <span className="field__label field__label--row">
+                  <span>Ampliar</span>
+                  <b>{(p.upscaleFactor ?? 2).toLocaleString('pt-BR')}×</b>
+                </span>
+                <input
+                  type="range"
+                  className="vm-range nodrag"
+                  aria-label="Quantas vezes ampliar"
+                  min={model.upscale.min}
+                  max={model.upscale.max}
+                  step={0.5}
+                  value={p.upscaleFactor ?? 2}
+                  style={{ ['--pct' as string]: `${(((p.upscaleFactor ?? 2) - model.upscale.min) / (model.upscale.max - model.upscale.min || 1)) * 100}%` }}
+                  onChange={(e) => setParams({ upscaleFactor: Number(e.target.value) })}
+                />
+              </div>
+            )}
+            {!!model.creativity?.length && (
+              <div className="field">
+                <span className="field__label">Criatividade</span>
+                <div className="seg nodrag">
+                  {model.creativity.map((c) => (
+                    <button key={c} className={p.creativity === c ? 'on' : ''} onClick={() => setParams({ creativity: c })}>
+                      {c === 0 ? 'Fiel ao original' : model.creativity!.length === 2 ? 'Criativa' : c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="cfg__pair">
               {model.resolutions.length > 0 && (
                 <div className="field">
                   <span className="field__label">Resolução</span>
-                  <div className="seg nodrag">
+                  <div className="seg nodrag wrap">
                     {model.resolutions.map((r) => (
                       <button key={r} className={p.resolution === r ? 'on' : ''} onClick={() => setParams({ resolution: r })}>
                         {r}
@@ -401,7 +437,16 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       {/* ---------- Avisos ---------- */}
       {problems.length > 0 && !busy && !collapsed && (
         <div className="notice notice--warn">
-          <AlertTriangle size={14} /> <span>{problems[0]}</span>
+          <AlertTriangle size={14} />
+          <span>
+            {problems[0]}
+            {problems.length > 1 && <small> e mais {problems.length - 1}</small>}
+          </span>
+          {wrongInputs > 0 && (
+            <button className="btn btn--soft btn--sm nodrag" onClick={() => fixInputs(id)} title="Passa para Referências o que o modelo aceitar e desliga o resto. Dá para desfazer com Ctrl+Z.">
+              <Cable size={12} /> Ajustar ligações
+            </button>
+          )}
         </div>
       )}
       {run.status === 'error' && run.error && (
@@ -439,7 +484,7 @@ export function GenerateNode({ id, data, selected }: NodeProps<GN>) {
       <div className="run-bar">
         <div className="run-bar__info">
           <span className="cost" title="Estimativa: segundos gerados x preço por segundo, mais o vídeo enviado quando o modelo cobra por ele">
-            ≈ {formatUsd(cost)}
+            {cost == null ? 'Preço a confirmar' : `≈ ${formatUsd(Math.round(cost * 10000) / 10000)}`}
           </span>
           <span className="muted">{run.status === 'done' && run.cost != null ? `custou ${formatUsd(run.cost)}` : 'estimativa'}</span>
         </div>

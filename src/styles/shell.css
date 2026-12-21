@@ -81,6 +81,44 @@
     min-height: 49px;
   }
 }
+/* menu de adicionar (clique duplo, botão direito ou ligação solta no vazio) */
+.add-menu {
+  position: absolute;
+  z-index: 20;
+  display: grid;
+  min-width: 190px;
+  padding: 5px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+}
+.add-menu span {
+  padding: 5px 9px 6px;
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.add-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.add-menu button svg {
+  color: var(--c);
+}
+.add-menu button:hover,
+.add-menu button:focus-visible {
+  background: color-mix(in srgb, var(--c) 10%, var(--bg-2));
+  outline: 0;
+}
 /* controles do React Flow (zoom, desfazer, refazer) */
 .react-flow__controls {
   border-radius: var(--r-md);

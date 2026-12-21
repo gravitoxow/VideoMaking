@@ -6,8 +6,8 @@ import { Bot, Boxes, Coins, Eye, EyeOff, HardDrive, KeyRound, Loader2, RefreshCw
 import { StorageTab } from './StorageTab'
 import { useEffect, useState } from 'react'
 import { getSpend, localStatus, saveLimits, shareKey, type SpendSummary } from '../lib/localApi'
-import { formatUsd } from '../lib/hooks'
-import { BUILTIN_MODELS, specFromApi } from '../lib/models'
+import { syncCatalog } from '../lib/catalog'
+import { formatDate, formatUsd } from '../lib/hooks'
 import { DEFAULT_BASE_URL, OpenRouterClient } from '../lib/openrouter'
 import { useStore, type SettingsTab } from '../lib/store'
 
@@ -34,7 +34,7 @@ function SettingsInner() {
   const baseUrl = useStore((s) => s.baseUrl)
   const setBaseUrl = useStore((s) => s.setBaseUrl)
   const synced = useStore((s) => s.syncedModels)
-  const setSynced = useStore((s) => s.setSyncedModels)
+  const syncedAt = useStore((s) => s.syncedAt)
   const toast = useStore((s) => s.toast)
   const [draft, setDraft] = useState(apiKey==='vm-desktop'?'':apiKey)
   const [show, setShow] = useState(false)
@@ -107,17 +107,10 @@ function SettingsInner() {
 
   async function sync() {
     setBusy('sync')
-    try {
-      const c = new OpenRouterClient((draft || apiKey).trim(), baseUrl)
-      const res = await c.listVideoModels()
-      const specs = res.data.map((raw) => specFromApi(raw, BUILTIN_MODELS.find((b) => b.id === raw.id)))
-      setSynced(specs)
-      toast(`${specs.length} modelos de vídeo sincronizados.`, 'success')
-    } catch (e) {
-      toast(`Falha ao sincronizar: ${e instanceof Error ? e.message : e}`, 'error')
-    } finally {
-      setBusy(null)
-    }
+    const ok = await syncCatalog(true)
+    setBusy(null)
+    if (ok) toast(`Catálogo atualizado: ${useStore.getState().syncedModels.length} modelos de vídeo.`, 'success')
+    else toast('A OpenRouter não respondeu. O catálogo continua como estava.', 'error')
   }
 
   return (
@@ -279,18 +272,14 @@ function SettingsInner() {
           <label className="field__label">Modelos de vídeo</label>
           <p className="hint">
             {synced.length
-              ? `${synced.length} modelos sincronizados da OpenRouter (inclui limites e preços atualizados).`
-              : 'Usando a definição embutida do HappyWan. Sincronize para trazer todos os modelos de vídeo da OpenRouter e os limites mais recentes.'}
+              ? `${synced.length} modelos da OpenRouter, com preços e limites. Atualizado em ${formatDate(syncedAt)}.`
+              : 'Sem o catálogo da OpenRouter: só os modelos embutidos aparecem.'}{' '}
+            O app atualiza sozinho ao abrir e a cada hora, e avisa quando chega um lançamento. Escolha o modelo no próprio nó Gerar vídeo.
           </p>
           <div className="modal-actions">
-            <button className="btn btn--ghost" disabled={!(draft || apiKey) || busy !== null} onClick={sync}>
-              {busy === 'sync' ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />} Sincronizar modelos
+            <button className="btn btn--ghost" disabled={busy !== null} onClick={sync}>
+              {busy === 'sync' ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />} Atualizar agora
             </button>
-            {synced.length > 0 && (
-              <button className="btn btn--ghost" onClick={() => setSynced([])}>
-                Voltar ao padrão
-              </button>
-            )}
           </div>
         </section>
         )}

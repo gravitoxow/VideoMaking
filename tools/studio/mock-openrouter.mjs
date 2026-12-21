@@ -37,6 +37,9 @@ async function tone(format, seconds) {
 }
 // MOCK_BAD_SHOT=2 faz o supervisor reprovar a 2ª avaliação.
 const BAD_SHOT = Number(process.env.MOCK_BAD_SHOT) || 0
+// MOCK_CATALOG=tests/fixtures/openrouter-video-models.json serve o catálogo real de 21/12/2026 no lugar do resumido.
+const CATALOG = process.env.MOCK_CATALOG ? readFileSync(process.env.MOCK_CATALOG, 'utf8') : null
+const RANKING = ['alibaba/wan-3.0', 'google/veo-3.1-lite', 'x-ai/grok-imagine-video-1.5-lite', 'meta/muse-video-2', 'alibaba/happywan', 'heygen/heygen-video-1', 'google/gemini-omni-1.2-flash', 'bytedance/seedance-2.5']
 let superN = 0
 let reviewN = 0
 
@@ -72,7 +75,16 @@ export const mock = createServer(async (req, res) => {
     res.setHeader('X-Generation-Id', 'gen-voz')
     return res.end(await tone('s16le', Math.min(30, Math.max(3, String(body.input).length / 14))))
   }
+  if (url.pathname === '/rankings/video') {
+    res.setHeader('Content-Type', 'text/html')
+    const list = { '@type': 'ItemList', itemListElement: RANKING.map((id, i) => ({ '@type': 'ListItem', position: i + 1, item: `https://openrouter.ai/${id}` })) }
+    return res.end(`<html><script type="application/ld+json">${JSON.stringify(list)}</script></html>`)
+  }
   if (url.pathname.endsWith('/videos/models')) {
+    if (CATALOG) {
+      res.setHeader('Content-Type', 'application/json')
+      return res.end(CATALOG)
+    }
     const now = Math.floor(Date.now() / 1000)
     return j({ data: [
       { id: 'alibaba/happywan', name: 'Alibaba: HappyWan', created: now - 4 * 86400, supported_resolutions: ['480p', '720p', '1080p'], supported_aspect_ratios: ['16:9', '9:16'], supported_frame_images: ['first_frame', 'last_frame'], generate_audio: true, supported_durations: [5, 10, 15], input_modalities: [{ type: 'image', max_count: 50 }, { type: 'audio', max_count: 10 }], pricing_skus: { video_tokens_480p_per_second: '0.05', video_tokens_720p_per_second: '0.10', video_tokens_1080p_per_second: '0.20' } },
